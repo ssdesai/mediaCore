@@ -469,7 +469,7 @@ check "E1. from an EMPTY ledger, --annotate-frozen changes no record and prints 
 check "E2. every frozen record is byte-identical — sibling mentions and the foreign one alike" \
   'cmp -s "$TMP/one-before-E.json" "$P_ONE" && cmp -s "$TMP/two-before-E.json" "$P_TWO" && cmp -s "$TMP/three-before-E.json" "$P_THREE" && cmp -s "$TMP/four-before-E.json" "$P_FOUR"'
 check "E3. the never-seen claimant is named on stderr as not re-checked, with the record that names it" \
-  'grep "otherRepo/far" <<<"$e_err" | grep "one" | grep -q "not re-checked"'
+  'grep "otherRepo/far" <<<"$e_err" | grep "one" | grep >/dev/null "not re-checked"'
 check "E3b. ...exactly once" '[[ "$(grep -c "otherRepo/far" <<<"$e_err")" == "1" ]]'
 e_seen="$(jf "$LEDGER" '{"one", "two", "three", "four"} <= {s for r in d["seen"].values() for s in r["features"]}')"
 check "E4. the run registered this corpus first: the ledger has now seen the four frozen siblings (got ${e_seen:-<absent>})" \

@@ -17,6 +17,9 @@ set -uo pipefail
 #   C4. cloud, on main: names `--branch <name>` and that the start cuts it, then (C4b) the
 #       restart line — continuing a feature started on another branch, a fresh session on
 #       it is the fix, never push main — also on a detached HEAD (C4c), never on a branch;
+#       and (C4e, self/features/start-light-path) the backlog line, naming
+#       `feature-start.sh <slug> --backlog --branch claude/<slug>` and `feature-close.sh
+#       <slug> --backlog` for plans/BACKLOG.md;
 #   C5. cloud, a tracked manifest whose branches[0] is this branch: names the feature and
 #       its close, not a start — and a manifest naming ANOTHER branch, or one that only
 #       mentions this branch outside branches[0], is not this branch's feature;
@@ -112,11 +115,13 @@ out="$(hook cloud "$SS")"
 check "C4. on $BASE it names --branch, which the start cuts" \
   'grep -qF "./agentTooling/feature-start.sh <slug> --branch <name>" <<<"$out" && grep -qF "cuts <name> off origin/$BASE" <<<"$out"'
 check "C4b. ... then the restart case: continuing a feature on another branch, a fresh session is the fix, never push $BASE" \
-  'grep -A1 -F "cuts <name> off origin/$BASE" <<<"$out" | tail -n 1 | grep -qF "continuing a feature already started on another branch" && grep -qF "fresh session launched on that branch" <<<"$out" && grep -qF "never commit or push $BASE yourself" <<<"$out"'
+  'grep -A1 -F "cuts <name> off origin/$BASE" <<<"$out" | tail -n 1 | grep >/dev/null -F "continuing a feature already started on another branch" && grep -qF "fresh session launched on that branch" <<<"$out" && grep -qF "never commit or push $BASE yourself" <<<"$out"'
 git -C "$R" checkout -q --detach
 out="$(hook cloud "$SS")"
 check "C4c. on a detached HEAD in the cloud the restart line is printed too" \
   'grep -qF "continuing a feature already started on another branch" <<<"$out"'
+check "C4e. ... and names the backlog path, start and close (self/features/start-light-path, item 5)" \
+  'grep -qF "./agentTooling/feature-start.sh <slug> --backlog --branch claude/<slug>" <<<"$out" && grep -qF "./agentTooling/feature-close.sh <slug> --backlog" <<<"$out" && grep -qF "plans/BACKLOG.md" <<<"$out"'
 git -C "$R" checkout -q "$ASSIGNED"
 out="$(hook cloud "$SS")"
 check "C4d. on an assigned branch it is not" \

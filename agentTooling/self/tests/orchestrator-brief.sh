@@ -43,6 +43,18 @@ check "B3d. it carries the never-move-bytes-through-a-model rule, naming git sho
   'grep -qF -- "Never move bytes through a model" "$BRIEF" && grep -qF -- "git show" "$BRIEF" && grep -qF -- "git archive" "$BRIEF" && grep -qF -- "base64" "$BRIEF"'
 check "B3e. ORCHESTRATION.md carries the same rule" \
   'grep -qF -- "Never move bytes through a model" "$AT/ORCHESTRATION.md" && grep -qF -- "git archive" "$AT/ORCHESTRATION.md"'
+check "B3f. it carries the owner brief's Scope section, its three lists and the only-owned-passages rule (self/features/owner-brief-scope/)" \
+  'grep -qx -- "## Scope" "$BRIEF" && grep -qF -- "- **Owned:**" "$BRIEF" && grep -qF -- "- **Not owed:**" "$BRIEF" && grep -qF -- "- **Process:**" "$BRIEF" && grep -qF -- "only the passages this feature owns" "$BRIEF"'
+check "B3g. it tells the session to record an owner ruling in rulings.md itself, committed alone as <slug>: rulings" \
+  'grep -qF -- "rulings.md" "$BRIEF" && grep -qF -- "never a subagent" "$BRIEF" && grep -qF -- "<slug>: rulings" "$BRIEF"'
+check "B3h. ORCHESTRATION.md carries both rules" \
+  'grep -qF -- "only the passages this" "$AT/ORCHESTRATION.md" && grep -qF -- "rulings.md" "$AT/ORCHESTRATION.md"'
+check "B3i. its report puts the implementer's session URL beside the PR URL (self/features/owner-handoff-links/)" \
+  'grep -qF -- "this session'"'"'s URL (\`https://claude.ai/code/<session id>\`)" "$BRIEF"'
+check "B3j. ORCHESTRATION.md carries the owner hand-off rule: session URL, text to type, one block, PR first, no relayed merge" \
+  'grep -qF -- "Every hand-off to the owner carries the child'"'"'s session link" "$AT/ORCHESTRATION.md" && grep -qF -- "https://claude.ai/code/<session id>" "$AT/ORCHESTRATION.md" && grep -qF -- "exact text to type" "$AT/ORCHESTRATION.md" && grep -qF -- "One block per hand-off" "$AT/ORCHESTRATION.md" && grep -qF -- "you never" "$AT/ORCHESTRATION.md"'
+check "B3k. ORCHESTRATOR_SESSION_BRIEF.md mirrors it in Watching and Report, terse" \
+  '[[ "$(grep -cF -- "https://claude.ai/code/<session id>" "$AT/templates/plans/ORCHESTRATOR_SESSION_BRIEF.md")" -ge 2 ]] && grep -qF -- "never relay a merge" "$AT/templates/plans/ORCHESTRATOR_SESSION_BRIEF.md"'
 check "B4. it never says \"$FORBIDDEN_PHRASE\"" '! grep -qiF -- "$FORBIDDEN_PHRASE" "$BRIEF"'
 check "B5. it stays under 80 lines of prose (got $(wc -l < "$BRIEF" 2>/dev/null))" '[[ "$(wc -l < "$BRIEF")" -le 80 ]]'
 check "B6. LIFECYCLE.md names its path in a consumer ($BRIEF_IN_CONSUMER)" 'grep -qF -- "$BRIEF_IN_CONSUMER" "$AT/LIFECYCLE.md"'
@@ -52,7 +64,7 @@ check "B8. sync-plans.sh syncs it (listed in GENERATED)" \
 check "B9. templates/README.md and plans/README.md list it" \
   'grep -qF -- "$BRIEF_FILE_NAME" "$AT/templates/README.md" && grep -qF -- "$BRIEF_FILE_NAME" "$AT/templates/plans/README.md"'
 check "B10. every agentTooling-root path in the brief carries the <tooling> prefix" \
-  '! sed -E "s#<tooling>/(feature-start|CONVENTIONS|LIFECYCLE)\.(sh|md)##g" "$BRIEF" | grep -qE "feature-start\.sh|CONVENTIONS\.md|LIFECYCLE\.md"'
+  '! sed -E "s#<tooling>/(feature-start|CONVENTIONS|LIFECYCLE)\.(sh|md)##g" "$BRIEF" | grep >/dev/null -E "feature-start\.sh|CONVENTIONS\.md|LIFECYCLE\.md"'
 
 # The generated-stub list is mirrored by hand in two more places; each name in
 # sync-plans.sh's GENERATED must appear in the templates/README.md table and in

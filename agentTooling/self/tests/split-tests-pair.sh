@@ -215,7 +215,7 @@ sessions() { ls "$SEEN" | wc -l | tr -d ' '; }
 run_case good
 SHA="$(git -C "$R" log --format=%H --grep="^$SLUG: acceptance tests\$" | head -1)"
 check "4a. a good author then an implementer: exit 0, two sessions (rc $rc)" '[[ $rc -eq 0 && "$(sessions)" == 2 ]]'
-check "4b. the author got the author half, filled" 'grep -qF -- "$AUTHOR_TEXT" "$SEEN/1.md" && head -1 "$SEEN/1.md" | grep -qx "feature: $SLUG" && ! grep -qF -- "$MARKER" "$SEEN/1.md"'
+check "4b. the author got the author half, filled" 'grep -qF -- "$AUTHOR_TEXT" "$SEEN/1.md" && head -1 "$SEEN/1.md" | grep >/dev/null -x "feature: $SLUG" && ! grep -qF -- "$MARKER" "$SEEN/1.md"'
 check "4c. the implementer got the implementer half, the sha filled in" \
   '[[ -n "$SHA" ]] && grep -qF -- "\`$SHA\` (\`$SLUG: acceptance tests\`)" "$SEEN/2.md" && ! grep -qF -- "$SHA_SLOT" "$SEEN/2.md" && ! grep -qF -- "$AUTHOR_TEXT" "$SEEN/2.md"'
 check "4d. both briefs as sent are kept in the log directory" '[[ -s "$LOGS/good-author-brief.md" && -s "$LOGS/good-implementer-brief.md" ]]'

@@ -1,0 +1,71 @@
+{
+  "plan": "02-review-sonnet",
+  "model": "sonnet",
+  "outcome": "complete",
+  "session_id": "f67ecb1d-bd06-4d5a-ad47-d0b6d6f77745",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 10,
+  "duration_ms": 38011,
+  "total_cost_usd": 0.29130269999999997,
+  "usage": {
+    "input_tokens": 17,
+    "cache_creation_input_tokens": 47431,
+    "cache_read_input_tokens": 548692,
+    "output_tokens": 4592
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 7450,
+      "outputTokens": 21,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0007555,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-sonnet-5-5": {
+      "inputTokens": 17,
+      "outputTokens": 4592,
+      "cacheReadInputTokens": 548692,
+      "cacheCreationInputTokens": 47431,
+      "webSearchRequests": 0,
+      "costUSD": 0.2905472,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 459,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 47431,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 7,
+    "Write": 2
+  },
+  "files_edited": [
+    "/tmp/plan-capture.K7S4IM/scratch/drive.py",
+    "self/review-report.md"
+  ],
+  "edit_count": 2,
+  "attempts": [
+    {
+      "session_id": "f67ecb1d-bd06-4d5a-ad47-d0b6d6f77745",
+      "outcome": "complete",
+      "total_cost_usd": 0.29130269999999997,
+      "num_turns": 10,
+      "duration_ms": 38011
+    }
+  ]
+}

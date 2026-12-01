@@ -7,7 +7,10 @@
 The record (`orchestration-start.sh`) names the orchestrator's session id and a
 `session_window`. This prices that session — and its own subagents — inside the window
 through `capture_planning.price_session_in_window`, the one pricing path for a bare
-session id; `to` null means now. The output's fields are `planning.json`'s own
+session id; `to` null means now. Every transcript file under `~/.claude/projects/` that
+carries the id is priced, merged into one session (`capture_planning.load_session`), so an
+orchestrator whose working directory moved mid-run — two files, one per project directory
+— is priced whole, and a warning names each file priced. The output's fields are `planning.json`'s own
 (`sessions`, `subagents`, `priced`, `cost_usd`, `duration_s`, `rates_source`, `warnings`),
 so `report.py` reads a feature's and an orchestration's with one loader; it differs by
 carrying `orchestration` and `agent_tooling` and `session_window` where a feature's carries

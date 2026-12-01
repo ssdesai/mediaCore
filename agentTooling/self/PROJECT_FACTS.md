@@ -33,7 +33,12 @@ filename referenced from a consuming repo's `plans/` stub cannot be renamed unil
   eight are seeded once and then repo-owned (`PROJECT_FACTS.md`, `BACKLOG.md`, `gate.sh`,
   `pr.sh`, `worktree-setup.sh`, `open-session.sh`, and the environment adapters
   `environment.sh` and `cloud-setup.sh`). Nothing repo-specific ever goes in here.
-- `self/gate.sh` is **resumable** like the template it tracks (template-version 3): under
+- A **failing** section of `self/gate-report.txt` lists the check's `FAIL` lines that
+  scrolled above its 40-line tail (under `failure lines: …`), and a gate stopped by a
+  signal ends its report `# VERDICT` / `INTERRUPTED by SIG<name> — …` and exits non-zero
+  (`self/features/gate-readable-failures`, template-version 4) — neither is a result to
+  triage as a red tree until the gate has been run to its end.
+- `self/gate.sh` is **resumable** like the template it tracks (since template-version 3): under
   `GATE_RESUME=1`, which the runners and `feature-start.sh` set, a check that already
   passed on the same tree is skipped, its state in the ignored `self/gate-state/`; the tree
   sha leaves out `self/features/` (the runners' records), so a check that reads the corpus
@@ -41,6 +46,17 @@ filename referenced from a consuming repo's `plans/` stub cannot be renamed unil
   coordinator re-running the gate by hand after a restart sets it too. The gate is the
   coordinator's to run, never an implementer's (`AGENT_DIRECT.md` → "Long runs belong to
   the coordinator").
+- `self/gate.sh` runs its checks **`GATE_JOBS` at a time**, 4 by default; `GATE_JOBS=1` is
+  the sequential gate (`self/features/parallel-gate`). The checks block only queues —
+  `record`, `record_info`, `record_fresh`, `record_skip`, and `gate_say` for a banner line
+  (a bare `echo` there would print before any check ran) — and `gate_drain` after it runs
+  the queue; stdout and the report come out in label order, the same bytes at any N apart
+  from durations. A pass is recorded the moment its check ends. Each check runs with a
+  `TMPDIR` of its own; a new check that must write a fixed path outside it and its own
+  `mktemp -d` (the checkout, `$HOME`, a port, a lock) goes on `GATE_SOLO_LABELS` with its
+  reason and runs alone. `GATE_FIRST_LABELS` names the longest checks, started first. About
+  6 minutes in a 4-core cloud container, 21 at `GATE_JOBS=1`. The template gate stays
+  sequential.
 - `analysis/` — stdlib-only Python 3 cost tooling.
 - `hooks/` — the permission policy: the `PreToolUse` hook, the `policy.py` table both it
   and the wiring read (the git deny's constants and the `bash_deny_rules()` that renders
@@ -60,7 +76,13 @@ filename referenced from a consuming repo's `plans/` stub cannot be renamed unil
   the write fails the gate — and so does editing the file. It carries no allow rule;
   its own `Edit(/.claude/**)` deny rule means it cannot be changed with the Edit tool,
   and `hooks/` itself is an `Edit` **ask** rule, which prompts an attended session and
-  refuses a headless one. `.claude/settings.local.json` is git-ignored: Claude Code's
+  refuses a headless one. A Bash line that names a file under `hooks/` (or a feature's
+  `rulings.md`, `analysis/roots.py`, a `.git` directory's `config` or `hooks/`) and is not
+  an approved read gets the same split from the hook itself: asked when attended, denied
+  under a headless runner (`hooks/README.md` → "Editable inputs"). Running a hook module
+  (`python3 -B hooks/wire-settings.py …`) and `git add`/`git commit` of one are not that
+  rule's; `cp`, `mv`, a redirect and `git restore` are, so change those files with the Edit
+  tool. `.claude/settings.local.json` is git-ignored: Claude Code's
   own per-user file of "don't ask again" grants, which nothing here generates.
 - `self/` — this corpus. Not generated from `templates/`. `self/tests/` holds the
   harness's own behavioural checks, run by `self/gate.sh`.
@@ -75,7 +97,9 @@ filename referenced from a consuming repo's `plans/` stub cannot be renamed unil
 - Start a feature: `./feature-start.sh --self <slug> [--method direct|plans|hand] [--open]`
   (in a Claude Code cloud container, `[--branch <name>]` too: there the container is the
   worktree, the feature runs on the session's assigned branch, and the session that starts
-  it is its coordinator — `../LIFECYCLE.md` step 2; the local layout below is unchanged),
+  it is its coordinator, which the start pins in `sessions` when its transcript begins in
+  the checkout — `../LIFECYCLE.md` step 2; the local layout below is unchanged; a
+  BACKLOG-only change takes `--backlog` instead, no record at all),
   from
   the primary checkout — it makes branch `<slug>` and worktree `<repo>/.worktrees/<slug>`
   (inside the primary, ignored through the common git dir's `info/exclude`) and writes
@@ -109,7 +133,10 @@ filename referenced from a consuming repo's `plans/` stub cannot be renamed unil
   coordinator filing a clean round's non-blocking findings), then: `self/pr.sh` (through `./forge.sh`, `gh
   api` REST — never `gh pr` or `gh auth status`) → the `pr_opened` stamp →
   `./feature-capture.sh` → `self/pr.sh --merge-request`, in that order. Under `self/pr.sh`
-  the merge is never requested (`AUTO_MERGE=0`). See `../LIFECYCLE.md` → step 6.
+  the merge is never requested (`AUTO_MERGE=0`), and under any `pr.sh` the close sends no
+  merge request for a PR that waits for the owner (`conformance.py hold`; a `[deviations]`
+  PR), printing a `skip` line instead — a test that wants to see a merge request closes an
+  unmarked PR through `templates/plans/pr.sh` with `conformance.py` beside the close. See `../LIFECYCLE.md` → step 6.
 - Capture a feature's cost: `./feature-capture.sh --self <slug>`, **from the feature's
   worktree, on its branch** — `./feature-close.sh --self <slug>` runs it after `self/pr.sh`,
   so by hand it is only a re-run after a refusal. It stamps

@@ -1,0 +1,78 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "08f75630-a0c5-421d-9f40-53df76d1529a",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 7,
+  "duration_ms": 45246,
+  "total_cost_usd": 1.0573973,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 7432,
+    "cache_read_input_tokens": 397542,
+    "output_tokens": 4671
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6140,
+      "outputTokens": 25,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006265,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 46,
+      "outputTokens": 14868,
+      "cacheReadInputTokens": 1516934,
+      "cacheCreationInputTokens": 56980,
+      "webSearchRequests": 0,
+      "costUSD": 1.0567708,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 4536,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 56980,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 16,
+    "Monitor": 1,
+    "Read": 6,
+    "ToolSearch": 1,
+    "Write": 6
+  },
+  "files_edited": [
+    "/tmp/plan-capture.BATgdS/scratch/gates.sh",
+    "/tmp/plan-capture.BATgdS/scratch/gitdir-base.sh",
+    "/tmp/plan-capture.BATgdS/scratch/gitdir-origin.sh",
+    "/tmp/plan-capture.BATgdS/scratch/setup.sh",
+    "/tmp/plan-capture.BATgdS/scratch/tamper.sh",
+    "self/features/pr-sh-v9/audit-report.md"
+  ],
+  "edit_count": 6,
+  "attempts": [
+    {
+      "session_id": "08f75630-a0c5-421d-9f40-53df76d1529a",
+      "outcome": "complete",
+      "total_cost_usd": 1.0573973,
+      "num_turns": 7,
+      "duration_ms": 45246
+    }
+  ]
+}

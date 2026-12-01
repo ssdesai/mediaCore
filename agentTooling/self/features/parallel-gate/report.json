@@ -1,0 +1,174 @@
+{
+  "slug": "parallel-gate",
+  "generated_at": "2026-12-01T09:51:42.367035+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 15.9919176,
+    "build": 15.9919176,
+    "verify": 0.0,
+    "review": 3.9977406,
+    "total": 19.9896582,
+    "planning_pct": 0.0,
+    "build_pct": 80.0009556941799,
+    "verify_pct": 0.0,
+    "review_pct": 19.999044305820096,
+    "cost_per_plan": 6.6632194,
+    "cost_per_file": 1.8172416545454546,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 5254,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 5254,
+    "build_s": 5254.0,
+    "verify_s": 0.0,
+    "review_s": 575.523,
+    "executor_s": 5829.523,
+    "total_s": 5829.523,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-12-01T09:41:42+00:00",
+      "last_at": "2026-12-01T09:51:41+00:00",
+      "batch_span_s": 599.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 584.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 749.0,
+      "plan_runs": 3,
+      "pr_opened_at": "2026-12-01T09:51:41+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/203"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 15.9919176,
+      "build_min": 87.56666666666666,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 3.9977406,
+      "review_min": 9.59205,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 15.9919176
+  },
+  "cold_start_tax_tokens": 295493,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 3,
+      "total_turns": 59,
+      "total_cost_usd": 3.9977406,
+      "total_duration_s": 575.523,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 12,
+      "files_edited": 10,
+      "churn_ratio": 1.2
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 75,
+      "loc_changed": 61
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 166,
+      "loc_changed": 365
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    }
+  ],
+  "re_hunting": [
+    {
+      "target": "/home/user/agentTooling/self/tests/gate-parallel.sh",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "01-review-opus"
+      ]
+    }
+  ],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.PlctVt/scratch/cases.sh",
+        "/tmp/plan-capture.PlctVt/scratch/cases2.sh",
+        "/tmp/plan-capture.PlctVt/scratch/cases3.sh",
+        "/tmp/plan-capture.PlctVt/scratch/hook.sh",
+        "/tmp/plan-capture.PlctVt/scratch/hookruns.sh",
+        "/tmp/plan-capture.PlctVt/scratch/mkchecks.sh",
+        "/tmp/plan-capture.PlctVt/scratch/raw.sh",
+        "/tmp/plan-capture.PlctVt/scratch/setup.sh",
+        "/tmp/plan-capture.PlctVt/scratch/stub.sh",
+        "self/features/parallel-gate/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.PlctVt/scratch/hook.sh",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 75
+    },
+    {
+      "file": "self/features/parallel-gate/audit-report.md",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 50
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio"
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

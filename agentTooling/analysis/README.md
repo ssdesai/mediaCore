@@ -255,15 +255,26 @@ Who reads it:
   `all_orchestrations_roots()` (both,
   self first, for readers; only the self root from agentTooling's own checkout, as the hook's
   `record_roots`), `legacy_orchestrations_root()`,
-  `legacy_record_claim(slug)` (the ONE classifier, by the vendored record's LAST fence's
-  `features[].repo`, case-insensitively: `CLAIM_STRANDED` when it lists the consumer
-  (`orchestration_home_repo(False)`) and not agentTooling (`orchestration_home_repo(True)`);
-  `CLAIM_AMBIGUOUS` when it lists both, or the consumer's name is agentTooling's and it lists
-  it; `CLAIM_OWN` otherwise, an unreadable fence or a non-list `features` included —
-  `../self/features/pull-round-cleanups/`), `is_stranded_record(slug)` (claim is stranded; also
-  `python3 roots.py stranded <slug>`, exit 0 for stranded), `legacy_start_refusal(slug)` (the
+  `legacy_record_claim(slug)` (the ONE classifier, by the union of `features[].repo` over EVERY
+  fence of the vendored record — `../hooks/orchestrator_role.py`'s `record_repo_keys`, each name
+  normalized by `../hooks/shared_rules.py`'s `record_repo_key`: last path segment, `.git`
+  dropped, whitespace stripped, case-folded — `../self/features/orchestration-classifier-gaps/`:
+  `CLAIM_STRANDED` when it lists the consumer (`orchestration_home_repo(False)`, normalized the
+  same way) and not agentTooling (`orchestration_home_repo(True)`); `CLAIM_AMBIGUOUS` when it
+  lists both, or the consumer's name is agentTooling's and it lists it;
+  `CLAIM_UNCLASSIFIABLE` when the README cannot be read, has no fence, or a fence is not a
+  JSON object whose `features` is a list of objects each with a string `repo`; `CLAIM_OWN`
+  otherwise, a folder with no README included — `../self/features/pull-round-cleanups/`),
+  `is_stranded_record(slug)` (claim is stranded; also
+  `python3 roots.py stranded <slug>`, exit 0 for stranded; the permission hook no longer asks
+  it — `../hooks/allow-repo-commands.sh` decides in-process as
+  `orchestrator_record_is_stranded`, through the same two shared functions, and
+  `../self/tests/hook-editable-inputs.sh` `CLASSIFIER_AGREES` and
+  `../self/tests/orchestration-records-in-repo.sh` R15 hold the two equal, so a change to the
+  rule here is a change there), `legacy_start_refusal(slug)` (the
   start's refusal: `LEGACY_RECORD_REFUSAL` when stranded, `AMBIGUOUS_RECORD_REFUSAL` — both
-  readings named, no bare `git mv` — when ambiguous, None for agentTooling's own or no record;
+  readings named, no bare `git mv` — when ambiguous, `UNCLASSIFIABLE_RECORD_REFUSAL` — naming
+  the README — when unclassifiable, None for agentTooling's own or no record;
   also `python3 roots.py start-refusal <slug>`, exit 0 printing exactly `CLI_GO_AHEAD`
   (`shared_rules.ROOTS_CLI_GO_AHEAD`) to go on, else the text and 1, which
   `../orchestration-start.sh` asks and fails closed on — an exit 0 without that line included,
@@ -275,7 +286,8 @@ Who reads it:
   it) and `record_refusal(self_mode, slug)` (without `--self`: the standalone refusal; else, for a
   slug with no record in the consuming repo but one at the old vendored
   `agentTooling/self/orchestrations/<slug>`, `LEGACY_RECORD_REFUSAL` ending in the `git mv` when
-  stranded, `AMBIGUOUS_RECORD_REFUSAL` when ambiguous (both through `legacy_start_refusal`),
+  stranded, `AMBIGUOUS_RECORD_REFUSAL` when ambiguous, `UNCLASSIFIABLE_RECORD_REFUSAL` when
+  unclassifiable (all through `legacy_start_refusal`),
   `OWN_RECORD_NOTE` — agentTooling's own record, read it with `--self` — when neither;
   else `None`; every record tool prints it, exit 1, writing nothing; `LEGACY_RECORD_REFUSAL`
   and `LEGACY_RECORD_MOVE` are `shared_rules`' too, so the shell's start prints the same text,
@@ -492,6 +504,13 @@ Who reads it:
   roots, so the capture and the close derive a worktree one way.
   Exposes
   `record_path(features_dir, slug)`, `legacy_routing_dir`, `find_transcript`,
+  `find_session_transcripts`, `load_session_lines` (every copy of one session merged: the
+  copies in order of their earliest instant, then path, a line met again — same `uuid`, or
+  the same canonical line — kept once; the order `capture_planning.merge_session_copies`
+  prices by, written here because `manifest.py` imports this module and may not import
+  that one. What `coordinator_check.py` and `manifest.py session-start` read, so a session
+  whose working directory moved — its later copy under a project directory that sorts
+  first — is judged where it began; `../self/features/cloud-claim-moved-cwd`),
   `load_lines`, `feature_start_slugs`,
   `is_router_lines`, `build_record`, `serialize`, `write_record(features_dir, slug,
   record)`, `read_record`, `record_rank`, `load_records`, `started_slugs`, `routers_of`,
@@ -614,16 +633,38 @@ Who reads it:
   Cost is computed once here; nothing downstream recomputes it. **Project-directory
   contract:** Claude Code files a session at `~/.claude/projects/<directory derived from
   its working directory>/<session id>.jsonl`, and when the working directory moves a
-  second file with the same id starts under the other project directory, holding the
-  whole session from its first line — a superset of the first, which stops growing. For
-  every session id priced (by branch, by cwd or by pin) the capture finds every such
-  file across every project directory (`session_transcript_copies`, not only the repo's
-  own), prices the copy whose latest timestamp is latest (`best_session_copy`), looks for
-  its subagents beside every copy, counts the session once (`last_branch_instant`, the evidence for the window's `to`, applies the
-  same rule, so the bound is never stamped from the shorter copy), and warns `session <id> has transcripts in <n> project directories;
-  priced <path>`. Correct only while the later copy really is the superset; a copy that
-  forks from a shared prefix would be under-priced. Tested by `self/tests/capture-guard.sh`
-  phase 19. Usage:
+  second file with the same id starts under the other project directory — holding either
+  the whole session again from its first line (a superset of the first, which stops
+  growing) or only what came after the move (the two split it). For every session id
+  priced (by branch, by cwd or by pin) the capture finds every such file across every
+  project directory (`session_transcript_copies`, not only the repo's own) and prices them
+  all as one session (`load_session` → `merge_session_copies`: the copies in order of
+  their earliest instant, each distinct line once — keyed on its `uuid`, or on the whole
+  line when it has none — and billing still de-duplicated by message id), so a split is
+  priced as the sum of its files and an overlap once. It looks for the session's
+  subagents beside every copy, and a subagent filed under two of them is merged the same
+  way and priced as one agent (`session_subagents(copy_dirs, session_id, warnings)` →
+  `[(path, lines)]`, one per file name, `path` the first copy, which names the agent), counts
+  the session once (`last_branch_instant`, the
+  evidence for the window's `to`, reads the same merged session, so the bound is never
+  stamped from one copy alone), and warns `session <id> has transcripts in <n> project
+  directories; priced as one session, every copy merged: <path> (<k> lines), …; <s>
+  line(s) held by more than one copy counted once`. Every file it reads goes through
+  `read_transcript_copy(path, warnings=None, loaded=None)`: a file that cannot be read (a
+  decode error, a permission) is skipped with the warning `transcript <path> could not be
+  read (<error>); skipped` — to `warnings`, or stderr when none is given — rather than
+  stopping the capture, and `loaded` (`{path: lines}`, which `load_session` and
+  `merge_session_copies` take too) hands over a file the walk has already parsed, so a
+  single-copy session is parsed once. `session_rows` and `subagent_rows` (so
+  `--list-sessions` and `--list-subagents`) read through it too, taking `warnings=None`:
+  an unreadable file is named in a `WARN:` line on stderr and the readable rows are listed,
+  exit 0. Tested by `self/tests/capture-guard.sh` phase 19
+  (19l-m the split, 19n-o a split subagent, 19p-q an unreadable copy, 19s-w the claim check
+  and the listings over unreadable files, 19x another repo's unreadable delegate only
+  warned about, 19y-z one whose lossily-read header names the feature or that the manifest
+  pins refused on, 19r one parse). The pinned-delegate fallback and
+  `fallback_parent_collision` read through `read_transcript_copy` too.
+  Usage:
   `python3 agentTooling/analysis/capture_planning.py <slug>`,
   `… --all [--recapture]`, `… --annotate-frozen [--except <slug>]`,
   `… --list-subagents [--since YYYY-MM-DD]`,
@@ -1039,6 +1080,45 @@ Who reads it:
   non-zero exit is a check that could not run. `feature-close.sh` reads the 5 as its stop
   (its `CLAIM_CHECK_UNCLAIMED_RC`; `self/tests/feature-lifecycle.sh` UBa2 holds the two in
   step). A manifest's `allow_unclaimed` reason (below) is copied into `planning.json`.
+  **`--own-session <id> <checkout>`** (the cloud close's, for a fence with `profile:
+  "cloud"`; `../self/features/cloud-claim-moved-cwd`) is asked first: when that session is
+  the feature's implementer by the start's own pin test (`coordinator_check.pinnable`: a
+  plain id, every copy merged, beginning in `<checkout>`, no orchestration record naming it)
+  and the dry run's `sessions` does not hold it, one line with its `pin-session` command and
+  exit `CLAIM_CHECK_OWN_UNCLAIMED_EXIT` (6), whatever else is claimed; `feature-close.sh`
+  refuses on it (`CLAIM_CHECK_OWN_UNCLAIMED_RC`; `feature-lifecycle.sh` UOc holds the two in
+  step), `--allow-unclaimed` or not. A session that began elsewhere is not asked about.
+  Before that, claimed or not, any copy of the asking session's own transcript that
+  `read_transcript_copy` cannot read is printed and the check exits
+  `CLAIM_CHECK_OWN_UNREADABLE_EXIT` (7): skipped, it would price the session short and could
+  be the copy it began in (`CLAIM_CHECK_OWN_UNREADABLE_RC` in the close; UOh).
+  **Any other transcript this feature could claim that cannot be read** stops the check
+  next, claimed or not, `--own-session` or not
+  (`../self/features/capture-unreadable-transcripts`): the dry run returns `unreadable`,
+  `[(path, warning)]` (`unreadable_paths`, picking the `UnreadableCopyWarning` strings — a
+  `str` carrying `.path` — that `unreadable_copy_warning` writes into the capture's
+  `warnings`), covering the walk over this repo's directories, a walked or pinned session's
+  copies anywhere, its delegates and the auto-claim's scan of every project directory
+  (`briefed_delegates`/`auto_claim_briefed` take `warnings`), plus `pinned_sessions` and
+  `pinned_subagents`; the listings the check runs after add any they meet.
+  `split_unreadable` sorts each file by `claimable_unreadable(path, repo_dirs,
+  claimed_sessions, claimed_subagents)`, which reads the owner from the path alone (the file
+  cannot be read): under one of `find_transcript_dirs`' directories; `<id>.jsonl` or
+  `<id>/subagents/…` for an `<id>` the dry run claims or the manifest pins; or
+  `agent-<id>.jsonl` for a delegate it claims or pins (`TRANSCRIPT_SUFFIX`,
+  `SUBAGENTS_DIR_NAME`, `AGENT_FILE_PREFIX`); and, for an `agent-*` file that rule leaves
+  out, `lossy_brief_feature(path)` — its bytes decoded with every bad byte replaced
+  (`TRANSCRIPT_ENCODING`), each line that still parses kept, `brief_feature_of` applied —
+  naming `(repo name, slug)` by `same_feature_ref` (None for a file that cannot be opened).
+  Each such file is printed as `unreadable
+  transcript <path> could not be read …` and the check exits `CLAIM_CHECK_UNREADABLE_EXIT`
+  (8; `refuse_unreadable`), which `feature-close.sh` refuses on in both profiles, naming the
+  remedy, `--allow-unclaimed` or not (`CLAIM_CHECK_UNREADABLE_RC`; `feature-lifecycle.sh` UUc
+  holds the two in step). Every other unreadable file — another repo's delegate the scan met
+  — is one `WARN: claim-check  <slug>: transcript <path> could not be read …` line
+  (`warn_unreadable_elsewhere`) and the check goes on. So a claimed session whose second
+  copy is not UTF-8 stops a local close as it stops a cloud one, and a bad file in another
+  repo stops none.
   **A delegate the feature's own manifest pins is not unclaimed** and is dropped from
   that list (`manifest_pinned_subagents`, looked up by slug — never by the `(repo, slug)`
   pair. Not for want of an identity to compare against: `corpus_identity` declares the
@@ -1622,11 +1702,14 @@ Who reads it:
   record's `git mv`, agentTooling's own record's note, and `--self` from a vendored copy). It reads the record's `session` and
   `session_window` (`to` null = now) and calls
   `capture_planning.price_session_in_window(session_id, window)` — the one pricing path
-  for a bare session id. That function takes **every** `~/.claude/projects/*/<id>.jsonl`
-  (a restarted container files one id again), prices the one whose latest timestamp is
-  latest and names the others in `warnings`, counts a response when its first line's
-  instant is in the half-open window (the dating rule of `outside_window_cost`), and
-  prices the chosen file's `<id>/subagents/agent-*.jsonl` too, as subagent cost. Exit 1,
+  for a bare session id. That function prices **every** `~/.claude/projects/*/<id>.jsonl`
+  (a working directory that moved, or a restarted container, files one id again) as one
+  session through `load_session`, the feature capture's own reader (each distinct line
+  once: a split session is priced as the sum of its files, two overlapping copies once),
+  and `warnings` names every file merged with its line count and the lines counted once;
+  it counts a response when its first line's instant is in the half-open window (the
+  dating rule of `outside_window_cost`), and prices the `<id>/subagents/agent-*.jsonl`
+  beside every copy too (one agent id filed twice merged the same way), as subagent cost. Exit 1,
   nothing written, when there is no record, no `session`, or no transcript. Output shape:
   "JSON artifacts" → orchestration `planning.json`. **A coordinator record** (`"kind":
   "coordinator"`, `../self/features/coordinator-cost-records/`) passes
@@ -1639,7 +1722,19 @@ Who reads it:
   the ledger's session section naming it, is one warning each (`session_claimants`): that
   feature already counts the transcript. Asserted by `../self/tests/coordinator-records.sh`
   K3.
-- `coordinator_check.py` — `coordinator_check.py <session-id> <checkout-dir> [--self]`
+- `coordinator_check.py` — also `coordinator_check.py --pinnable <session-id>
+  <checkout-dir>`, the cloud start's question before it pins its own session in the
+  manifest's `sessions` (`../feature-start.sh`'s `COORDINATOR_PINNABLE_ARG`,
+  `../self/features/start-light-path`, item 1): exit 0 when the id is a plain token
+  (`PINNABLE_SESSION_ID_RE`: letters, digits and hyphens — the copies are found through a
+  glob, so a `*` or a `../` would judge another session's transcript), the session's
+  transcript is found, its first `cwd` — read from every copy merged, earliest first
+  (`session_first_cwd` → `routing.load_session_lines`), never the copy a glob lists first:
+  a cloud session whose container restarted goes on in `/home/user`'s copy, which sorts
+  before the checkout's (`../self/features/cloud-claim-moved-cwd`) — lies in the checkout
+  `<checkout-dir>` sits in and no orchestration record names it; exit 1 otherwise and on any
+  error, so a failure pins nothing (`pinnable`, the advisory's complement; also asked by
+  `capture_planning.py --claim-check --own-session`). And `coordinator_check.py <session-id> <checkout-dir> [--self]`
   (`--self`: the start is a `--self` start, and the advisory's command reads
   `orchestration-start.sh --self <slug> …` — in agentTooling's own checkout only: from a copy
   vendored in a consuming repo that start is refused, so the command names no flag there,
@@ -1647,7 +1742,8 @@ Who reads it:
   `../feature-start.sh` passes its `SELF_FLAG`), run by
   `../feature-start.sh` under the cloud profile once the start has taken its session for the
   feature's coordinator (`COORDINATOR_CHECK_MODULE`), its stdout printed as `  warn` lines.
-  Prints one line when the session's transcript (`routing.find_transcript`) records a first
+  Prints one line when the session's transcript (every copy, `routing.load_session_lines`;
+  a non-plain id is silence) records a first
   `cwd` outside the checkout `<checkout-dir>` sits in (`roots.checkout_of`) and no
   orchestration record of either kind, in either root (`roots.all_orchestrations_roots`:
   `self/orchestrations/` and the consuming repo's `plans/orchestrations/`), names the
@@ -1659,7 +1755,7 @@ Who reads it:
   repository's hooks. Silent otherwise, and exit 0 always (an advisory: a missing
   transcript or any error is silence). Depends on the transcript's `cwd` field and on the
   record fence's `session`. Asserted by `../self/tests/coordinator-records.sh` K5 and
-  `../self/tests/cloud-start.sh` W1.
+  `../self/tests/cloud-start.sh` W1 and H2 (a moved session's copies).
 - `report.py [--self] --orchestration <slug>` — the **group report**: `report.py` reads
   `plans/orchestrations/<slug>/README.md` (`self/orchestrations/<slug>/README.md` under
   `--self`; `roots.record_refusal` refuses a stranded legacy slug with the `git mv`, an
@@ -1720,7 +1816,9 @@ Who reads it:
   as a fence bound, UTC, **truncated (never rounded) to the millisecond**
   (`2026-10-05T22:05:29.123Z`, `.000` when the transcript has no fraction;
   `fence_instant`, `FENCE_INSTANT_TIMESPEC`), or nothing and exit 1 when no transcript
-  carries the id (found as `set-window-from` finds one, through `routing.find_transcript`);
+  carries the id (found as `set-window-from` finds one, through `routing.load_session_lines`:
+  every copy of the session, so a later copy under another project directory never moves
+  the instant to the move; `../self/features/cloud-claim-moved-cwd`);
   it reads no manifest, so the start calls it before `init`, for the `from` of a
   coordinator (self/features/execution-profiles, the start-instant ruling). Never later
   than the session's first line, and for a millisecond transcript exactly it — so
@@ -1776,7 +1874,7 @@ Who reads it:
   `feature-capture.sh`, after the merge `feature-capture.sh --recapture`. `capture_planning.py`'s "unclaimed by any
   feature" warning prints this command, filled in, as the head's second remedy.
   Two things about it are not visible from its imports. The session's transcript is found
-  with `routing.find_transcript` + `load_lines` — a glob over every project directory,
+  with `routing.load_session_lines` — a glob over every project directory, every copy merged,
   because the session a head belongs to is by definition one this feature did not launch —
   and the **import direction is the point**: `routing` imports `pricing`, `roots` and
   `transcript` and nothing else, so it cannot close a cycle, while `capture_planning` is

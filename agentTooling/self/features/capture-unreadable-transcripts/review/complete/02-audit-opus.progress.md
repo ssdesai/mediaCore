@@ -1,0 +1,10 @@
+write: /tmp/plan-capture.u8UvNc/scratch/setup.sh
+write: /tmp/plan-capture.u8UvNc/scratch/attack-block.sh
+write: /tmp/plan-capture.u8UvNc/scratch/splice.py
+write: /tmp/plan-capture.u8UvNc/scratch/runall.sh
+write: /tmp/plan-capture.u8UvNc/scratch/attack-block2.sh
+write: /tmp/plan-capture.u8UvNc/scratch/splice2.py
+write: /tmp/plan-capture.u8UvNc/scratch/runall2.sh
+write: /tmp/plan-capture.u8UvNc/scratch/hookprobe.sh
+write: /tmp/plan-capture.u8UvNc/scratch/head/family.tsv
+write: /home/user/agentTooling/self/features/capture-unreadable-transcripts/audit-report.md

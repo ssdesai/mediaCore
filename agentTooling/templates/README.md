@@ -27,7 +27,16 @@ plans/cloud-setup.sh         repo-owned — seeded once, never overwritten
 filling `{{NN}}`, `{{SLUG}}`, `{{DIFF_BASE}}` and `{{FILES}}`, when the feature's diff changes
 the hook (`../LIFECYCLE.md` → "The security audit"). It also carries the blocking /
 non-blocking ruling and the report shape (`## Findings` table, first column the class;
-`## Non-blocking findings`) that `../feature-close.sh` checks a clean report against.
+`## Non-blocking findings`) that `../feature-close.sh` checks a clean report against, the
+non-blocking class `pre-existing capability` (a precondition the changed rule does not
+police that already gets the same outcome on the base, shown by a base run), and the
+instruction to re-run each earlier blocking finding first (`../self/features/audit-stopping-rule/`).
+`../self/features/audit-bar/` added the bar a finding has to clear: every finding names its
+writer, and one whose writer already gets the same outcome on the base is a `pre-existing
+capability` too; `stricter overall` (the base refused by accident, the head refuses a superset
+of what the base refused for a reason); and `late discovery` (a later round attacks only the
+fix's own diff, and a finding the first round could have made is non-blocking). All three are
+flags on a `non-blocking` row; `../self/tests/audit-bar.sh` holds the wording.
 
 `plans/TEMPLATE_VERSIONS` is not synced anywhere: it is the version-and-hash table for
 the six repo-owned scripts, described under `template-version` below.
@@ -36,12 +45,21 @@ the six repo-owned scripts, described under `template-version` below.
 fills the copy in, so nobody edits it in `plans/`, and a change here reaches every repo on
 its next pull (`../LIFECYCLE.md` → "Orchestrator and implementer sessions"). It carries no
 `template-version` line and is not in `TEMPLATE_VERSIONS`, which is only for the
-repo-owned scripts; `../self/tests/orchestrator-brief.sh` holds its contents.
+repo-owned scripts; `../self/tests/orchestrator-brief.sh` holds its contents. Its "Owner's
+request" section ends with the `## Scope` section `../feature-start.sh --owner-brief` requires
+(`Owned` / `Not owed` / `Process`, each naming items by id), so the owner brief the
+implementer writes carries only the passages its feature owns, and its Lifecycle list says
+where an owner ruling goes (`rulings.md`, whose edit is a permission ask; `../LIFECYCLE.md` →
+"The owner's brief and the conformance check").
 `ORCHESTRATOR_SESSION_BRIEF.md` is generated the same way and for the same reason, one level
 up: a human copies it to brief the **orchestrator** session itself — its first command is
 `orchestration-start.sh`, which makes its session id the record's `session`, the role the
 lifecycle scripts and the hook then enforce (`../LIFECYCLE.md` → "Orchestrator and implementer
-sessions"); it holds nothing repo-specific and follows the scripts when they change.
+sessions"); it holds nothing repo-specific and follows the scripts when they change. Both
+briefs carry the owner hand-off rule (`../ORCHESTRATION.md` → "Rules"): the implementer's
+report puts its session URL beside its PR URL, and the orchestrator gives the owner one
+block per hand-off — PR URL, the child's session URL, the exact text to type — and never
+relays a merge to a child.
 
 The six stubs are repo-agnostic on purpose, which is why overwriting them is safe — they
 hold nothing a repo could have customized. The five folder stubs each describe their
@@ -97,14 +115,42 @@ gate runs, which would otherwise keep every runner-started gate from resuming) t
 out — so a check that reads the corpus resumes across corpus edits;
 no git or a failed write-tree means no sha, and then everything runs. Only the current
 tree's directory is kept. A repo's own checks keep resuming as long as they go through
-`record`/`record_info`. The PR skeleton creates **no branch at all** — the feature
+`record`/`record_info`. At `template-version: 4` (`../self/features/gate-readable-failures`)
+the report says more in the two cases it used to hide. A **failing section** keeps,
+between its `exit: <n>` line and its tail, every output line above the tail that holds
+one of `FAILURE_MARKERS` (fixed strings a repo sets to what its runners print; `FAIL` by
+default), in output order, under `failure lines: <N> output line(s) above the last 40
+hold '<marker>', in output order` and closed by `last 40 lines of output:` — at most
+`FAILURE_LINES_MAX` of them, then `... <K> more failure line(s) left out`. A marker line
+inside the tail is in the tail and is not repeated, so a failing section with none above
+its tail, like every passing section, is byte-for-byte what it was. An **interrupted
+run** — SIGINT, SIGTERM or SIGHUP — stops the check it is running and that check's
+process group (each check runs as a background job in a group of its own; SIGTERM, then
+SIGKILL after `GATE_STOP_GRACE_TENTHS`), removes its temporary index, the captured output
+and any half-written resume record, and ends the report with a `## <label>` section
+reading `INTERRUPTED: …` for that check and `# VERDICT` / `INTERRUPTED by SIG<name> — …`
+as its only verdict, copied to the level report too; then it dies of the same signal.
+Nothing reads that as green: the verdict readers want `all checks passed` under
+`# VERDICT`, and the runners and `../feature-start.sh` stop on the non-zero exit. The
+interrupted check is never recorded, so a re-run reports what a fresh run would. A gate
+killed with SIGKILL writes no verdict at all (again not green), and a guard beside each
+check (`gate_orphan_guard`) stops that check's group once the gate is gone. What
+the gate cannot know is the state a repo's own checks leave outside themselves; the
+skeleton's third REPO-SPECIFIC block, **the reset**, runs at the start of every gate for
+that (a test database, a server, fixtures), and is what covers a run killed too hard for
+a trap to fire. `../README.md` → "Adopting gate.sh version 4" is the hand-merge. The PR
+skeleton creates **no branch at all** — the feature
 already ran on its own, in the worktree `../feature-start.sh` made — and opens the PR
 from whatever is checked out against `FEATURE_BASE`, which `../feature-close.sh` exports
 from the manifest's `base`, so a stacked feature targets the one beneath it without
 waiting for a merge. Version 4 added its **second entry point**, `pr.sh --merge-request
 <slug>`: the close calls it after the cost record has been committed and pushed, and it is
 the only place `PR_AUTO_MERGE` is read, so nothing can ask a forge to merge a branch whose
-record is not on it yet. The skeleton is at `template-version: 8`. Version 5 handed the
+record is not on it yet. The close does not call it at all for a PR that waits for the
+owner (a `[deviations]` PR; `../LIFECYCLE.md` → "6. Close", item 4) — a hold that is
+`../feature-close.sh`'s own and asks nothing of the skeleton, at any version, so
+`PR_AUTO_MERGE=1` merges only unmarked PRs. A session or a person can still merge a marked
+PR by hand; the harness only guarantees it never does so itself. The skeleton is at `template-version: 9`. Version 5 handed the
 GitHub part of the open path to `../forge.sh` — `pr-find`, else `pr-open`, over `gh api`
 REST — found through `FORGE_SCRIPT`, which `../feature-close.sh` exports, or
 `./agentTooling/forge.sh` from the repo root when run by hand; version 6 sends the merge
@@ -115,9 +161,15 @@ PR found or a refusal is a warning and exit 0, as before); version 7 rewrites th
 a PR an earlier round's close opened, through `forge.sh pr-edit`, instead of only saying
 "already open" — a refused refresh exits non-zero (`../README.md` → "Adopting pr.sh
 version 7"); version 8 composes the body through `../conformance.py` when `../feature-close.sh`
-exports `CONFORMANCE_SCRIPT` (the Acceptance table first, then the deviations section,
-and `[deviations] ` in the title when that section is not None; an older caller sets
-neither and the PR is as before — `../README.md` → "Adopting pr.sh version 8"). It has no `gh auth status`
+exports `CONFORMANCE_SCRIPT` (the Acceptance table first, then the `## Needs your decision`
+section the helper composes, then the deviations notes, and `[deviations] ` in the title
+when the decisions section is not None; an older caller sets
+neither and the PR is as before — `../README.md` → "Adopting pr.sh version 8"); version 9
+runs that helper as `python3 -I -B`, so a module committed beside it cannot replace the
+standard library, pushes the branch as `refs/heads/<b>:refs/heads/<b>`, so a name like `+x`
+is never read as a force push of `x`, and rewords its comments and `mark` line to name the
+`## Needs your decision` section as what marks the title (`../README.md` → "Adopting pr.sh
+version 9"). It has no `gh auth status`
 probe: the only `skip` (exit 0) left is a repo with no forge CLI at all, and a forge that
 refuses is a non-zero exit. A repo on another forge replaces the `forge.sh` calls with its
 own CLI (`../README.md` → "Adopting the forge adapter"). `worktree-setup.sh` is a no-op skeleton whose comments list the common steps —
@@ -213,7 +265,7 @@ check also compares each template with `origin/main`'s copy (the base tip only, 
 depth-1 fetch serves) and fails the same version with different content, so re-recording
 a hash alone is not a bump, and a version never goes backwards;
 `../self/tests/template-version-bump.sh` runs it over edited copies to show it failing.
-Five of the six templates' own headers still say to bump "when the body changes" — each is
+Four of the six templates' own headers still say to bump "when the body changes" — each is
 reworded at its next real bump (`../self/BACKLOG.md`).
 
 `PROJECT_FACTS.md` is the opposite: it exists to hold what is specific to one

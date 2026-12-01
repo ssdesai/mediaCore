@@ -1,0 +1,11 @@
+write: /tmp/plan-capture.ohwsFF/scratch/sigprobe.sh
+write: /tmp/plan-capture.ohwsFF/scratch/hookprobe.sh
+edit: /tmp/plan-capture.ohwsFF/scratch/hookprobe.sh
+edit: /home/user/agenttooling/hooks/allow-repo-commands.sh
+edit: /home/user/agenttooling/hooks/allow-repo-commands.sh
+edit: /home/user/agenttooling/hooks/allow-repo-commands.sh
+edit: /home/user/agenttooling/self/tests/hook-editable-inputs.sh
+edit: /home/user/agenttooling/self/tests/hook-editable-inputs.sh
+edit: /home/user/agenttooling/self/tests/hook-editable-inputs.sh
+edit: /home/user/agenttooling/self/tests/hook-editable-inputs.sh
+write: /home/user/agenttooling/self/review-report.md

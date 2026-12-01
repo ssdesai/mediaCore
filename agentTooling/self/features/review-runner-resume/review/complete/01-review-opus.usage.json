@@ -1,0 +1,71 @@
+{
+  "plan": "01-review-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "32eb66b3-1744-4408-b578-b641caf1df53",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 34,
+  "duration_ms": 181551,
+  "total_cost_usd": 1.8476944,
+  "usage": {
+    "input_tokens": 62,
+    "cache_creation_input_tokens": 105092,
+    "cache_read_input_tokens": 3256929,
+    "output_tokens": 17732
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6726,
+      "outputTokens": 24,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006846,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 62,
+      "outputTokens": 17732,
+      "cacheReadInputTokens": 3256929,
+      "cacheCreationInputTokens": 105092,
+      "webSearchRequests": 0,
+      "costUSD": 1.8470098,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 8511,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 105092,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 27,
+    "Read": 5,
+    "Write": 1
+  },
+  "files_edited": [
+    "self/review-report.md"
+  ],
+  "edit_count": 1,
+  "attempts": [
+    {
+      "session_id": "32eb66b3-1744-4408-b578-b641caf1df53",
+      "outcome": "complete",
+      "total_cost_usd": 1.8476944,
+      "num_turns": 34,
+      "duration_ms": 181551
+    }
+  ]
+}

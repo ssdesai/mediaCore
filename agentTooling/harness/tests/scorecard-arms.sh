@@ -115,7 +115,7 @@ check "a method-vs-method line exists within arm $ARM_BEFORE" "line_for '$METHOD
 check "a method-vs-method line exists within arm $ARM_AFTER" "line_for '$METHOD_PAIR_AFTER' >/dev/null"
 for pair in "$ARM_PAIR_A" "$ARM_PAIR_B" "$METHOD_PAIR_BEFORE" "$METHOD_PAIR_AFTER"; do
   check "the line '$pair' shows both $WHAT_OPEN and $WHAT_GREEN" \
-    "line_for '$pair' | grep -qF '$WHAT_OPEN' && line_for '$pair' | grep -qF '$WHAT_GREEN'"
+    "line_for '$pair' | grep >/dev/null -F '$WHAT_OPEN' && line_for '$pair' | grep >/dev/null -F '$WHAT_GREEN'"
 done
 
 # The arm is the left-hand side only because the arms sort as after < before; the figures
@@ -123,13 +123,13 @@ done
 check "arm after vs arm before ($METHOD_A): inside the band reads \"$VERDICT_TIE\" on both figures" \
   "[[ \$(line_for '$ARM_PAIR_A' | grep -oF '$VERDICT_TIE' | wc -l) -eq 2 ]]"
 check "... and shows the dollars: \$$A_AFTER_OPEN vs \$$A_BEFORE_OPEN to PR-open" \
-  "line_for '$ARM_PAIR_A' | grep -qF '$WHAT_OPEN \$$A_AFTER_OPEN vs \$$A_BEFORE_OPEN (-5%, $VERDICT_TIE)'"
+  "line_for '$ARM_PAIR_A' | grep >/dev/null -F '$WHAT_OPEN \$$A_AFTER_OPEN vs \$$A_BEFORE_OPEN (-5%, $VERDICT_TIE)'"
 check "... and \$$A_AFTER_GREEN vs \$$A_BEFORE_GREEN to green" \
-  "line_for '$ARM_PAIR_A' | grep -qF '$WHAT_GREEN \$$A_AFTER_GREEN vs \$$A_BEFORE_GREEN (-5%, $VERDICT_TIE)'"
+  "line_for '$ARM_PAIR_A' | grep >/dev/null -F '$WHAT_GREEN \$$A_AFTER_GREEN vs \$$A_BEFORE_GREEN (-5%, $VERDICT_TIE)'"
 check "arm after vs arm before ($METHOD_B): outside the band names the dearer arm, never a tie" \
-  "line_for '$ARM_PAIR_B' | grep -qF 'arm $ARM_BEFORE dearer, $VERDICT_OUTSIDE' && ! line_for '$ARM_PAIR_B' | grep -qF '$VERDICT_TIE'"
+  "line_for '$ARM_PAIR_B' | grep >/dev/null -F 'arm $ARM_BEFORE dearer, $VERDICT_OUTSIDE' && ! line_for '$ARM_PAIR_B' | grep >/dev/null -F '$VERDICT_TIE'"
 check "$METHOD_A vs $METHOD_B within arm $ARM_BEFORE: outside the band" \
-  "line_for '$METHOD_PAIR_BEFORE' | grep -qF '$METHOD_B dearer, $VERDICT_OUTSIDE' && ! line_for '$METHOD_PAIR_BEFORE' | grep -qF '$VERDICT_TIE'"
+  "line_for '$METHOD_PAIR_BEFORE' | grep >/dev/null -F '$METHOD_B dearer, $VERDICT_OUTSIDE' && ! line_for '$METHOD_PAIR_BEFORE' | grep >/dev/null -F '$VERDICT_TIE'"
 check "$METHOD_A vs $METHOD_B within arm $ARM_AFTER: inside the band reads \"$VERDICT_TIE\" on both figures" \
   "[[ \$(line_for '$METHOD_PAIR_AFTER' | grep -oF '$VERDICT_TIE' | wc -l) -eq 2 ]]"
 
@@ -144,9 +144,9 @@ check "the unpinned row is in the runs table (five rows)" \
 check "... and gained no comparison line (still $EXPECTED_COMPARISONS)" \
   "[[ \$(comparison_lines | wc -l) -eq $EXPECTED_COMPARISONS ]]"
 check "... no comparison line carries its figures (\$$UNPINNED_OPEN, \$$UNPINNED_GREEN)" \
-  "! comparison_lines | grep -qF -e '\$$UNPINNED_OPEN' -e '\$$UNPINNED_GREEN'"
+  "! comparison_lines | grep >/dev/null -F -e '\$$UNPINNED_OPEN' -e '\$$UNPINNED_GREEN'"
 check "... none pairs an empty arm against $ARM_BEFORE or $ARM_AFTER" \
-  "! comparison_lines | grep -qE 'arm  vs|vs arm  |arm vs|vs arm —'"
+  "! comparison_lines | grep >/dev/null -E 'arm  vs|vs arm  |arm vs|vs arm —'"
 check "... the four pinned comparison lines are unchanged" \
   "line_for '$ARM_PAIR_A' >/dev/null && line_for '$ARM_PAIR_B' >/dev/null && line_for '$METHOD_PAIR_BEFORE' >/dev/null && line_for '$METHOD_PAIR_AFTER' >/dev/null"
 

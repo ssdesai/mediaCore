@@ -1,0 +1,369 @@
+{
+  "slug": "hook-allowlist-deny",
+  "generated_at": "2026-11-25T13:47:44.034298+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 50.4922361,
+    "build": 50.4922361,
+    "verify": 0.0,
+    "review": 11.797658499999999,
+    "total": 62.2898946,
+    "planning_pct": 0.0,
+    "build_pct": 81.06007631613492,
+    "verify_pct": 0.0,
+    "review_pct": 18.939923683865086,
+    "cost_per_plan": 6.921099399999999,
+    "cost_per_file": 2.1479274,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 0,
+    "planning_subagents_s": 7991,
+    "planning_s": 0.0,
+    "implementer_s": 7991,
+    "build_s": 7991.0,
+    "verify_s": 0.0,
+    "review_s": 1223.235,
+    "executor_s": 9214.235,
+    "total_s": 9214.235,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-25T08:36:20+00:00",
+      "last_at": "2026-11-25T13:47:43+00:00",
+      "batch_span_s": 18683.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 1245.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 1674.0,
+      "plan_runs": 9,
+      "pr_opened_at": "2026-11-25T13:47:43+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/186"
+    },
+    "tests_s": 1508.0,
+    "direct_build_s": 4218.0,
+    "gate_s": 0.0
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 50.4922361,
+      "build_min": 133.18333333333334,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 7.844382900000001,
+      "review_min": 15.574083333333334,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    },
+    {
+      "round": 2,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 2.0596967,
+      "review_min": 2.8299666666666665,
+      "review_plan": "02-review-sonnet",
+      "verdict": "clean",
+      "escalations_file": null
+    },
+    {
+      "round": 3,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 1.8935789,
+      "review_min": 1.9832,
+      "review_plan": "03-review-sonnet",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 50.4922361,
+    "sessions": 0.0
+  },
+  "cold_start_tax_tokens": 1038369,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 5,
+      "total_turns": 173,
+      "total_cost_usd": 9.586400800000002,
+      "total_duration_s": 1122.451,
+      "flags": []
+    },
+    {
+      "model": "sonnet",
+      "plan_count": 4,
+      "total_turns": 23,
+      "total_cost_usd": 2.2112577,
+      "total_duration_s": 100.784,
+      "flags": [
+        "plan 02-conformance-sonnet finished in 1 turns on sonnet (< 3, haiku may have sufficed)",
+        "plan 03-conformance-sonnet finished in 1 turns on sonnet (< 3, haiku may have sufficed)"
+      ]
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 9,
+      "files_edited": 8,
+      "churn_ratio": 1.125
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 23,
+      "files_edited": 16,
+      "churn_ratio": 1.4375
+    },
+    {
+      "plan": "02-review-sonnet",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "02-audit-opus",
+      "edit_count": 4,
+      "files_edited": 4,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "03-review-sonnet",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "03-audit-opus",
+      "edit_count": 3,
+      "files_edited": 3,
+      "churn_ratio": 1.0
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 107,
+      "loc_changed": 229
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 170,
+      "loc_changed": 1012
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-review-sonnet",
+      "plan_md_lines": 56,
+      "loc_changed": 67
+    },
+    {
+      "plan": "02-audit-opus",
+      "plan_md_lines": 170,
+      "loc_changed": 254
+    },
+    {
+      "plan": "02-conformance-sonnet",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "03-review-sonnet",
+      "plan_md_lines": 48,
+      "loc_changed": 62
+    },
+    {
+      "plan": "03-audit-opus",
+      "plan_md_lines": 170,
+      "loc_changed": 155
+    },
+    {
+      "plan": "03-conformance-sonnet",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    }
+  ],
+  "re_hunting": [
+    {
+      "target": "/home/user/agenttooling/hooks/allow-repo-commands.sh",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "01-review-opus"
+      ]
+    },
+    {
+      "target": "/home/user/agenttooling/self/features/hook-allowlist-deny/NOTES.md",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "01-review-opus"
+      ]
+    },
+    {
+      "target": "/home/user/agenttooling/self/features/hook-allowlist-deny/escalations/01-audit-opus.md",
+      "tool": "Read",
+      "plans": [
+        "02-audit-opus",
+        "03-audit-opus"
+      ]
+    },
+    {
+      "target": "/home/user/agenttooling/self/tests/hook-orchestrator-role.sh",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "02-audit-opus",
+        "03-audit-opus"
+      ]
+    }
+  ],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.ZVHicc/scratch/cmp.py",
+        "/tmp/plan-capture.ZVHicc/scratch/lines1.txt",
+        "/tmp/plan-capture.ZVHicc/scratch/lines2.txt",
+        "CONVENTIONS.md",
+        "hooks/README.md",
+        "self/review-report.md",
+        "self/tests/README.md",
+        "self/tests/hook-cloud-profile.sh"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.7BeoBI/scratch/base/self/orchestrations/wave/README.md",
+        "/tmp/plan-capture.7BeoBI/scratch/cases1.jsonl",
+        "/tmp/plan-capture.7BeoBI/scratch/cases2.jsonl",
+        "/tmp/plan-capture.7BeoBI/scratch/decay.py",
+        "/tmp/plan-capture.7BeoBI/scratch/drive.py",
+        "/tmp/plan-capture.7BeoBI/scratch/gen.py",
+        "/tmp/plan-capture.7BeoBI/scratch/head/self/orchestrations/wave/README.md",
+        "/tmp/plan-capture.7BeoBI/scratch/ledger.jsonl",
+        "/tmp/plan-capture.7BeoBI/scratch/moveparse.py",
+        "/tmp/plan-capture.7BeoBI/scratch/orch.jsonl",
+        "/tmp/plan-capture.7BeoBI/scratch/orch2.jsonl",
+        "/tmp/plan-capture.7BeoBI/scratch/orch3.jsonl",
+        "/tmp/plan-capture.7BeoBI/scratch/ulbase/.git",
+        "/tmp/plan-capture.7BeoBI/scratch/ulhead/.git",
+        "/tmp/plan-capture.7BeoBI/scratch/ulrun.py",
+        "self/features/hook-allowlist-deny/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-review-sonnet",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.E5Voqe/scratch/audit.py",
+        "/tmp/plan-capture.E5Voqe/scratch/cases.txt",
+        "/tmp/plan-capture.E5Voqe/scratch/general.txt",
+        "self/features/hook-allowlist-deny/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "03-review-sonnet",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "03-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.u7iOil/scratch/drive.py",
+        "/tmp/plan-capture.u7iOil/scratch/setup.sh",
+        "self/features/hook-allowlist-deny/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.7BeoBI/scratch/drive.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 48
+    },
+    {
+      "file": "/tmp/plan-capture.7BeoBI/scratch/drive.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 51
+    },
+    {
+      "file": "/tmp/plan-capture.7BeoBI/scratch/drive.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 41
+    },
+    {
+      "file": "/tmp/plan-capture.7BeoBI/scratch/drive.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 63
+    },
+    {
+      "file": "/tmp/plan-capture.7BeoBI/scratch/drive.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 51
+    },
+    {
+      "file": "self/features/hook-allowlist-deny/audit-report.md",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 936
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio",
+    "plan 02-conformance-sonnet has 0 files_edited; excluded from churn ratio",
+    "plan 03-conformance-sonnet has 0 files_edited; excluded from churn ratio"
+  ],
+  "rounds_unpartitioned": [
+    {
+      "bucket": "build",
+      "reason": "the build is the implementer's transcript, priced as one figure, and its `checkpoint` stamps span rounds 1, 3 \u2014 one figure cannot be divided between them, so all of it sits in round 1"
+    }
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

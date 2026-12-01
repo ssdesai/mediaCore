@@ -34,8 +34,9 @@ set -uo pipefail
 #   R5. `analysis/coordinator_check.py` counts a record under `plans/orchestrations/` as
 #       naming its session.
 # Round 2 (NOTES.md rulings 14-17):
-#   R3 (amended). only a STRANDED legacy record — its last fence lists a feature whose repo is
-#       the consuming repo's, any case — draws the `git mv`;
+#   R3 (amended). only a STRANDED legacy record — some fence lists a feature whose repo is
+#       the consuming repo's and none an agentTooling one, names normalized (R15) — draws the
+#       `git mv`;
 #   R6. agentTooling's own shipped records vendored in the consumer (a feature in agentTooling,
 #       or no feature) draw no `git mv` from any tool, say they are agentTooling's own and name
 #       `--self`, and a start of the same slug is NOT refused: it writes plans/orchestrations/;
@@ -62,6 +63,15 @@ set -uo pipefail
 #   R13. a consumer whose name is agentTooling's (any case): a record listing that name is
 #       refused at start with the ambiguous text, and one listing only another repo blocks
 #       nothing.
+#   R15. (orchestration-classifier-gaps) the classifier reads every fence and normalized repo
+#       names: ` consumer`, `consumer.git` and an origin url of it are the consumer's
+#       (stranded); the consumer beside `agentTooling.git`, `agentTooling ` or agentTooling's
+#       origin url, and a first fence listing agentTooling over a last listing only the
+#       consumer, are ambiguous; a consumer feature in an earlier fence only is stranded; a
+#       record with no fence, a fence that does not parse (last or earlier), `features` an
+#       object, or a `repo` that is no string or missing cannot be classified: the start
+#       refuses (1) naming the README and writes nothing. For each, `roots.py stranded`,
+#       orchestration-start.sh and the hook's own G9 decision agree.
 #   R14. (orchestrator-move-length-cap) `roots.py start-refusal` goes ahead with exit 0 printing
 #       exactly shared_rules.ROOTS_CLI_GO_AHEAD; with roots.py emptied, or a stub that exits 0
 #       printing nothing or another line, a start past a vendored record refuses (1), writing nothing.
@@ -225,14 +235,14 @@ check "R5 ... and one no record names does" '[[ "$("${CHECK[@]}" "$K" "$AT")" ==
 
 echo "== R6 agentTooling's own shipped records are never 'stranded' =="
 # A consumer's vendored agentTooling/self/orchestrations/ holds agentTooling's own records. One
-# lists a feature in agentTooling, one lists none, one has a consumer feature in an EARLIER fence
-# only (the last fence is the record).
+# lists a feature in agentTooling, one lists none. (A record with a consumer feature in an
+# EARLIER fence only used to be agentTooling's own too, when only the last fence was read; every
+# fence is read now, so it is stranded — R15, orchestration-classifier-gaps.)
 LEGACY="$CONSUMER/$LEGACY_REL"
-mkdir -p "$LEGACY/program-ab" "$LEGACY/idle-one" "$LEGACY/fence-last"
+mkdir -p "$LEGACY/program-ab" "$LEGACY/idle-one"
 printf '# p\n\n```json\n{"slug": "program-ab", "session": "%s", "features": [{"repo": "agentTooling", "slug": "feat-s"}]}\n```\n' "$L" > "$LEGACY/program-ab/README.md"
 printf '# i\n\n```json\n{"slug": "idle-one", "session": "%s", "features": []}\n```\n' "$L" > "$LEGACY/idle-one/README.md"
-printf '# f\n\n```json\n{"features": [{"repo": "consumer", "slug": "feat-x"}]}\n```\n\n```json\n{"slug": "fence-last", "session": "%s", "features": []}\n```\n' "$L" > "$LEGACY/fence-last/README.md"
-for s in program-ab idle-one fence-last; do
+for s in program-ab idle-one; do
   before="$(find "$CONSUMER/$PLANS_REL" "$LEGACY" | sort)"
   out="$("${REPORT[@]}" --orchestration "$s" 2>&1)"; rc=$?
   check "R6 report.py ($s): refuses (1) with roots.py's own-record note, no git mv" '[[ $rc -eq 1 && "$out" == *"$(roots_text OWN_RECORD_NOTE "$s")"* && "$out" == *"--self"* && "$out" != *"git mv"* ]]'
@@ -380,6 +390,70 @@ out="$("$SAME/agentTooling/orchestration-start.sh" same-name --coordinator --ses
 check "R13 a start of the same-name slug is refused (1) with the ambiguous text, writing nothing (got $rc)" '[[ $rc -eq 1 && "$out" == *"$(roots_text AMBIGUOUS_RECORD_REFUSAL same-name)"* && ! -e "$SAME/$PLANS_REL/same-name" ]]'
 out="$("$SAME/agentTooling/orchestration-start.sh" other-repo --coordinator --session "$O" 2>&1)"; rc=$?
 check "R13 a record listing only another repo blocks nothing (0; got $rc)" '[[ $rc -eq 0 && -f "$SAME/$PLANS_REL/other-repo/README.md" ]]'
+
+echo "== R15 repo names are normalized, every fence counts, an unreadable fence is refused (orchestration-classifier-gaps) =="
+# Each vendored record below is classified three ways, which must agree: roots.py stranded,
+# orchestration-start.sh's start of the slug, and the hook's own G9 decision
+# (orchestrator_record_is_stranded, decided in the hook's process from the same shared
+# functions). <slug> <expected: stranded|ambiguous|unclassifiable|own> <README body>
+r15_record() {
+  mkdir -p "$LEGACY/$1"
+  printf '# %s\n\n%s\n' "$1" "$2" > "$LEGACY/$1/README.md"
+}
+r15_fence() { printf '```json\n{"slug": "x", "session": "%s", "features": %s}\n```\n' "$L" "$1"; }
+r15_record r15-space "$(r15_fence '[{"repo": " consumer", "slug": "feat-x"}]')"
+r15_record r15-dotgit "$(r15_fence '[{"repo": "consumer.git", "slug": "feat-x"}]')"
+r15_record r15-url "$(r15_fence '[{"repo": "https://github.com/someone/Consumer.git", "slug": "feat-x"}]')"
+r15_record r15-mixed-dotgit "$(r15_fence '[{"repo": "consumer", "slug": "feat-x"}, {"repo": "agentTooling.git", "slug": "feat-s"}]')"
+r15_record r15-mixed-space "$(r15_fence '[{"repo": "consumer", "slug": "feat-x"}, {"repo": "agentTooling ", "slug": "feat-s"}]')"
+r15_record r15-mixed-url "$(r15_fence '[{"repo": "consumer", "slug": "feat-x"}, {"repo": "https://github.com/ssdesai/agentTooling.git", "slug": "feat-s"}]')"
+r15_record r15-first-tooling "$(r15_fence '[{"repo": "agentTooling", "slug": "feat-s"}]')
+$(r15_fence '[{"repo": "consumer", "slug": "feat-x"}]')"
+r15_record r15-first-consumer "$(r15_fence '[{"repo": "consumer", "slug": "feat-x"}]')
+$(r15_fence '[]')"
+r15_record r15-last-unparseable "$(r15_fence '[{"repo": "consumer", "slug": "feat-x"}]')
+\`\`\`json
+{"slug": "x", "features": [
+\`\`\`"
+r15_record r15-earlier-unparseable "\`\`\`json
+not json
+\`\`\`
+$(r15_fence '[{"repo": "agentTooling", "slug": "feat-s"}]')"
+r15_record r15-features-dict "$(r15_fence '{"repo": "consumer", "slug": "feat-x"}')"
+r15_record r15-repo-number "$(r15_fence '[{"repo": 7, "slug": "feat-x"}]')"
+r15_record r15-repo-missing "$(r15_fence '[{"slug": "feat-x"}]')"
+r15_record r15-no-fence "no fence here"
+R15_CASES="r15-space:stranded r15-dotgit:stranded r15-url:stranded r15-mixed-dotgit:ambiguous r15-mixed-space:ambiguous r15-mixed-url:ambiguous r15-first-tooling:ambiguous r15-first-consumer:stranded r15-last-unparseable:unclassifiable r15-earlier-unparseable:unclassifiable r15-features-dict:unclassifiable r15-repo-number:unclassifiable r15-repo-missing:unclassifiable r15-no-fence:unclassifiable"
+# The hook's decision for one README, from the repo's own hook against the consumer checkout
+hook_stranded() {
+  python3 -B -c '
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("hook_under_test", sys.argv[1])
+spec = importlib.util.spec_from_loader("hook_under_test", loader)
+hook = importlib.util.module_from_spec(spec)
+loader.exec_module(hook)
+print("yes" if hook.orchestrator_record_is_stranded(sys.argv[2], sys.argv[3]) else "no")' \
+    "$HERE/hooks/allow-repo-commands.sh" "$1" "$CONSUMER"
+}
+for case_ in $R15_CASES; do
+  s="${case_%%:*}"; want="${case_#*:}"
+  python3 -B "$AT/analysis/roots.py" stranded "$s"; src=$?
+  before="$(find "$CONSUMER/$PLANS_REL" "$LEGACY" | sort)"
+  out="$("$AT/orchestration-start.sh" "$s" --coordinator --session "$O" 2>&1)"; rc=$?
+  after="$(find "$CONSUMER/$PLANS_REL" "$LEGACY" | sort)"
+  hook="$(hook_stranded "$LEGACY/$s/README.md")"
+  case "$want" in
+    stranded)
+      check "R15 $s is stranded: roots.py stranded 0, the start refused with the git mv, the hook approves the move (got $src, $rc, $hook)" \
+        '[[ $src -eq 0 && $rc -eq 1 && "$out" == *"$(roots_text LEGACY_RECORD_REFUSAL "$s")"* && "$after" == "$before" && "$hook" == yes ]]' ;;
+    ambiguous)
+      check "R15 $s is ambiguous: roots.py stranded 1, the start refused with the ambiguous text, the hook approves no move (got $src, $rc, $hook)" \
+        '[[ $src -eq 1 && $rc -eq 1 && "$out" == *"$(roots_text AMBIGUOUS_RECORD_REFUSAL "$s")"* && "$after" == "$before" && "$hook" == no ]]' ;;
+    unclassifiable)
+      check "R15 $s cannot be classified: roots.py stranded 1, the start refused (1) naming the file and writing nothing, the hook approves no move (got $src, $rc, $hook)" \
+        '[[ $src -eq 1 && $rc -eq 1 && "$out" == *"$(roots_text UNCLASSIFIABLE_RECORD_REFUSAL "$s")"* && "$out" == *"self/orchestrations/$s/README.md"* && "$after" == "$before" && "$hook" == no ]]' ;;
+  esac
+done
 
 echo "== R11 the role's history and ledger sources span both roots (round 3, merged with hook-role-hardening) =="
 GIT_ID=(-c user.name=t -c user.email=t@example.com)

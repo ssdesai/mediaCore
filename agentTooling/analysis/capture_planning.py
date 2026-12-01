@@ -62,7 +62,7 @@ Usage: python3 agentTooling/analysis/capture_planning.py <slug>
        python3 agentTooling/analysis/capture_planning.py --list-subagents [--since YYYY-MM-DD]
        python3 agentTooling/analysis/capture_planning.py --list-subagents --unclaimed --for <repo>/<slug>
        python3 agentTooling/analysis/capture_planning.py --last-branch-instant <slug> [--ignore-to]
-       python3 agentTooling/analysis/capture_planning.py --claim-check <slug>
+       python3 agentTooling/analysis/capture_planning.py --claim-check <slug> [--own-session <id> <checkout>]
 
 A capture pins, through `manifest.py pin-subagent`, every unclaimed delegate whose brief's
 first line is `feature: <repo>/<slug>` naming the feature it captures (`auto_claim_briefed`;
@@ -95,7 +95,7 @@ from roots import (
     SELF_CORPUS_IDENTITY, add_arm_root_flag, add_self_flag, all_features_roots,
     apply_arm_root, checkout_of,
     collapse_feature_mentions, feature_mention_key, features_root, session_root,
-    worktree_primary,
+    shared_rules, worktree_primary,
 )
 # One-way, and it has to stay that way: `routing` imports nothing from here (it locates a
 # transcript by globbing the project directories, as `recover_attempts.py` does), so the
@@ -443,56 +443,185 @@ def cwd_under_any(lines, roots, fences=()):
     return False
 
 
-def session_transcript_copies(session_id):
-    """Every `<session id>.jsonl` under every project directory, sorted. Claude Code files
-    a session's transcript under the directory derived from its working directory; when
-    that directory moves a second file with the same id starts under the other project
-    directory, holding the whole session from its first line."""
-    projects_root = Path.home() / ".claude" / "projects"
-    if not projects_root.exists():
+def session_transcript_copies(session_id, projects_root=None):
+    """Every `<session id>.jsonl` under every project directory of `projects_root` (default
+    `~/.claude/projects`), sorted. Claude Code files a session's transcript under the
+    directory derived from its working directory; when that directory moves, the session
+    goes on in a second file with the same id under the other project directory. What the
+    second file holds is not fixed: a whole copy of the session from its first line (a
+    superset of the first, which stops growing), or only what came after the move (the
+    two split the session between them) — `merge_session_copies` prices either once."""
+    root = Path(projects_root) if projects_root is not None else Path.home() / ".claude" / "projects"
+    if not root.is_dir():
         return []
     return [
         candidate
-        for candidate in (
-            project_dir / f"{session_id}.jsonl" for project_dir in sorted(projects_root.iterdir())
-        )
-        if candidate.parent.is_dir() and candidate.exists()
+        for candidate in (project_dir / f"{session_id}.jsonl" for project_dir in sorted(root.iterdir()))
+        if candidate.parent.is_dir() and candidate.is_file()
     ]
 
 
-def last_instant(path):
-    """The latest timestamp in a transcript, or None when it has none."""
-    try:
-        lines = load_transcript_lines(path)
-    except OSError:
-        return None
+def transcript_line_key(line):
+    """What makes two transcript lines the same line in two copies of one session: its
+    `uuid`, which Claude Code writes on every line it records, or — for a line without
+    one — the line itself, canonically serialized."""
+    uuid = line.get("uuid")
+    if isinstance(uuid, str) and uuid:
+        return ("uuid", uuid)
+    return ("line", json.dumps(line, sort_keys=True))
+
+
+def first_instant(lines):
+    """The earliest parseable timestamp in a transcript's lines, or None."""
     moments = [m for m in (to_utc(line.get("timestamp")) for line in lines) if m is not None]
-    return max(moments) if moments else None
+    return min(moments) if moments else None
 
 
-def best_session_copy(session_id, skip_dirs=()):
-    """`(path, copies)`: the copy of a session whose latest timestamp is latest, and every
-    copy outside `skip_dirs`. The later copy is a superset of the earlier, which stops
-    growing, so pricing it prices the session once. `(None, [])` when there is none."""
-    copies = [p for p in session_transcript_copies(session_id) if p.parent not in skip_dirs]
+class UnreadableCopyWarning(str):
+    """A warning string that also carries the `path` it names: what `unreadable_paths`
+    picks out of a capture's `warnings` for the claim check (`claim_check`,
+    self/features/capture-unreadable-transcripts). Prints, joins and serializes as the
+    plain string it is."""
+
+    def __new__(cls, message, path):
+        warning = super().__new__(cls, message)
+        warning.path = Path(path)
+        return warning
+
+
+def unreadable_copy_warning(path, error):
+    """The warning for a transcript file that could not be read: it is skipped, and the
+    capture goes on with every other copy (self/features/gate-speed/, item 3)."""
+    return UnreadableCopyWarning(
+        f"transcript {path} could not be read ({type(error).__name__}: {error}); skipped", path
+    )
+
+
+def unreadable_paths(warnings):
+    """`[(path, warning)]`, one per distinct file, for every unreadable-transcript warning
+    in `warnings` (`unreadable_copy_warning`), sorted by path: a file met twice in one
+    capture (the walk, then a session's other copies) is named once."""
+    found = {}
+    for warning in warnings:
+        if isinstance(warning, UnreadableCopyWarning):
+            found.setdefault(str(warning.path), warning)
+    return sorted(found.items())
+
+
+def read_transcript_copy(path, warnings=None, loaded=None):
+    """`load_transcript_lines(path)`, or None with a warning naming the file when it cannot
+    be read (a permission, a directory where a file was, bytes that are not UTF-8): one
+    unreadable copy is skipped rather than stopping the capture. `loaded` maps a path the
+    caller has already parsed to its lines, which are used as they are — a file is parsed
+    once per capture. The warning goes to `warnings` when given, else to stderr."""
+    if loaded is not None and path in loaded:
+        return loaded[path]
+    try:
+        return load_transcript_lines(path)
+    except (OSError, UnicodeDecodeError) as error:
+        message = unreadable_copy_warning(path, error)
+        if warnings is not None:
+            warnings.append(message)
+        else:
+            print(f"WARN: {message}", file=sys.stderr)
+        return None
+
+
+def merge_session_copies(copies, warnings=None, loaded=None):
+    """`(lines, per_copy, shared)` for one session filed in several transcript files: every
+    distinct line of every copy once, the copies taken in order of their earliest instant
+    (then path, so a capture is deterministic; a copy with no timestamp last), each copy's
+    lines in their own order. `per_copy` is `[(path, line count)]` in that order and
+    `shared` counts the lines met again in a later copy and dropped. A copy that cannot be
+    read is left out of all three, with a warning (`read_transcript_copy`, which `warnings`
+    and `loaded` are passed to).
+
+    So a session split across two files (the working directory moved, and the second file
+    holds only what came after) is priced as their sum, and two overlapping copies (the
+    second holds the whole session again) are priced once. Billing dedup by message id
+    (`iter_billable_messages_at`) runs over the merged lines as well, so a response
+    written into both copies under different line uuids is still billed once."""
+    loaded = [(path, lines) for path in copies
+              for lines in [read_transcript_copy(path, warnings, loaded)] if lines is not None]
+    no_instant = datetime.max.replace(tzinfo=timezone.utc)
+    loaded.sort(key=lambda item: (first_instant(item[1]) or no_instant, str(item[0])))
+    seen, merged, shared = set(), [], 0
+    for _path, copy_lines in loaded:
+        for line in copy_lines:
+            key = transcript_line_key(line)
+            if key in seen:
+                shared += 1
+                continue
+            seen.add(key)
+            merged.append(line)
+    return merged, [(path, len(copy_lines)) for path, copy_lines in loaded], shared
+
+
+def load_session(session_id, skip_dirs=(), projects_root=None, warnings=None, loaded=None):
+    """`(lines, copies, merge)`: one session's transcript, every copy of it outside
+    `skip_dirs` read and merged (`merge_session_copies`), the copies found, and the merge's
+    `(per_copy, shared)` for `warn_multiple_copies` — None when there was one copy, which is
+    read as it is. `(None, [], None)` when there is no copy. THE one way a capture reads a
+    session by id: the feature capture's walk, its pinned-session fallback,
+    `last_branch_instant` and `price_session_in_window` all call it.
+
+    `loaded` maps a copy the caller has already parsed (the walk's own file) to its lines,
+    so that copy is not parsed a second time; a copy that cannot be read is skipped with a
+    warning to `warnings` (`read_transcript_copy`), and `copies` holds only those read.
+    With every copy unreadable it is `(None, [], None)`, as for no copy."""
+    found = [
+        p for p in session_transcript_copies(session_id, projects_root) if p.parent not in skip_dirs
+    ]
+    if len(found) == 1:
+        lines = read_transcript_copy(found[0], warnings, loaded)
+        return (None, [], None) if lines is None else (lines, found, None)
+    lines, per_copy, shared = merge_session_copies(found, warnings, loaded)
+    copies = [path for path, _count in per_copy]
     if not copies:
-        return None, []
-    # The common case, one copy, is returned unread: the walk has its lines already.
+        return None, [], None
     if len(copies) == 1:
-        return copies[0], copies
-    dated = [(moment, str(p), p) for p in copies for moment in [last_instant(p)] if moment is not None]
-    # A tie goes to the later path in sort order, so a capture is deterministic; copies
-    # with no timestamp at all lose to any that has one.
-    return (max(dated)[2] if dated else copies[0]), copies
+        return lines, sorted(copies), None
+    return lines, sorted(copies), (per_copy, shared)
 
 
-def warn_multiple_copies(warnings, session_id, copies, priced):
-    """The warning for a session filed under more than one project directory."""
-    if len(copies) > 1:
-        warnings.append(
-            f"session {session_id} has transcripts in {len(copies)} project directories; "
-            f"priced {priced}"
-        )
+def session_subagents(copy_dirs, session_id, warnings=None):
+    """`[(path, lines)]`: each subagent transcript of one session once, across every
+    project directory in `copy_dirs` that holds a copy of the session — a subagent whose
+    transcript is filed under two of them (its session's working directory moved while it
+    ran) is the copies of that one file merged as a session's are (`merge_session_copies`),
+    so a split is priced as its sum and an overlap once. `path` is the first copy in
+    directory order, which names the agent (`agent_id_of`). Sorted by file name; an
+    unreadable copy is skipped with a warning, and an agent none of whose copies could be
+    read is left out."""
+    by_name = {}
+    for copy_dir in sorted(copy_dirs):
+        for agent_path in subagent_transcript_paths(copy_dir, session_id):
+            by_name.setdefault(agent_path.name, []).append(agent_path)
+    found = []
+    for _name, paths in sorted(by_name.items()):
+        if len(paths) == 1:
+            lines = read_transcript_copy(paths[0], warnings)
+        else:
+            lines, per_copy, _shared = merge_session_copies(paths, warnings)
+            lines = lines if per_copy else None
+        if lines is not None:
+            found.append((paths[0], lines))
+    return found
+
+
+def warn_multiple_copies(warnings, session_id, merge):
+    """The warning for a session filed under more than one project directory, saying what
+    was priced: every copy, with its line count, and how many lines more than one copy held
+    and were counted once. Nothing when `merge` is None (one copy)."""
+    if merge is None:
+        return
+    per_copy, shared = merge
+    files = ", ".join(f"{path} ({count} lines)" for path, count in per_copy)
+    warnings.append(
+        f"session {session_id} has transcripts in {len(per_copy)} project directories; "
+        f"priced as one session, every copy merged: {files}; "
+        f"{shared} line(s) held by more than one copy counted once"
+    )
 
 
 def find_pinned_elsewhere(agent_id, skip_dirs):
@@ -776,7 +905,9 @@ def fallback_parent_collision(agent_path, runner_ids):
     if parent_id not in runner_ids:
         return None
     parent_path = agent_path.parents[2] / f"{parent_id}.jsonl"
-    lines = load_transcript_lines(parent_path) if parent_path.is_file() else []
+    # An unreadable parent transcript reads as none on disk (excluded as always), warned
+    # about on stderr (`read_transcript_copy`), never a crash.
+    lines = (read_transcript_copy(parent_path) or []) if parent_path.is_file() else []
     collision = runner_collision(lines) if lines else None
     if collision is None:
         return RUNNER_ONLY_PARENT
@@ -854,6 +985,29 @@ AUTO_CLAIM_LABEL = "auto-claim"
 # not run.
 CLAIM_CHECK_LABEL = "claim-check"
 CLAIM_CHECK_UNCLAIMED_EXIT = 5
+# `--claim-check <slug> --own-session <id>` (the cloud close; self/features/
+# cloud-claim-moved-cwd): the exit code that means "the session asking is this feature's
+# implementer — it began in this checkout and no orchestration record names it
+# (`coordinator_check.pinnable`) — and the capture would claim no copy of its transcript".
+# Checked before the rest, since another claimed session does not price this one.
+CLAIM_CHECK_OWN_UNCLAIMED_EXIT = 6
+# ... and the one that means "a copy of the asking session's own transcript cannot be read":
+# what is in it can be neither judged (it may be where the session began) nor priced, so
+# it never passes as claimed (self/features/cloud-claim-moved-cwd, round 2).
+CLAIM_CHECK_OWN_UNREADABLE_EXIT = 7
+# ... and the one that means "a transcript the capture would read cannot be read" — any
+# file, any session's, in a directory it claims from (self/features/
+# capture-unreadable-transcripts): skipped, it could be this build's cost or a claimed
+# session's second copy, so it is never passed in silence, cloud close or not.
+CLAIM_CHECK_UNREADABLE_EXIT = 8
+# How `claimable_unreadable` tells an unreadable file's owner from its path alone, since it
+# cannot be read: a session's transcript is `<id>.jsonl`, its delegates' are
+# `<id>/subagents/agent-<agent id>.jsonl` (`subagent_transcript_paths`).
+TRANSCRIPT_SUFFIX = ".jsonl"
+SUBAGENTS_DIR_NAME = "subagents"
+AGENT_FILE_PREFIX = "agent-"
+# What `lossy_brief_feature` decodes an unreadable delegate transcript as, bad bytes replaced.
+TRANSCRIPT_ENCODING = "utf-8"
 # The exact pin command the check prints for each id it met: `manifest.py` beside this file,
 # by absolute path, `--self` for agentTooling's own corpus.
 MANIFEST_SCRIPT = Path(__file__).resolve().with_name("manifest.py")
@@ -1026,9 +1180,10 @@ def repo_identity(checkout_dir):
 def repo_display_name(identity):
     """The name a brief's `feature: <repo>/<slug>` line uses — the last path segment of
     the origin URL without `.git`, so a scratch worktree named `wt-musicMap` is still
-    `musicMap`; the identity itself when it is already a bare directory name."""
-    tail = identity.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
-    return tail[:-len(".git")] if tail.endswith(".git") else tail
+    `musicMap`; the identity itself when it is already a bare directory name. The rule is
+    `shared_rules.repo_display_name`, the one the record classifier normalizes
+    `features[].repo` by (self/features/orchestration-classifier-gaps/)."""
+    return shared_rules.repo_display_name(identity)
 
 
 def corpus_identity(features_dir):
@@ -1865,19 +2020,23 @@ def claimed_session_ids(features_dirs):
     return claimed
 
 
-def session_rows(sessions_dir, since, unclaimed, features_dirs):
+def session_rows(sessions_dir, since, unclaimed, features_dirs, warnings=None):
     """The rows `--list-sessions` prints, as dicts sorted by start date then id: `start`
     (UTC date), `started_at` (the first instant), `session_id`, `branch`, `cwd`, `model`,
     `cost`, `minutes`, `prompt`. Every top-level session launched in this repo's primary
     checkout or a legacy sibling; `unclaimed` keeps the ones nothing accounts for, routers
-    excluded. What `list_sessions` prints and `claim_check` filters to a window."""
+    excluded. What `list_sessions` prints and `claim_check` filters to a window.
+
+    A transcript that cannot be read is skipped with a warning naming it
+    (`read_transcript_copy`: to `warnings` when given, else to stderr), never a crash: the
+    readable sessions are listed as before (self/features/capture-unreadable-transcripts)."""
     session_dir_str = str(sessions_dir)
     claimed = claimed_session_ids(features_dirs) if unclaimed else set()
     rows = []
     seen = set()
     for transcript_dir in find_transcript_dirs(sessions_dir):
         for jsonl_path in sorted(transcript_dir.glob("*.jsonl")):
-            lines = load_transcript_lines(jsonl_path)
+            lines = read_transcript_copy(jsonl_path, warnings)
             if not lines:
                 continue
             session_id = next((line.get("sessionId") for line in lines if line.get("sessionId")), None)
@@ -1963,7 +2122,7 @@ def list_sessions(sessions_dir, since, unclaimed, features_dirs):
 
 def subagent_rows(
     sessions_dir, since, everywhere=False, unclaimed=False, only_feature=None,
-    features_dirs=(), preferred_features_dir=None,
+    features_dirs=(), preferred_features_dir=None, warnings=None,
 ):
     """The rows `--list-subagents` prints, as dicts sorted by start date then id — every
     filter `list_subagents` documents applied here, once, so the listing, the capture's
@@ -1971,7 +2130,8 @@ def subagent_rows(
     the same code. Keys: `start` (UTC date), `started_at` (first instant), `agent_id`,
     `parent`, `branch`, `model`, `cost`, `minutes`, `cwd_name`, `header` (`brief_header_of`),
     `named` (`brief_feature_of`), `named_text` (`<repo>/<slug>`, `none` or `-`),
-    `ambiguous` (`brief_is_ambiguous`) and `prompt`."""
+    `ambiguous` (`brief_is_ambiguous`) and `prompt`. A transcript that cannot be read is
+    skipped with a warning naming it, as in `session_rows`."""
     everywhere = everywhere or unclaimed
     claims = load_claims() if unclaimed else {}
     pinned_already = (
@@ -1990,7 +2150,7 @@ def subagent_rows(
     for transcript_dir in transcript_dirs:
         for session_dir in sorted(p for p in transcript_dir.iterdir() if p.is_dir()):
             for agent_path in subagent_transcript_paths(transcript_dir, session_dir.name):
-                lines = load_transcript_lines(agent_path)
+                lines = read_transcript_copy(agent_path, warnings)
                 if not lines:
                     continue
                 agent_id = agent_id_of(agent_path, lines)
@@ -2171,7 +2331,7 @@ def manifest_command(features_dir, slug, verb, item_id):
     )
 
 
-def briefed_delegates(features_dir, sessions_dir, slug, manifest, runner_ids=()):
+def briefed_delegates(features_dir, sessions_dir, slug, manifest, runner_ids=(), warnings=None):
     """`(to_claim, left)` for `<slug>`'s auto-claim: the unclaimed delegates whose brief
     names this feature, split into the ids the capture may pin and `(id, why)` for the ones
     it leaves alone. `capture_feature` drops from `to_claim`, after its walk, any delegate a
@@ -2195,7 +2355,10 @@ def briefed_delegates(features_dir, sessions_dir, slug, manifest, runner_ids=())
     And one that is not a refusal but a claim already made: a delegate whose parent is a
     runner session (`runner_ids`, `runner_session_sidecars`) is in that runner's
     `usage.json` already, and the capture never prices a runner-only session's delegate,
-    so a pin on it would only ever read back as "matches no transcript"."""
+    so a pin on it would only ever read back as "matches no transcript".
+
+    A delegate transcript that cannot be read is skipped with a warning to `warnings` (the
+    capture's own list, so the claim check sees it; `subagent_rows`)."""
     runner_ids = set(runner_ids)
     repo = corpus_identity(features_dir)
     repo_name = repo_display_name(repo)
@@ -2204,6 +2367,7 @@ def briefed_delegates(features_dir, sessions_dir, slug, manifest, runner_ids=())
     rows = subagent_rows(
         sessions_dir, since, unclaimed=True, only_feature=(repo_name, slug),
         features_dirs=all_features_roots(), preferred_features_dir=features_dir,
+        warnings=warnings,
     )
     other_pins = other_feature_pins(features_dir, slug, repo, repo_name, load_claims())
     excluded = set(manifest.get("exclude_subagents") or [])
@@ -2229,7 +2393,7 @@ def briefed_delegates(features_dir, sessions_dir, slug, manifest, runner_ids=())
 
 def auto_claim_briefed(
     features_dir, sessions_dir, slug, manifest, dry_run=False, runner_ids=(),
-    priced_by_parent=None,
+    priced_by_parent=None, warnings=None,
 ):
     """Pin every delegate `briefed_delegates` says this capture may claim, and say so,
     one line per delegate, naming the ones it left and why. Returns the ids pinned — or,
@@ -2248,7 +2412,7 @@ def auto_claim_briefed(
     used: a sandbox that copies `analysis/` without it fails only when there is a delegate
     to pin, and says so rather than ending the capture."""
     to_claim, left = briefed_delegates(
-        features_dir, sessions_dir, slug, manifest, runner_ids=runner_ids
+        features_dir, sessions_dir, slug, manifest, runner_ids=runner_ids, warnings=warnings
     )
     priced_by_parent = priced_by_parent or {}
     for agent_id in [a for a in to_claim if a in priced_by_parent]:
@@ -2294,7 +2458,98 @@ def auto_claim_briefed(
     return claimed
 
 
-def claim_check(slug, features_dir, sessions_dir, both_corpora):
+def claimable_unreadable(path, repo_dirs, claimed_sessions, claimed_subagents):
+    """Whether an unreadable transcript at `path` is one this feature's capture could claim,
+    so the claim check stops on it (`CLAIM_CHECK_UNREADABLE_EXIT`) rather than only warning:
+    a file under one of this repo's own project directories (`repo_dirs`,
+    `find_transcript_dirs`), a copy of a session this feature claims or pins
+    (`<id>.jsonl`, `claimed_sessions`) or one of that session's delegates
+    (`<id>/subagents/agent-*.jsonl`), or the transcript of a delegate it claims or pins
+    (`agent-<id>.jsonl`, `claimed_subagents`). Any other — another repo's session or
+    delegate, met by the auto-claim's scan of every project directory — is judged by its
+    brief header, read lossily, in `split_unreadable` (self/features/
+    capture-unreadable-transcripts, rounds 2 and 3)."""
+    path = Path(path)
+    if any(path.is_relative_to(repo_dir) for repo_dir in repo_dirs):
+        return True
+    if path.suffix == TRANSCRIPT_SUFFIX and path.stem in claimed_sessions:
+        return True
+    if path.parent.name == SUBAGENTS_DIR_NAME and path.parent.parent.name in claimed_sessions:
+        return True
+    return path.stem.startswith(AGENT_FILE_PREFIX) and (
+        path.stem[len(AGENT_FILE_PREFIX):] in claimed_subagents
+    )
+
+
+def lossy_brief_feature(path):
+    """`(repo, slug)` from the brief header of a delegate transcript `read_transcript_copy`
+    could not read, decoded with every bad byte replaced (`errors="replace"`) and each line
+    that still parses as JSON kept (`brief_feature_of`): a file holding one bad byte past its
+    first record still names the feature it was briefed for. None when the file cannot be
+    opened at all (a directory, a permission) or names no feature — whose it is is then
+    undecidable (self/features/capture-unreadable-transcripts, round 3)."""
+    try:
+        text = Path(path).read_bytes().decode(TRANSCRIPT_ENCODING, errors="replace")
+    except OSError:
+        return None
+    lines = []
+    for raw_line in text.splitlines():
+        raw_line = raw_line.strip()
+        if not raw_line:
+            continue
+        try:
+            line = json.loads(raw_line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(line, dict):
+            lines.append(line)
+    return brief_feature_of(lines)
+
+
+def split_unreadable(unreadable, repo_dirs, claimed_sessions, claimed_subagents, own=None):
+    """`(blocking, elsewhere)`: `unreadable` (`unreadable_paths`) split by
+    `claimable_unreadable` — and, for a delegate transcript it would leave elsewhere, by
+    its brief header: one whose header, read lossily (`lossy_brief_feature`), names `own`
+    (`(repo name, slug)`, compared by `same_feature_ref` as `subagent_rows` compares) is
+    this feature's delegate, and blocks."""
+    blocking, elsewhere = [], []
+    for entry in unreadable:
+        path = Path(entry[0])
+        claimable = claimable_unreadable(path, repo_dirs, claimed_sessions, claimed_subagents)
+        if not claimable and own is not None and path.name.startswith(AGENT_FILE_PREFIX):
+            claimable = same_feature_ref(lossy_brief_feature(path), own)
+        (blocking if claimable else elsewhere).append(entry)
+    return blocking, elsewhere
+
+
+def warn_unreadable_elsewhere(slug, elsewhere):
+    """One named `WARN:` line per unreadable transcript this feature could not claim
+    (`split_unreadable`'s second list): said, and the check goes on."""
+    for _path, message in elsewhere:
+        print(
+            f"WARN: {CLAIM_CHECK_LABEL}  {slug}: {message} — not in this repo's project "
+            "directories nor any session or delegate this feature claims, and no brief "
+            "header left readable in it names this feature, so not this feature's to "
+            "refuse on"
+        )
+
+
+def refuse_unreadable(slug, unreadable):
+    """Print every unreadable transcript `unreadable` (`unreadable_paths`) names, with the
+    two remedies, and return `CLAIM_CHECK_UNREADABLE_EXIT` — the claim check's stop for a
+    file the capture would skip (self/features/capture-unreadable-transcripts)."""
+    print(
+        f"{CLAIM_CHECK_LABEL}  {slug}: {len(unreadable)} transcript(s) the capture would read "
+        "cannot be read — skipped, what they hold (this build, or a copy of a claimed "
+        "session) would be priced by nobody. Make each readable, or move it out of "
+        "~/.claude/projects/ and lose its cost knowingly:"
+    )
+    for _path, message in unreadable:
+        print(f"  unreadable  {message}")
+    return CLAIM_CHECK_UNREADABLE_EXIT
+
+
+def claim_check(slug, features_dir, sessions_dir, both_corpora, own_session=None):
     """The close's question, asked before its PR: will this feature's capture claim any
     session or subagent for its build — and if not, what did it meet that might be the
     build? Returns the exit code: 0 when something is claimed (a delegate the capture
@@ -2318,11 +2573,85 @@ def claim_check(slug, features_dir, sessions_dir, both_corpora):
       * unclaimed delegates that started in the window whose brief names this feature or
         nothing — `--list-subagents --unclaimed`'s rows (`subagent_rows`). A brief naming
         another feature, or `feature: none — …`, is not this build, and offering its pin
-        here would invite the mis-pin the header exists to prevent."""
+        here would invite the mis-pin the header exists to prevent.
+
+    **`own_session`**, `(session id, checkout dir)` (the cloud close passes its own
+    `$CLAUDE_CODE_SESSION_ID` and the feature's checkout; self/features/
+    cloud-claim-moved-cwd), is asked first: when that session is this feature's
+    implementer — it began in that checkout and no orchestration record names it, the
+    start's own pin test (`coordinator_check.pinnable`, every copy of it merged) — and the
+    selection above claims none of it, the check prints its pin command and returns
+    `CLAIM_CHECK_OWN_UNCLAIMED_EXIT`, whatever else is claimed. A session that began
+    elsewhere (a coordinator, an orchestrator) is not asked about: one owner per session.
+    Before that, any copy of the asking session's own transcript that cannot be read
+    (`read_transcript_copy`) is printed and the check returns
+    `CLAIM_CHECK_OWN_UNREADABLE_EXIT`, claimed or not: skipped, it would price the session
+    short, and could hide where it began.
+
+    **Any other unreadable transcript** the capture met (`result["unreadable"]`: the walk
+    over this repo's directories, a walked or pinned session's copies elsewhere, its
+    delegates, the auto-claim's scan of every project directory), or the listings below
+    met, is printed, naming each file. Where this feature could claim it
+    (`claimable_unreadable`: this repo's project directories, a copy of a session it claims
+    or pins or one of that session's delegates, a delegate it claims or pins; and, by
+    `split_unreadable`, a delegate whose brief header, read lossily, names it) the check
+    returns `CLAIM_CHECK_UNREADABLE_EXIT` — claimed or not, with or without
+    `own_session`, after the own-copy check and before everything else; any other is a
+    `WARN:` line and the check goes on. So a claimed session whose second copy cannot be
+    read stops the close the same way in both profiles, and one bad transcript in another
+    repo stops no close (self/features/capture-unreadable-transcripts)."""
     result = capture_feature(
         slug, features_dir, sessions_dir, both_corpora, recapture=True, force=False,
         dry_run=True, ignore_to=True,
     )
+    own_id, own_checkout = own_session if own_session else (None, None)
+    if own_id:
+        # Imported here, not at the top, and only when asked: only this question needs them
+        from coordinator_check import PINNABLE_SESSION_ID_RE, pinnable
+    # An unreadable copy of the asking session's own transcript stops the check first,
+    # claimed or not: the capture would skip it with a warning (`read_transcript_copy`),
+    # pricing the session short, and if it is the copy the session began in, the pin test
+    # below would judge the session from a later copy. Only for a plain id, as `pinnable`.
+    if own_id and PINNABLE_SESSION_ID_RE.match(own_id):
+        unreadable = []
+        for path in session_transcript_copies(own_id):
+            said = []
+            if read_transcript_copy(path, said) is None:
+                unreadable.extend(said)
+        if unreadable:
+            print(
+                f"{CLAIM_CHECK_LABEL}  {slug}: session {own_id} runs this check, and "
+                f"{len(unreadable)} copy(ies) of its own transcript cannot be read — what they "
+                "hold can be neither judged nor priced:"
+            )
+            for message in unreadable:
+                print(f"  unreadable  {message}")
+            return CLAIM_CHECK_OWN_UNREADABLE_EXIT
+    # Any other transcript the capture met and could not read, where this feature could
+    # claim it, stops the check next, claimed or not, cloud or not: skipped, it may be this
+    # build or a claimed session's second copy, and the capture would price around it in
+    # silence. One the feature could not claim (another repo's, met by the auto-claim's scan
+    # of every project directory) is a named warning only.
+    repo_dirs = find_transcript_dirs(sessions_dir)
+    claimed_sessions = set(result["sessions"]) | set(result["pinned_sessions"])
+    claimed_subagents = set(result["subagents"]) | set(result["pinned_subagents"])
+    own_feature = (result["repo_name"], slug)
+    blocking, elsewhere = split_unreadable(
+        result["unreadable"], repo_dirs, claimed_sessions, claimed_subagents, own=own_feature
+    )
+    warn_unreadable_elsewhere(slug, elsewhere)
+    if blocking:
+        return refuse_unreadable(slug, blocking)
+    if own_id and own_id not in result["sessions"]:
+        if pinnable(own_id, own_checkout):
+            print(
+                f"{CLAIM_CHECK_LABEL}  {slug}: session {own_id} runs this check and "
+                "began in this checkout, so it is this feature's implementer, but the capture "
+                "would claim no copy of its transcript — closed now, its cost is recorded "
+                "nowhere. Pin it: "
+                + manifest_command(features_dir, slug, PIN_SESSION_VERB, own_id)
+            )
+            return CLAIM_CHECK_OWN_UNCLAIMED_EXIT
     if result["sessions"] or result["subagents"]:
         print(
             f"{CLAIM_CHECK_LABEL}  {slug}: the build is claimed — "
@@ -2342,6 +2671,9 @@ def claim_check(slug, features_dir, sessions_dir, both_corpora):
     window = result["window"]
     since = window["from"].date().isoformat() if window["from"] else None
     own = (result["repo_name"], slug)
+    # The listings below read the same directories as the capture; a file they could not
+    # read that the capture never met still stops the check, the same way.
+    listed_warnings = []
     met = []
     for session_id in result["excluded_on_branch"]:
         met.append(
@@ -2349,7 +2681,7 @@ def claim_check(slug, features_dir, sessions_dir, both_corpora):
             "(a pin wins over the exclusion): "
             + manifest_command(features_dir, slug, PIN_SESSION_VERB, session_id)
         )
-    for row in session_rows(sessions_dir, since, True, both_corpora):
+    for row in session_rows(sessions_dir, since, True, both_corpora, warnings=listed_warnings):
         if not in_window(row["started_at"], window):
             continue
         met.append(
@@ -2359,7 +2691,7 @@ def claim_check(slug, features_dir, sessions_dir, both_corpora):
         )
     for row in subagent_rows(
         sessions_dir, since, unclaimed=True, features_dirs=both_corpora,
-        preferred_features_dir=features_dir,
+        preferred_features_dir=features_dir, warnings=listed_warnings,
     ):
         if not in_window(row["started_at"], window):
             continue
@@ -2370,6 +2702,14 @@ def claim_check(slug, features_dir, sessions_dir, both_corpora):
             f"{row['named_text']}: {row['prompt']!r} — if it built this feature: "
             + manifest_command(features_dir, slug, PIN_SUBAGENT_VERB, row["agent_id"])
         )
+    already_said = {path for path, _message in result["unreadable"]}
+    listed_blocking, listed_elsewhere = split_unreadable(
+        [entry for entry in unreadable_paths(listed_warnings) if entry[0] not in already_said],
+        repo_dirs, claimed_sessions, claimed_subagents, own=own_feature,
+    )
+    warn_unreadable_elsewhere(slug, listed_elsewhere)
+    if listed_blocking:
+        return refuse_unreadable(slug, listed_blocking)
     if not met:
         print(
             f"{CLAIM_CHECK_LABEL}  {slug}: nothing is claimed and nothing was met in its "
@@ -2932,12 +3272,12 @@ def last_branch_instant(slug, features_dir, sessions_dir, ignore_to=False):
 
     latest = None
     # Same dedupe as `capture_feature`'s walk: a session id filed under several project
-    # directories is read once, from the copy that ends latest, with its subagents looked
-    # for beside every copy.
+    # directories is read once, every copy merged (`load_session`), with its subagents
+    # looked for beside every copy.
     walked_session_ids = set()
     for transcript_dir in find_transcript_dirs(sessions_dir):
         for jsonl_path in sorted(transcript_dir.glob("*.jsonl")):
-            lines = load_transcript_lines(jsonl_path)
+            lines = read_transcript_copy(jsonl_path)
             if not lines:
                 continue
             session_id = next(
@@ -2948,11 +3288,10 @@ def last_branch_instant(slug, features_dir, sessions_dir, ignore_to=False):
             if session_id in walked_session_ids:
                 continue
             walked_session_ids.add(session_id)
-            best_copy, session_copies = best_session_copy(session_id)
-            if best_copy is not None and best_copy != jsonl_path:
-                best_lines = load_transcript_lines(best_copy)
-                if best_lines:
-                    lines = best_lines
+            merged_lines, session_copies, merge = load_session(
+                session_id, loaded={jsonl_path: lines})
+            if merge is not None and merged_lines:
+                lines = merged_lines
             copy_dirs = {copy.parent for copy in session_copies} | {transcript_dir}
             branches_seen = {line.get("gitBranch") for line in lines if line.get("gitBranch")}
             if not (branches_seen & branches):
@@ -2970,12 +3309,9 @@ def last_branch_instant(slug, features_dir, sessions_dir, ignore_to=False):
             latest = end_ts if latest is None else max(latest, end_ts)
             # A delegate's transcript is part of the work: an implementer that ran for
             # four hours under a coordinator whose own last line came first would
-            # otherwise bound the feature at the coordinator's instant.
-            for agent_path in (
-                path for copy_dir in sorted(copy_dirs)
-                for path in subagent_transcript_paths(copy_dir, session_id)
-            ):
-                agent_lines = load_transcript_lines(agent_path)
+            # otherwise bound the feature at the coordinator's instant. A delegate filed
+            # under two of the session's directories is read as one (`session_subagents`).
+            for agent_path, agent_lines in session_subagents(copy_dirs, session_id):
                 if not agent_lines:
                     continue
                 if agent_id_of(agent_path, agent_lines) in excluded_agent_ids:
@@ -3166,13 +3502,16 @@ def price_session_in_window(session_id, window, projects_root=None, subagent_fil
     (`orchestration_capture.py`) records, and the one pricing path for a session whose
     claim is a bare id and a window rather than a branch.
 
-    Every `*/<session_id>.jsonl` under `projects_root` (default `~/.claude/projects`) is a
-    candidate, whatever project directory it is filed under, since a restarted container
-    files the same id again; the one whose latest timestamp is latest is priced, and its
-    siblings are named in `warnings`. A response counts when its FIRST line's instant is
+    Every `*/<session_id>.jsonl` under `projects_root` (default `~/.claude/projects`) is
+    priced, whatever project directory it is filed under — a working directory that moves
+    (or a restarted container) files the same id again — merged into one session by
+    `load_session`: each distinct line once, so a session split across two files is
+    priced as their sum and two overlapping copies are priced once; a warning names every
+    copy merged. A response counts when its FIRST line's instant is
     inside `window` (`in_window`: half-open, `to` None meaning open) — the dating rule
     `outside_window_cost` and the share walk use. The session's own subagents
-    (`<project>/<session_id>/subagents/agent-*.jsonl`) are priced the same way, as
+    (`<project>/<session_id>/subagents/agent-*.jsonl`, beside every copy; one agent id
+    filed beside two copies is merged the same way) are priced the same way, as
     sidechain cost, and dated by their own first in-window response — unless
     `subagent_filter` is given, the coordinator capture's case
     (self/features/coordinator-cost-records/): `subagent_filter(agent_id, lines)` is called
@@ -3187,14 +3526,12 @@ def price_session_in_window(session_id, window, projects_root=None, subagent_fil
     total_is_partial}`, `duration_s{sessions,subagents,entries_without_duration}`,
     `warnings[]` — or None when no transcript carries the id.
     """
-    root = Path(projects_root) if projects_root is not None else Path.home() / ".claude" / "projects"
-    candidates = sorted(root.glob("*/" + session_id + ".jsonl")) if root.is_dir() else []
-    if not candidates:
-        return None
-    loaded = [(path, load_transcript_lines(path)) for path in candidates]
-    path, lines = max(loaded, key=lambda item: latest_instant(item[1]) or NO_EVIDENCE_INSTANT)
     warnings = []
-    warn_multiple_copies(warnings, session_id, candidates, path)
+    lines, copies, merge = load_session(session_id, projects_root=projects_root,
+                                        warnings=warnings)
+    if not copies:
+        return None
+    warn_multiple_copies(warnings, session_id, merge)
 
     def price(entry_lines, pinned_sidechain):
         tokens, first, last = {}, None, None
@@ -3240,8 +3577,8 @@ def price_session_in_window(session_id, window, projects_root=None, subagent_fil
     if tokens:
         rows_of(tokens, first, None)
     subagents, entries_without_duration, not_priced = [], [], []
-    for agent_path in subagent_transcript_paths(path.parent, session_id):
-        agent_lines = load_transcript_lines(agent_path)
+    for agent_path, agent_lines in session_subagents({copy.parent for copy in copies},
+                                                     session_id, warnings):
         agent_tokens, a_first, a_last = price(agent_lines, True)
         if not agent_tokens:
             continue
@@ -3674,7 +4011,10 @@ def capture_feature(
     returns, before any record, ledger or manifest is written, a dict: `sessions` and
     `subagents` (the ids this capture would claim — a delegate the auto-claim WOULD pin
     among them), `excluded_on_branch`, `runner_ids` (the runner sessions among them),
-    `window` and `repo_name`. `ignore_to` reads the window with no `to`, up to the `from`
+    `window`, `repo_name`, `unreadable` (`unreadable_paths`: every transcript the walk,
+    a session's other copies, a pinned session's fallback or the auto-claim met and could
+    not read), `pinned_sessions` and `pinned_subagents` (the manifest's pins, the
+    auto-claim's would-be pins among the second). `ignore_to` reads the window with no `to`, up to the `from`
     of a later feature chained on the same branch name — the on-branch capture's reading,
     whose `to` is re-stamped from evidence before it runs.
 
@@ -3893,11 +4233,11 @@ def capture_feature(
 
     for transcript_dir in find_transcript_dirs(sessions_dir):
         for jsonl_path in sorted(transcript_dir.glob("*.jsonl")):
-            lines = load_transcript_lines(jsonl_path)
+            lines = read_transcript_copy(jsonl_path, warnings)
             if not lines:
                 continue
 
-            branches_seen = {line.get("gitBranch") for line in lines if line.get("gitBranch")}
+            branches_seen ={line.get("gitBranch") for line in lines if line.get("gitBranch")}
             branches_seen_anywhere |= branches_seen
 
             session_id = next(
@@ -3908,19 +4248,19 @@ def capture_feature(
                 continue
 
             # One session, one pricing: its id may have transcripts under several project
-            # directories (a working directory that moved), the later a superset of the
-            # earlier. The first copy met stands for all of them — it is replaced by the
-            # copy that ends latest — and the others are passed over.
+            # directories (a working directory that moved) — a split, each copy holding a
+            # stretch, or an overlap, the later holding the whole again. The first copy met
+            # stands for all of them: it is replaced by every copy merged, each distinct
+            # line once (`load_session`), and the others are passed over.
             if session_id in walked_session_ids:
                 continue
             walked_session_ids.add(session_id)
-            best_copy, session_copies = best_session_copy(session_id)
-            if best_copy is not None and best_copy != jsonl_path:
-                best_lines = load_transcript_lines(best_copy)
-                if best_lines:
-                    lines = best_lines
-                    branches_seen = {line.get("gitBranch") for line in lines if line.get("gitBranch")}
-                    branches_seen_anywhere |= branches_seen
+            merged_lines, session_copies, session_merge = load_session(
+                session_id, warnings=warnings, loaded={jsonl_path: lines})
+            if session_merge is not None and merged_lines:
+                lines = merged_lines
+                branches_seen = {line.get("gitBranch") for line in lines if line.get("gitBranch")}
+                branches_seen_anywhere |= branches_seen
             copy_dirs = {copy.parent for copy in session_copies} | {transcript_dir}
 
             # A runner id whose transcript also holds interactive lines is a COLLISION: a
@@ -4003,13 +4343,12 @@ def capture_feature(
                 if parent_selected:
                     session_selected_by[session_id] = "pinned" if session_pinned else "branch"
                     session_cwd[session_id] = first_cwd
-                    warn_multiple_copies(warnings, session_id, session_copies, best_copy)
+                    warn_multiple_copies(warnings, session_id, session_merge)
 
-            for agent_path in (
-                path for copy_dir in sorted(copy_dirs)
-                for path in subagent_transcript_paths(copy_dir, session_id)
-            ):
-                agent_lines = load_transcript_lines(agent_path)
+            # Each delegate once across the session's directories: one filed under two of
+            # them (the working directory moved while it ran) is its copies merged, so a
+            # split is priced as its sum (`session_subagents`)
+            for agent_path, agent_lines in session_subagents(copy_dirs, session_id, warnings):
                 if not agent_lines:
                     continue
                 agent_id = agent_id_of(agent_path, agent_lines)
@@ -4074,6 +4413,7 @@ def capture_feature(
             agent_id: agent_parent[agent_id] for agent_id in agent_start
             if agent_selected_by.get(agent_id) == SELECTED_BY_PARENT
         },
+        warnings=warnings,
     ))
     pinned_agent_ids |= auto_claimed
     reachable_agent_ids -= auto_claimed
@@ -4094,7 +4434,11 @@ def capture_feature(
         if found is None:
             continue
         agent_path, parent_collision = found
-        agent_lines = load_transcript_lines(agent_path)
+        # Unreadable, it is skipped with a warning (and the claim check stops on it: the
+        # pin claims it) rather than crashing the capture.
+        agent_lines = read_transcript_copy(agent_path, warnings)
+        if agent_lines is None:
+            continue
         agent_start_ts = agent_start_of(agent_lines)
         if agent_start_ts is None:
             continue
@@ -4125,10 +4469,8 @@ def capture_feature(
     # checkout, on whatever branch, before this feature existed — is looked for
     # everywhere else and claimed on its id alone, window and cwd notwithstanding.
     for session_id in sorted(pinned_session_ids - matched_session_ids):
-        session_path, session_copies = best_session_copy(session_id, skip_dirs=this_repo_dirs)
-        if session_path is None:
-            continue
-        lines = load_transcript_lines(session_path)
+        lines, _session_copies, session_merge = load_session(session_id, skip_dirs=this_repo_dirs,
+                                                             warnings=warnings)
         if not lines:
             continue
         # The same collision rule as the walk above: a runner id is passed over unless its
@@ -4153,7 +4495,7 @@ def capture_feature(
             session_cwd[session_id] = next(
                 (line.get("cwd") for line in lines if isinstance(line.get("cwd"), str)), ""
             )
-            warn_multiple_copies(warnings, session_id, session_copies, session_path)
+            warn_multiple_copies(warnings, session_id, session_merge)
 
     # A cross-repo id priced last time and unpinned since is not *gone*: the guard
     # below reads "unreachable" as "expired", so prove the transcript is still on disk
@@ -4573,6 +4915,9 @@ def capture_feature(
             "runner_ids": runner_excluded_ids,
             "window": window,
             "repo_name": repo_name,
+            "unreadable": unreadable_paths(warnings),
+            "pinned_sessions": sorted(pinned_session_ids),
+            "pinned_subagents": sorted(pinned_agent_ids),
         }
 
     # Three causes for an unmatched zero are indistinguishable from here — a wrong branch
@@ -4760,7 +5105,21 @@ def main():
         "counts)? Exit 0 when it would, or when nothing at all was met; exit "
         f"{CLAIM_CHECK_UNCLAIMED_EXIT} when nothing is claimed but excluded or unclaimed "
         "sessions or delegates were met in its window, each printed with the manifest.py "
-        "command that pins it. Writes nothing",
+        "command that pins it; exit "
+        f"{CLAIM_CHECK_UNREADABLE_EXIT}, claimed or not, when a transcript this feature "
+        "could claim cannot be read, each file named (any other unreadable one is a WARN "
+        "line only). Writes nothing",
+    )
+    parser.add_argument(
+        "--own-session",
+        nargs=2,
+        metavar=("SESSION_ID", "CHECKOUT"),
+        help="with --claim-check: the session asking and the feature's checkout (the cloud "
+        "close passes its own). When the session began in that checkout and no orchestration "
+        "record names it — the feature's implementer, coordinator_check.py --pinnable's "
+        "test — and the capture would claim no copy of its transcript, print its pin "
+        f"command and exit {CLAIM_CHECK_OWN_UNCLAIMED_EXIT}; when a copy of its own "
+        f"transcript cannot be read, name it and exit {CLAIM_CHECK_OWN_UNREADABLE_EXIT}",
     )
     parser.add_argument(
         "--ignore-to",
@@ -4881,12 +5240,14 @@ def main():
         return
     if args.ignore_to:
         parser.error("--ignore-to takes --last-branch-instant")
+    if args.own_session and not args.claim_check:
+        parser.error("--own-session takes --claim-check")
     if args.claim_check:
         if args.slug or args.all_features:
             parser.error("--claim-check takes its own slug and no --all")
         sys.exit(claim_check(
             args.claim_check, features_root(args.self_mode), session_root(args.self_mode),
-            all_features_roots(),
+            all_features_roots(), own_session=args.own_session,
         ))
 
     if args.all_features == bool(args.slug):

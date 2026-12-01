@@ -1,0 +1,75 @@
+{
+  "slug": "conformance-diff-cap",
+  "captured_at": "2026-11-28T09:24:45.211030+00:00",
+  "manifest_branches": [
+    "claude/conformance-diff-cap"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "6d014610-f032-5426-a024-5e78815527ec",
+      "git_branch": "claude/conformance-diff-cap",
+      "selected_by": "branch",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-11-28",
+      "started_at": "2026-11-28T08:14:14.081000+00:00",
+      "ended_at": "2026-11-28T09:24:42.562000+00:00",
+      "duration_s": 4228
+    }
+  ],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "29ca60ee-53f5-4f64-869c-000207f39092",
+    "307b232c-a91d-4e3c-b3dd-249f2acd3651",
+    "897c6d54-b336-485e-9f0f-c0b51441319b",
+    "91f3c22c-42ae-40b6-bd8f-388255f6ce49",
+    "a4cb8db2-0641-4a2d-bcb5-20f673128860",
+    "d444bc7a-88f7-420e-887a-c2f03ca3aaff"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "6d014610-f032-5426-a024-5e78815527ec",
+      "agent_id": null,
+      "model": "claude-opus-5-5",
+      "is_sidechain": false,
+      "date": "2026-11-28",
+      "duration_s": 4228,
+      "tokens": {
+        "input": 159,
+        "output": 25290,
+        "cache_read": 12862889,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 167303
+      },
+      "cost_usd": 4.417437800000001,
+      "rates_applied": {
+        "model": "claude-opus-5-5",
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_creation_5m": 5,
+        "cache_creation_1h": 8,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "manual"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 4.417437800000001,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 4.417437800000001,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 4228,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

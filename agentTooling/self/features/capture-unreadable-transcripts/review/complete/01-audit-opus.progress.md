@@ -1,0 +1,13 @@
+write: /tmp/plan-capture.levRP9/scratch/attack-block.sh
+write: /tmp/plan-capture.levRP9/scratch/setup.sh
+write: /tmp/plan-capture.levRP9/scratch/insert.py
+write: /tmp/plan-capture.levRP9/scratch/attack-block2.sh
+write: /tmp/plan-capture.levRP9/scratch/setup2.sh
+write: /tmp/plan-capture.levRP9/scratch/hookprobe.py
+write: /tmp/plan-capture.levRP9/scratch/run-lifecycle.sh
+edit: /tmp/plan-capture.levRP9/scratch/hookprobe.py
+write: /home/user/agentTooling/self/features/capture-unreadable-transcripts/audit-report.md
+edit: /home/user/agentTooling/self/features/capture-unreadable-transcripts/audit-report.md
+edit: /home/user/agentTooling/self/features/capture-unreadable-transcripts/audit-report.md
+edit: /home/user/agentTooling/self/features/capture-unreadable-transcripts/audit-report.md
+edit: /home/user/agentTooling/self/features/capture-unreadable-transcripts/audit-report.md

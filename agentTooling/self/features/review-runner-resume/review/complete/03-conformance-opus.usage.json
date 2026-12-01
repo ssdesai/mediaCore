@@ -1,0 +1,65 @@
+{
+  "plan": "03-conformance-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "d2765653-649a-43c7-9ec4-a8ca0154ddd4",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 1,
+  "duration_ms": 12183,
+  "total_cost_usd": 0.04362590000000001,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 800,
+    "cache_read_input_tokens": 47109,
+    "output_tokens": 1192
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 39446,
+      "outputTokens": 23,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.003956100000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 1192,
+      "cacheReadInputTokens": 47109,
+      "cacheCreationInputTokens": 800,
+      "webSearchRequests": 0,
+      "costUSD": 0.039669800000000005,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 792,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 800,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {},
+  "files_edited": [],
+  "edit_count": 0,
+  "attempts": [
+    {
+      "session_id": "d2765653-649a-43c7-9ec4-a8ca0154ddd4",
+      "outcome": "complete",
+      "total_cost_usd": 0.04362590000000001,
+      "num_turns": 1,
+      "duration_ms": 12183
+    }
+  ]
+}

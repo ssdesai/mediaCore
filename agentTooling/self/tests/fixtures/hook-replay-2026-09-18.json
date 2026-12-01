@@ -28,7 +28,7 @@
     {"command": "cat 'x", "verdict": "REWRITE", "reason_contains": "tokenize"},
     {"command": "echo x > f", "verdict": "REWRITE", "reason_contains": "Write tool"},
 
-    {"command": "R=repo; ls $R/src", "verdict": "DENY", "reason_contains": "inline"},
+    {"command": "R=repo; ls $R/src", "verdict": "REWRITE", "reason_contains": "Inline the literal"},
     {"command": "cd .worktrees/wt && ls", "verdict": "DENY", "reason_contains": "chain cd"},
     {"command": "git stash pop", "verdict": "DENY", "reason_contains": "LIFECYCLE"},
     {"command": "git stash list", "verdict": "ALLOW", "reason_contains": ""},

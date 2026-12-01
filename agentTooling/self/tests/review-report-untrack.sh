@@ -129,7 +129,7 @@ check "R1. the review untracks $REPORT and says so, and the file stays on disk" 
   'grep -qF "$UNTRACK_WORDS" <<<"$out_a" && ! in_head "$repo" "$REPORT" && ! tracked "$repo" "$REPORT" && [[ -f "$repo/$REPORT" ]]'
 archived="plans/features/$SLUG_A/review-report.md"
 check "R2. the round's verdict is committed at $archived, holding what the pass wrote" \
-  'in_head "$repo" "$archived" && git -C "$repo" show "HEAD:$archived" 2>/dev/null | grep -qF "$SLUG_A reviewed it."'
+  'in_head "$repo" "$archived" && git -C "$repo" show "HEAD:$archived" 2>/dev/null | grep >/dev/null -F "$SLUG_A reviewed it."'
 echo "rewritten after the round" > "$repo/$REPORT"
 echo "more work" > "$repo/work.txt"
 gitq "$repo" add -A

@@ -1,0 +1,80 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "f90d987d-b8dc-4641-9014-bc2e370bf931",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 37,
+  "duration_ms": 274810,
+  "total_cost_usd": 1.8947083,
+  "usage": {
+    "input_tokens": 49,
+    "cache_creation_input_tokens": 111291,
+    "cache_read_input_tokens": 2284359,
+    "output_tokens": 27334
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6215,
+      "outputTokens": 22,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006325000000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 49,
+      "outputTokens": 27334,
+      "cacheReadInputTokens": 2284359,
+      "cacheCreationInputTokens": 111291,
+      "webSearchRequests": 0,
+      "costUSD": 1.8940758000000004,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 9352,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 111291,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 14,
+    "Edit": 1,
+    "Read": 12,
+    "Write": 9
+  },
+  "files_edited": [
+    "/tmp/plan-capture.aIMNMk/scratch/batch.py",
+    "/tmp/plan-capture.aIMNMk/scratch/c1.txt",
+    "/tmp/plan-capture.aIMNMk/scratch/c2.txt",
+    "/tmp/plan-capture.aIMNMk/scratch/c3.txt",
+    "/tmp/plan-capture.aIMNMk/scratch/grammar.py",
+    "/tmp/plan-capture.aIMNMk/scratch/move.py",
+    "/tmp/plan-capture.aIMNMk/scratch/run.py",
+    "/tmp/plan-capture.aIMNMk/scratch/setup.sh",
+    "self/features/hook-editable-inputs/audit-report.md"
+  ],
+  "edit_count": 10,
+  "attempts": [
+    {
+      "session_id": "f90d987d-b8dc-4641-9014-bc2e370bf931",
+      "outcome": "complete",
+      "total_cost_usd": 1.8947083,
+      "num_turns": 37,
+      "duration_ms": 274810
+    }
+  ]
+}

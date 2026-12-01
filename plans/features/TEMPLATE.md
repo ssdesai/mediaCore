@@ -79,9 +79,11 @@ go wrong quietly:
 - **`profile`** — `"local"` or `"cloud"`: where the start ran, as
   `agentTooling/env-profile.sh` decided it (`"cloud"` in a Claude Code cloud container,
   where the feature's checkout is the container itself and `branches` names the session's
-  assigned branch). A record of where the cost was made, shown by `analysis/report.py`;
-  nothing branches on it. Absent from a manifest started before it, which reads as "not
-  recorded".
+  assigned branch). A record of where the cost was made, shown by `analysis/report.py`.
+  One thing branches on it: under `"cloud"`, `feature-close.sh` also refuses while the
+  session running it is this feature's implementer and no copy of its transcript is
+  claimed, naming the `pin-session` that fixes it. Absent from a manifest started before
+  it, which reads as "not recorded".
 - **`gate`** — `"green"` or `"skipped"`: whether the start's base gate ran and was green,
   or no gate ran at all (`feature-start.sh --no-gate`, or the repo has no gate script), so
   a feature started on an unverified base says so in its record
@@ -117,7 +119,10 @@ go wrong quietly:
   where rule 1 claims it by branch with no pin at all — and a session that starts the
   feature already ON its branch, and any session that starts one in a Claude Code cloud
   container (on its assigned branch, or cutting it with `--branch`), is that
-  coordinator: no routing record, no pin, and `from` set to its own first instant. What is left for this field is the
+  coordinator: no routing record, and `from` set to its own first instant. In a cloud
+  container the start also pins that session here itself, when its transcript begins in
+  the checkout: its lines can carry `gitBranch: HEAD` throughout, which no `branches`
+  entry matches (`agentTooling/LIFECYCLE.md` → step 2). What is left for this field is the
   case it was written for — a session that genuinely worked on this feature from
   somewhere else, typically one that began on `main` before the branch existed; widening
   `branches` to `main`

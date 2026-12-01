@@ -1,0 +1,158 @@
+{
+  "slug": "gate-readable-failures",
+  "generated_at": "2026-11-27T06:19:11.714171+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 7.6537128,
+    "build": 7.6537128,
+    "verify": 0.0,
+    "review": 3.0690541000000002,
+    "total": 10.7227669,
+    "planning_pct": 0.0,
+    "build_pct": 71.37815147319859,
+    "verify_pct": 0.0,
+    "review_pct": 28.62184852680142,
+    "cost_per_plan": 3.5742556333333333,
+    "cost_per_file": 1.531823842857143,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 0,
+    "planning_subagents_s": 1327,
+    "planning_s": 0.0,
+    "implementer_s": 1327,
+    "build_s": 1327.0,
+    "verify_s": 0.0,
+    "review_s": 492.944,
+    "executor_s": 1819.944,
+    "total_s": 1819.944,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-27T05:15:24+00:00",
+      "last_at": "2026-11-27T06:19:11+00:00",
+      "batch_span_s": 3827.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 501.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 687.0,
+      "plan_runs": 3,
+      "pr_opened_at": "2026-11-27T06:19:11+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/188"
+    },
+    "tests_s": 278.0,
+    "direct_build_s": 785.0,
+    "gate_s": 0.0
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 7.6537128,
+      "build_min": 22.116666666666667,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 3.0690541000000002,
+      "review_min": 8.215733333333333,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 7.6537128,
+    "sessions": 0.0
+  },
+  "cold_start_tax_tokens": 214471,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 3,
+      "total_turns": 41,
+      "total_cost_usd": 3.0690541000000002,
+      "total_duration_s": 492.94399999999996,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 3,
+      "files_edited": 3,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 5,
+      "files_edited": 4,
+      "churn_ratio": 1.25
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 78,
+      "loc_changed": 118
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 166,
+      "loc_changed": 321
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    }
+  ],
+  "re_hunting": [],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.P5vIR2/scratch/cmp.sh",
+        "self/features/gate-readable-failures/CHECKPOINT.md",
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.LSlXIv/scratch/attack.sh",
+        "/tmp/plan-capture.LSlXIv/scratch/build.sh",
+        "/tmp/plan-capture.LSlXIv/scratch/markers.sh",
+        "self/features/gate-readable-failures/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "self/features/gate-readable-failures/audit-report.md",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 203
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio"
+  ],
+  "profile": "cloud",
+  "gate": "skipped"
+}

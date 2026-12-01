@@ -1,0 +1,187 @@
+{
+  "slug": "owner-brief-scope",
+  "captured_at": "2026-11-21T15:49:04.769204+00:00",
+  "manifest_branches": [
+    "claude/jolly-hopper-46pv5x"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "06408dac-f2f8-589a-b50a-cfc9c0da3b96",
+      "git_branch": "claude/jolly-hopper-46pv5x",
+      "selected_by": "branch",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-11-21",
+      "started_at": "2026-11-21T12:41:36.606000+00:00",
+      "ended_at": "2026-11-21T15:49:00.354000+00:00",
+      "duration_s": 11243
+    }
+  ],
+  "subagents": [
+    {
+      "agent_id": "a3b888fbb675215f5",
+      "parent_session_id": "06408dac-f2f8-589a-b50a-cfc9c0da3b96",
+      "date": "2026-11-21",
+      "started_at": "2026-11-21T13:06:20.214000+00:00",
+      "ended_at": "2026-11-21T13:32:57.599000+00:00",
+      "duration_s": 1597,
+      "selected_by": "parent",
+      "cross_repo": false
+    },
+    {
+      "agent_id": "a42ef9b2654a7f399",
+      "parent_session_id": "06408dac-f2f8-589a-b50a-cfc9c0da3b96",
+      "date": "2026-11-21",
+      "started_at": "2026-11-21T14:12:34.395000+00:00",
+      "ended_at": "2026-11-21T15:13:25.625000+00:00",
+      "duration_s": 3651,
+      "selected_by": "parent",
+      "cross_repo": false
+    },
+    {
+      "agent_id": "ab9d1fa9902554e00",
+      "parent_session_id": "06408dac-f2f8-589a-b50a-cfc9c0da3b96",
+      "date": "2026-11-21",
+      "started_at": "2026-11-21T15:29:00.814000+00:00",
+      "ended_at": "2026-11-21T15:34:38.385000+00:00",
+      "duration_s": 337,
+      "selected_by": "parent",
+      "cross_repo": false
+    }
+  ],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "70d52d88-6be1-433f-ac4a-92e48ab48495",
+    "7a0ad5f5-c084-446f-83c8-600db8d3e459",
+    "a7a9c774-4f2a-4b7c-af67-e56e45768d94",
+    "dde70cd6-70af-4f2c-8dbd-cf6f9c92661d",
+    "e1529e05-9fb1-4ee8-8507-bd56ece62607",
+    "e69639ed-b03f-48f9-a8cb-608b985ac8cd"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "06408dac-f2f8-589a-b50a-cfc9c0da3b96",
+      "agent_id": null,
+      "model": "claude-opus-5-5",
+      "is_sidechain": false,
+      "date": "2026-11-21",
+      "duration_s": 11243,
+      "tokens": {
+        "input": 192,
+        "output": 44868,
+        "cache_read": 12726203,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 349708
+      },
+      "cost_usd": 6.2410326,
+      "rates_applied": {
+        "model": "claude-opus-5-5",
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_creation_5m": 5,
+        "cache_creation_1h": 8,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "manual"
+      }
+    },
+    {
+      "session_id": "06408dac-f2f8-589a-b50a-cfc9c0da3b96",
+      "agent_id": "a3b888fbb675215f5",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-21",
+      "duration_s": 1597,
+      "tokens": {
+        "input": 184,
+        "output": 138845,
+        "cache_read": 26444593,
+        "cache_creation_5m": 394538,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 14.789570600000001,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    },
+    {
+      "session_id": "06408dac-f2f8-589a-b50a-cfc9c0da3b96",
+      "agent_id": "a42ef9b2654a7f399",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-21",
+      "duration_s": 3651,
+      "tokens": {
+        "input": 204,
+        "output": 116378,
+        "cache_read": 30316367,
+        "cache_creation_5m": 1049092,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 21.2109454,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    },
+    {
+      "session_id": "06408dac-f2f8-589a-b50a-cfc9c0da3b96",
+      "agent_id": "ab9d1fa9902554e00",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-21",
+      "duration_s": 337,
+      "tokens": {
+        "input": 36,
+        "output": 31442,
+        "cache_read": 2537748,
+        "cache_creation_5m": 226108,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 4.0265976,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 6.2410326,
+    "sidechain": 40.0271136,
+    "subagents": 40.0271136,
+    "total": 46.2681462,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 11243,
+    "subagents": 5585,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

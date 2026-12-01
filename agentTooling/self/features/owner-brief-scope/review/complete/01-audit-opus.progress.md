@@ -1,0 +1,9 @@
+write: /tmp/plan-capture.lHAS4R/scratch/mk.sh
+write: /tmp/plan-capture.lHAS4R/scratch/attack.sh
+write: /tmp/plan-capture.lHAS4R/scratch/stub-claude
+write: /tmp/plan-capture.lHAS4R/scratch/stub-gh
+write: /tmp/plan-capture.lHAS4R/scratch/brief-disown2.md
+write: /tmp/plan-capture.lHAS4R/scratch/brief-drop2.md
+write: /tmp/plan-capture.lHAS4R/scratch/unit.sh
+write: /tmp/plan-capture.lHAS4R/scratch/decoy.sh
+write: /home/user/agentTooling/self/features/owner-brief-scope/audit-report.md

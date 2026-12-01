@@ -88,13 +88,13 @@ echo "env-profile"
 # ── D. the detector ───────────────────────────────────────────────────────────
 out="$(probe 'profile_name; profile_describe' AGENTTOOLING_PROFILE=cloud)"
 check "D1a. AGENTTOOLING_PROFILE=cloud with CLAUDE_CODE_REMOTE unset is cloud, decided by AGENTTOOLING_PROFILE (got '$out')" \
-  '[[ "$(sed -n 1p <<<"$out")" == cloud ]] && sed -n 2p <<<"$out" | grep -qF "AGENTTOOLING_PROFILE=cloud"'
+  '[[ "$(sed -n 1p <<<"$out")" == cloud ]] && sed -n 2p <<<"$out" | grep >/dev/null -F "AGENTTOOLING_PROFILE=cloud"'
 out="$(probe 'profile_name; profile_describe' AGENTTOOLING_PROFILE=local CLAUDE_CODE_REMOTE=true)"
 check "D1b. AGENTTOOLING_PROFILE=local wins over CLAUDE_CODE_REMOTE=true (got '$out')" \
-  '[[ "$(sed -n 1p <<<"$out")" == local ]] && sed -n 2p <<<"$out" | grep -qF "AGENTTOOLING_PROFILE=local"'
+  '[[ "$(sed -n 1p <<<"$out")" == local ]] && sed -n 2p <<<"$out" | grep >/dev/null -F "AGENTTOOLING_PROFILE=local"'
 out="$(probe 'profile_name; profile_describe; echo "$PROFILE_DECIDED_BY"' CLAUDE_CODE_REMOTE=true)"
 check "D2. CLAUDE_CODE_REMOTE=true alone is cloud, decided by CLAUDE_CODE_REMOTE (got '$out')" \
-  '[[ "$(sed -n 1p <<<"$out")" == cloud ]] && sed -n 2p <<<"$out" | grep -qF "CLAUDE_CODE_REMOTE=true" && [[ "$(sed -n 3p <<<"$out")" == CLAUDE_CODE_REMOTE ]]'
+  '[[ "$(sed -n 1p <<<"$out")" == cloud ]] && sed -n 2p <<<"$out" | grep >/dev/null -F "CLAUDE_CODE_REMOTE=true" && [[ "$(sed -n 3p <<<"$out")" == CLAUDE_CODE_REMOTE ]]'
 out="$(probe 'profile_name; echo "$PROFILE_DECIDED_BY"')"
 check "D3a. neither variable is local, by default (got '$out')" \
   '[[ "$(sed -n 1p <<<"$out")" == local && "$(sed -n 2p <<<"$out")" == default ]]'
@@ -318,7 +318,7 @@ check "F1c. ... and never a squash" '! grep -q -- "--squash" "$GH_ARGV_LOG"'
 out="$(forge cloud auto-merge "$STUB_PR_URL")"; rc=$?
 check "F2a. cloud auto-merge exits 0 printing the url (got $rc, '$out')" '[[ $rc -eq 0 && "$out" == "$STUB_PR_URL" ]]'
 check "F2b. ... with exactly one PUT repos/$FORGE_OWNER_REPO/pulls/$STUB_PR_NUMBER/ccr/auto_merge, merge_method=merge" \
-  '[[ "$(grep -c "ccr/auto_merge" "$GH_ARGV_LOG")" == 1 ]] && grep -F "repos/$FORGE_OWNER_REPO/pulls/$STUB_PR_NUMBER/ccr/auto_merge" "$GH_ARGV_LOG" | grep -F -- "-X PUT" | grep -qF "merge_method=merge"'
+  '[[ "$(grep -c "ccr/auto_merge" "$GH_ARGV_LOG")" == 1 ]] && grep -F "repos/$FORGE_OWNER_REPO/pulls/$STUB_PR_NUMBER/ccr/auto_merge" "$GH_ARGV_LOG" | grep -F -- "-X PUT" | grep >/dev/null -F "merge_method=merge"'
 check "F2c. ... and no gh pr, no gh auth status, no squash" \
   '! grep -qE "$FORBIDDEN_FORGE_CALL_RE" "$GH_ARGV_LOG" && ! grep -q "squash" "$GH_ARGV_LOG"'
 

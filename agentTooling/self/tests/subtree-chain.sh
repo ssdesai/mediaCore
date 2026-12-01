@@ -160,9 +160,9 @@ anchor_sq="$(git -C "$C" rev-parse "$anchor_merge^2")"
 check "C3d the anchor merge changes no file" \
   '[[ "$(git -C "$C" rev-parse "$anchor_merge^{tree}")" == "$(git -C "$C" rev-parse "$head_before^{tree}")" ]]'
 check "C3e its squash commit is parentless and ends in a trailer block" \
-  '[[ -z "$(git -C "$C" log -n 1 --format=%P "$anchor_sq")" ]] && git -C "$C" log -n 1 --format="%(trailers:key=git-subtree-dir,valueonly)" "$anchor_sq" | grep -qx "$PREFIX"'
+  '[[ -z "$(git -C "$C" log -n 1 --format=%P "$anchor_sq")" ]] && git -C "$C" log -n 1 --format="%(trailers:key=git-subtree-dir,valueonly)" "$anchor_sq" | grep >/dev/null -x "$PREFIX"'
 check "C3f the anchor merge's own message carries no subtree trailer line" \
-  '! git -C "$C" log -n 1 --format=%B "$anchor_merge" | grep -q "^git-subtree-"'
+  '! git -C "$C" log -n 1 --format=%B "$anchor_merge" | grep >/dev/null "^git-subtree-"'
 
 # ── C4: intact after the repaired pull ───────────────────────────────────────
 c4_out="$(update --check 2>&1)"; c4_rc=$?

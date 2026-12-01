@@ -1,0 +1,83 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "f9a1830e-2ddc-4bc8-8fac-10d3b482d459",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 50,
+  "duration_ms": 562926,
+  "total_cost_usd": 2.5737156000000003,
+  "usage": {
+    "input_tokens": 77,
+    "cache_creation_input_tokens": 119283,
+    "cache_read_input_tokens": 3956716,
+    "output_tokens": 41359
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6099,
+      "outputTokens": 21,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006204,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 77,
+      "outputTokens": 41359,
+      "cacheReadInputTokens": 3956716,
+      "cacheCreationInputTokens": 119283,
+      "webSearchRequests": 0,
+      "costUSD": 2.5730952000000005,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 16508,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 119283,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 28,
+    "Edit": 2,
+    "Read": 7,
+    "Write": 12
+  },
+  "files_edited": [
+    "/tmp/plan-capture.3yJIs3/scratch/cases1.json",
+    "/tmp/plan-capture.3yJIs3/scratch/cases2.json",
+    "/tmp/plan-capture.3yJIs3/scratch/cases3.json",
+    "/tmp/plan-capture.3yJIs3/scratch/cases4.json",
+    "/tmp/plan-capture.3yJIs3/scratch/dots.sh",
+    "/tmp/plan-capture.3yJIs3/scratch/run.py",
+    "/tmp/plan-capture.3yJIs3/scratch/seq.py",
+    "/tmp/plan-capture.3yJIs3/scratch/setup.sh",
+    "/tmp/plan-capture.3yJIs3/scratch/setup2.sh",
+    "/tmp/plan-capture.3yJIs3/scratch/stub.sh",
+    "/tmp/plan-capture.3yJIs3/scratch/zshcheck.py",
+    "self/features/hook-allowlist-approval/audit-report.md"
+  ],
+  "edit_count": 14,
+  "attempts": [
+    {
+      "session_id": "f9a1830e-2ddc-4bc8-8fac-10d3b482d459",
+      "outcome": "complete",
+      "total_cost_usd": 2.5737156000000003,
+      "num_turns": 50,
+      "duration_ms": 562926
+    }
+  ]
+}

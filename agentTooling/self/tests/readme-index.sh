@@ -54,10 +54,10 @@ run_check() {
   RC=$?
 }
 
-has_line() { printf '%s\n' "$OUT" | grep -qxF -- "$1"; }
-lacks()    { ! printf '%s\n' "$OUT" | grep -qF -- "$1"; }
+has_line() { printf '%s\n' "$OUT" | grep >/dev/null -xF -- "$1"; }
+lacks()    { ! printf '%s\n' "$OUT" | grep >/dev/null -F -- "$1"; }
 no_line()  { ! has_line "$1"; }
-contains() { printf '%s\n' "$OUT" | grep -qF -- "$1"; }
+contains() { printf '%s\n' "$OUT" | grep >/dev/null -F -- "$1"; }
 rc_is()    { [ "$RC" -eq "$1" ]; }
 last_line_starts() {
   local l

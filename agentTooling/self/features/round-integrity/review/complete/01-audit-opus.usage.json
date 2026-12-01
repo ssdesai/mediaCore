@@ -1,0 +1,73 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "18c91cd6-8403-4498-ab9c-db4507227845",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 23,
+  "duration_ms": 210608,
+  "total_cost_usd": 1.1621863,
+  "usage": {
+    "input_tokens": 28,
+    "cache_creation_input_tokens": 67215,
+    "cache_read_input_tokens": 986247,
+    "output_tokens": 21324
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6159,
+      "outputTokens": 18,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006249000000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 28,
+      "outputTokens": 21324,
+      "cacheReadInputTokens": 986247,
+      "cacheCreationInputTokens": 67215,
+      "webSearchRequests": 0,
+      "costUSD": 1.1615613999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 9852,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 67215,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 1,
+  "tool_counts": {
+    "Bash": 18,
+    "Write": 4
+  },
+  "files_edited": [
+    "/tmp/plan-capture.Bs1o2d/scratch/docs.sh",
+    "/tmp/plan-capture.Bs1o2d/scratch/extract.sh",
+    "/tmp/plan-capture.Bs1o2d/scratch/fx.sh",
+    "self/features/round-integrity/audit-report.md"
+  ],
+  "edit_count": 4,
+  "attempts": [
+    {
+      "session_id": "18c91cd6-8403-4498-ab9c-db4507227845",
+      "outcome": "complete",
+      "total_cost_usd": 1.1621863,
+      "num_turns": 23,
+      "duration_ms": 210608
+    }
+  ]
+}

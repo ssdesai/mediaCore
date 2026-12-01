@@ -1,0 +1,174 @@
+{
+  "slug": "pull-agenttooling-pr205",
+  "generated_at": "2026-12-01T15:13:19.756423+00:00",
+  "cost": {
+    "method": "hand",
+    "planning": 0.0,
+    "implementer": 4.085631,
+    "build": 4.085631,
+    "verify": 0.0,
+    "review": 5.821256099999999,
+    "total": 9.906887099999999,
+    "planning_pct": 0.0,
+    "build_pct": 41.24031049066866,
+    "verify_pct": 0.0,
+    "review_pct": 58.759689509331345,
+    "cost_per_plan": 4.953443549999999,
+    "cost_per_file": 0.4717565285714285,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "hand",
+    "planning_sessions_s": 2195,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 2195,
+    "build_s": 2195.0,
+    "verify_s": 0.0,
+    "review_s": 177.179,
+    "executor_s": 2372.179,
+    "total_s": 2372.179,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-12-01T14:50:32+00:00",
+      "last_at": "2026-12-01T15:13:18+00:00",
+      "batch_span_s": 1366.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 1352.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 1398.0,
+      "plan_runs": 2,
+      "pr_opened_at": "2026-12-01T15:13:18+00:00",
+      "pr_url": "https://github.com/ssdesai/mediaCore/pull/45"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 4.085631,
+      "build_min": 36.583333333333336,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 5.821256099999999,
+      "review_min": 2.9529833333333335,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 4.085631
+  },
+  "cold_start_tax_tokens": 95734,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 2,
+      "total_turns": 22,
+      "total_cost_usd": 5.821256099999999,
+      "total_duration_s": 177.179,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 23,
+      "files_edited": 20,
+      "churn_ratio": 1.15
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 95,
+      "loc_changed": 64
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 188,
+      "loc_changed": 1567
+    }
+  ],
+  "re_hunting": [],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "plans/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.Lzj7q9/scratch/cases1.txt",
+        "/tmp/plan-capture.Lzj7q9/scratch/cases2.txt",
+        "/tmp/plan-capture.Lzj7q9/scratch/cases_orch.txt",
+        "/tmp/plan-capture.Lzj7q9/scratch/cfg.sh",
+        "/tmp/plan-capture.Lzj7q9/scratch/conf.sh",
+        "/tmp/plan-capture.Lzj7q9/scratch/consts.py",
+        "/tmp/plan-capture.Lzj7q9/scratch/diff_hook.py",
+        "/tmp/plan-capture.Lzj7q9/scratch/fixurl.sh",
+        "/tmp/plan-capture.Lzj7q9/scratch/move.py",
+        "/tmp/plan-capture.Lzj7q9/scratch/move1.py",
+        "/tmp/plan-capture.Lzj7q9/scratch/move2.py",
+        "/tmp/plan-capture.Lzj7q9/scratch/odd.py",
+        "/tmp/plan-capture.Lzj7q9/scratch/odd_cases.py",
+        "/tmp/plan-capture.Lzj7q9/scratch/orch.py",
+        "/tmp/plan-capture.Lzj7q9/scratch/reports.sh",
+        "/tmp/plan-capture.Lzj7q9/scratch/ro.sh",
+        "/tmp/plan-capture.Lzj7q9/scratch/setup.sh",
+        "/tmp/plan-capture.Lzj7q9/scratch/setup2.sh",
+        "/tmp/plan-capture.Lzj7q9/scratch/tables.py",
+        "plans/features/pull-agenttooling-pr205/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.Lzj7q9/scratch/move2.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 81
+    },
+    {
+      "file": "/tmp/plan-capture.Lzj7q9/scratch/cfg.sh",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 71
+    },
+    {
+      "file": "/tmp/plan-capture.Lzj7q9/scratch/conf.sh",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 973
+    }
+  ],
+  "warnings": [],
+  "profile": "cloud",
+  "gate": "green"
+}

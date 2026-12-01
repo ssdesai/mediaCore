@@ -1,0 +1,73 @@
+{
+  "plan": "02-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "676075cb-08b4-4c0a-aed4-026b013ec60b",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 14,
+  "duration_ms": 78619,
+  "total_cost_usd": 0.5887169999999999,
+  "usage": {
+    "input_tokens": 19,
+    "cache_creation_input_tokens": 41266,
+    "cache_read_input_tokens": 582668,
+    "output_tokens": 7068
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6099,
+      "outputTokens": 19,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006194,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 19,
+      "outputTokens": 7068,
+      "cacheReadInputTokens": 582668,
+      "cacheCreationInputTokens": 41266,
+      "webSearchRequests": 0,
+      "costUSD": 0.5880976,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 656,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 41266,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 9,
+    "Read": 1,
+    "Write": 3
+  },
+  "files_edited": [
+    "/tmp/plan-capture.CjCCq7/scratch/run.py",
+    "/tmp/plan-capture.CjCCq7/scratch/setup.sh",
+    "self/features/hook-allowlist-approval/audit-report.md"
+  ],
+  "edit_count": 3,
+  "attempts": [
+    {
+      "session_id": "676075cb-08b4-4c0a-aed4-026b013ec60b",
+      "outcome": "complete",
+      "total_cost_usd": 0.5887169999999999,
+      "num_turns": 14,
+      "duration_ms": 78619
+    }
+  ]
+}

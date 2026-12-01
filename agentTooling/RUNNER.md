@@ -111,7 +111,31 @@ code itself — the defects that are still there while every check is green.
   (`plan-runner-lib.sh`) with `--tools ""` and the prompt on stdin — the one plan whose
   launch differs. The runner writes its answer from the stream's `result` event to
   `conformance-report.md` before the round commit (`LIFECYCLE.md` → "The owner's brief and
-  the conformance check").
+  the conformance check"). Only the items the brief's `## Scope` section lists as owned are
+  put to it and to the review — every one, whatever the feature's `rulings.md` says: that
+  file is handed to both as a record, read from git at `HEAD`, and takes no item out of the
+  judging. A pass does not start on a brief the helper refuses; over the rulings it refuses
+  nothing and prints a `note`. The conformance diff leaves out of the feature's own
+  directory exactly the lifecycle's bookkeeping, `CONFORMANCE_BOOKKEEPING` in
+  `plan-runner-roots.sh` (the manifest and cost records, the plan queues, `escalations/`,
+  the round's reports, `OWNER_BRIEF.md`, `rulings.md`, `NOTES.md`, `CHECKPOINT.md`): any
+  other file there, a `FINDINGS.md`, is a deliverable and is in the diff and its `--stat`.
+  In a consuming repo the conformance diff carries the vendored
+  `agentTooling/` tree last, after the feature's own files, except for a
+  `pull-agenttooling-pr<N>` feature (`LIFECYCLE.md` → "The owner's brief and the conformance
+  check").
+- **Every review-queue plan is priced.** Before the pass and again before the round commit
+  the runner adds to the manifest's `plans[]` every stem the review queue holds in any state
+  (`incomplete/`, `inprogress/`, `complete/`, `failed/`) that it does not list
+  (`reconcile_review_plans`), so a `manifest.py set-plans` that replaced the list, or a
+  write that failed, never leaves an audit or a conformance check unpriced.
+- **A pass that died partway resumes by itself.** A runner killed after the audit or the
+  conformance check and before the review leaves the review in `inprogress/` and the check
+  in `complete/`. Re-run it plain: the finished check is reused while its `check_end` stamp
+  still matches this `HEAD`, base and (audit) hook tree and report, and is otherwise moved
+  back with its sidecars to `inprogress/`, where it sorts before the review and runs again; a
+  check that never ran beside a resumed review is queued there too (`LIFECYCLE.md` → "A pass
+  that died partway resumes by itself").
 - **Budgeted separately.** `--max-budget-usd` defaults to `$7.00`
   (`REVIEW_BUDGET_USD`), higher than verify's `$3.00` because the default model is more
   expensive. It supersedes a starting estimate that no measured run fitted inside: the
@@ -130,7 +154,13 @@ code itself — the defects that are still there while every check is green.
   `<slug>: review round N` (only on a branch that is not the feature's base), and stamps
   the round's `plan_end` with `verdict=<clean|escalated|unreadable>` and `head=<sha of
   that commit>`, then `pass_end`, and commits those stamps on their own as
-  `<slug>: review stamps` (`timing.jsonl` alone), so the round ends on a clean tree. A first line the harness cannot read is `unreadable` and
+  `<slug>: review stamps` (`timing.jsonl` alone), so the round ends on a clean tree. That
+  `plan_end` is what makes the commit a round: every reader of a round (the escalated-audit
+  count, the close's carry-forward, the round budget) takes a `<slug>: review round N`
+  commit only when a review plan's `plan_end` names it as `head` under `round` N, and the
+  close refuses one no pass recorded (`LIFECYCLE.md` → "A round is the commit its pass
+  recorded, never a subject"). A pass that ran no review plan records no verdict and
+  commits nothing. A first line the harness cannot read is `unreadable` and
   is treated exactly like `escalated` — **fail closed** — with a line saying the report
   carried no verdict.
 - **The live report is never committed; a per-feature copy is.** `plans/review-report.md`
@@ -146,8 +176,8 @@ code itself — the defects that are still there while every check is green.
   describe the tree before it, which is what used to happen. The pass's last lines name
   the next step: **clean** → the close's exact command; **escalated** → the rework brief
   the runner has just written to `plans/features/<slug>/escalations/<review-stem>.md`, and
-  the three steps of the next round (brief the rework, queue `NN+1-review-<model>.md`,
-  `manifest.py set-plans`, run the pass again).
+  the steps of the next round (brief the rework, queue `NN+1-review-<model>.md`, run the
+  pass again, which adds the stem to `plans[]`).
 - **Every stamp carries its round**, computed once per pass as the number of review plans
   in `review/complete/` plus one and held in `TIMING_ROUND` (`plan-runner-roots.sh`), so
   `analysis/report.py` can show what each round cost and what it decided.

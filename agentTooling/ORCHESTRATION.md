@@ -144,9 +144,19 @@ second feature in this one, needs a container of its own.
   detached HEAD. So the brief always passes `--branch <outcome_branch>`. That is harmless
   when the checkout is already on the branch, and when it is not, the start cuts the
   branch and the child is the feature's coordinator all the same — `from` at its first
-  transcript instant, no pin, no routing record — since a container holds one feature
-  (`self/features/cloud-branch-window-from`; design §3). Nothing in the child's "Next"
-  lines asks for a pin, and the child runs none.
+  transcript instant, no routing record — since a container holds one feature
+  (`self/features/cloud-branch-window-from`; design §3). The start pins the child's own
+  session in the manifest's `sessions` itself, so a child whose transcript records
+  `gitBranch: HEAD` throughout is still priced (`self/features/start-light-path`, item 1),
+  and so is one whose container restarted mid-session and brought it back in `/home/user`:
+  the start judges where a session began on every copy of its transcript, and the capture
+  prices every copy of a pinned session as one (`self/features/cloud-claim-moved-cwd`).
+  Nothing in its "Next" lines asks for a pin, and the child runs none — unless its close
+  refuses because its own session is unclaimed (a start run by a vendored copy older than
+  the pin), when the refusal names the one `pin-session` to run. A child whose
+  work is a change to the BACKLOG file alone starts with `--backlog` instead and closes with
+  `feature-close.sh --backlog` (`LIFECYCLE.md` → "A backlog-only change"): no record, no
+  review, no capture.
 - **Name each child's model on `create_session`; never inherit the parent's by
   accident.** The repo's tiering ("Model tiering" below, `AGENT_PLANS.md`) applies to the
   session itself: the cheapest model that does the job, in the plan-suffix names
@@ -253,7 +263,9 @@ second feature in this one, needs a container of its own.
   tells the owner that before the round (`LIFECYCLE.md` → "Propagate", step 2).
 - **The parent merges only in its own GitHub scope.** It can merge a consumer's propagation
   PR only if that repo is in its session's scope; otherwise it hands the merge to the owner
-  or to a session that holds the repo.
+  as the hand-off block of the Rules ("Every hand-off to the owner…") — the child's session
+  URL and the words to type there, or GitHub with "Create a merge commit" — and never as a
+  word relayed to the child, which refuses it.
 - **Overlapping features merge in PR order, and the later one does the merge.** When two
   children touch the same files, the first PR lands as it is. The second child then runs
   `feature-sync.sh [--self] <slug>` to merge the new `origin/main` into its branch with an
@@ -286,7 +298,13 @@ feature's window at that session's first transcript instant so the capture selec
 In a Claude Code cloud container that is every session: the container is the worktree,
 and the session starts the feature on its assigned branch — or, given none, cuts it with
 `--branch` from `main` or a detached HEAD, and is the coordinator all the same, since a
-container holds one feature (`self/features/cloud-branch-window-from`).
+container holds one feature (`self/features/cloud-branch-window-from`). There the start
+also pins that session in `sessions` when its transcript begins in the checkout, because
+its lines can carry `gitBranch: HEAD` throughout and so match no branch
+(`self/features/start-light-path`) — judged on every copy of the transcript, earliest first,
+so a session whose working directory later moved is still pinned
+(`self/features/cloud-claim-moved-cwd`); a session coordinating from outside the checkout is
+never pinned by it, and the cloud close refuses while its own implementer is unclaimed.
 
 ## Why
 
@@ -312,32 +330,123 @@ warm context, persisted, at a fraction of the cost.
   holds the line: a `sleep` on any Bash line is sent back with "nobody polls: run it in
   the background and wait for the notification" (`hooks/README.md`).
 - A security audit escalates a round only on a blocking finding (`LIFECYCLE.md` → "The
-  security audit"), and only a regression is blocking. The non-blocking findings of a clean
+  security audit"), and only a regression is blocking (a new spelling of something the base
+  already allows by a neighbouring route — a `pre-existing capability` — is not; nor is an
+  input whose writer already gets the same outcome on the base, a `stricter overall` head
+  that accepts one input the base refused by accident, or a `late discovery` a later round
+  makes that the first could have made). After 2
+  escalated audit rounds the close goes on with the blocking findings open: the PR carries
+  them in its `## Needs your decision` section and is titled `[deviations] <slug>`, so you never merge it
+  without the owner's word, who rules on them there — and the close sends no merge request
+  for it, `PR_AUTO_MERGE=1` or not. No third rework round and no back-out
+  round is queued for the audit's sake. The non-blocking findings of a clean
   report, a pre-existing silent allow included, are filed in the BACKLOG by the coordinator
   before the close, not reworked in the round: after the clean verdict, as one commit
   touching only the BACKLOG file (`self/BACKLOG.md`, or `plans/BACKLOG.md` in a consuming
   repo) under the subject `<slug>: backlog`, the one coordinator commit `feature-close.sh`
   accepts after the judged head (`LIFECYCLE.md` → "6. Close").
+- **Before running features side by side, compare the files each brief names.** Two
+  features that edit the same files cost each other rounds: `claim-entity-decide` and
+  `claim-review-entities` (humanNetworkMap) both changed `claim_entities.py` and the review's
+  answer path, and the later one needed a merge round and a wiring round. So, before any two
+  features of a wave run at once, list the files and interfaces each implementer brief names
+  (its Items, its "Read first", the files it says to keep clear of) and compare the lists.
+  Where they share a file, either **sequence** them — the second starts from `main` after the
+  first merges, or syncs onto it (`feature-sync.sh`) before its review — or **fix the shared
+  interface in both briefs**: the function, field or file layout each may rely on, written
+  identically in both, and which feature owns the edit to it. Name the other feature in each
+  brief and the files it must keep clear of. Split along the same line when you group items
+  into features (`AGENT_PLANS.md` → "Splitting a feature"): carried-in items, or two kinds of
+  acceptance, are a feature of their own.
 - **The orchestrator writes or supplies the owner's brief, and merges by it**
   (`LIFECYCLE.md` → "The owner's brief and the conformance check"). The owner's request goes
   into the feature as `OWNER_BRIEF.md` — the words the owner used, unchanged, never a
   paraphrase — written by the orchestrator to a file and handed to `feature-start.sh
   --owner-brief <file>` (the implementer brief's "Owner's request (verbatim)" section is that
-  text, and its start line carries the option), or committed on the branch before the
-  review. Number the owner's items — as `### N.` headings, or as a top-level numbered list
+  text, and its start line carries the option). **For an orchestrated feature it is not
+  optional:** `feature-start.sh --orchestration <slug>` without `--owner-brief` is refused
+  before anything is written, naming the flag (`self/features/orchestration-classifier-gaps/`);
+  only a feature started with no `--orchestration` may still have its brief committed on the
+  branch before the review. Number the owner's items — as `### N.` headings, or as a top-level numbered list
   (`1. …` at column 0) when the owner wrote them that way — so each is checked on its own
   row; a brief with neither is one item. It is the yardstick every review and the
-  independent conformance check judge the diff by. **An orchestrator never merges a PR whose "Deviations from the brief" section is
-  non-empty — its title carries `[deviations]` — without the owner's word:** it puts the
-  section to the owner and merges only on their say-so. It may merge a clean PR without
-  asking only when all four are present: the owner brief, an all-`done` acceptance table, an
-  agreeing conformance check (the close already refuses anything less) and no `[deviations]`
-  mark on the title. A PR from a feature with no owner brief has none of the first three, so
-  it is the owner's call to merge, not the orchestrator's.
+  independent conformance check judge the diff by. **The brief holds only the passages this
+  feature owns, and ends with a `## Scope` section** — `- **Owned:** 1, 2.`, `- **Not owed:**
+  3 — <whose it is>.`, `- **Process:** <ids, or none>.`, each list naming items by id as bare
+  numbers set off by commas — which `feature-start.sh --owner-brief` requires: a whole design
+  brief handed to one feature gets that feature judged on items other features own (the
+  7-, 6- and 3-round features of entity-linking-2026-11-20, against one round for the one
+  briefed with a Scope and only its own passages). The brief cannot be edited after the
+  start, so a scope that changes later is a ruling. **An owner ruling typed in a child
+  session is recorded verbatim in that feature's `rulings.md`**, with the date and who
+  ruled, by the feature's coordinator — never by an implementer delegate — and committed
+  alone under `<slug>: rulings`; the close then goes on without a new round, the ruled item
+  listed in the PR's `## Needs your decision` section. Writing that file through the Edit tool is a permission
+  **ask** (`hooks/README.md` → "The deny rules"), so the human approves the ruling as it is
+  recorded and a headless executor cannot record one; and a ruling takes nothing out of the
+  judging — the review and the conformance check still judge the item, and the PR lists it
+  with the check's own answer and the commit that wrote the file, which is what the owner
+  confirms at the merge.
+- **Only the PR's "Needs your decision" section holds a PR, and it is the owner's to
+  answer.** The harness composes that section itself, after the acceptance table
+  (`LIFECYCLE.md` → "The owner's brief and the conformance check", rule 4): one line per
+  open `audit finding`, per `ruling` on record, and per deviation the reviewer classed
+  `[decide]` or did not class (`reviewer: decide`); `None` when there is nothing. Its title
+  carries `[deviations]` exactly when the section is not `None`. **An orchestrator never
+  merges a PR whose "Needs your decision" section is not `None` without the owner's typed
+  word in its own session:** it puts that section to the owner verbatim — the whole section,
+  not a summary of it, and not the notes with it — and merges only on what the owner types
+  back there; a word relayed by a child session, an earlier ruling on another PR, or its own
+  reading of a line as harmless is not that word. **A PR with notes only merges under the
+  standing rule** — its section reads `None`, and the `## Deviations from the brief` notes
+  below it (`[note]` lines, the conformance check's out-of-scope files) ask nothing of the
+  owner — **and the notes are quoted in the orchestration record**, so what was merged
+  without a question is on file for the owner to read afterwards. The standing rule: an
+  orchestrator may merge without asking only when all four are present: the owner brief, an
+  all-`done` acceptance table, an agreeing conformance check (the close already refuses
+  anything less) and no `[deviations]` mark on the title. A PR from a feature with no owner
+  brief has none of the first three, so it is the owner's call to merge, not the
+  orchestrator's.
+- **The harness never merges past the owner, and neither do you.** The close never asks the
+  forge to merge a PR that waits for the owner — one whose "Needs your decision" section
+  lists the audit's open findings, ruled items or a reviewer's `[decide]` line, which is
+  exactly the PRs titled `[deviations]` — so `PR_AUTO_MERGE=1` merges only unmarked PRs: for a marked one
+  `feature-close.sh` sends no merge request and prints a `skip` line saying the PR waits
+  for the owner's decision and why (`LIFECYCLE.md` → "6. Close", item 4). That is all the
+  harness guarantees. A session or a person can still merge a marked PR by hand — `gh pr
+  merge`, a forge tool, the button — and nothing stops them, so the rule above stays yours
+  to keep: a `skip` line of that kind is a question for the owner, never an instruction to
+  finish the merge yourself.
+- **Every hand-off to the owner carries the child's session link and the words to type.**
+  Whenever you need the owner to act in a child session — a PR ready to merge, an approval
+  only the owner can give, a block only the owner can clear — give the child's exact session
+  URL (`https://claude.ai/code/<session id>`) and the exact text to type there, never only a
+  PR number or a session title. One block per hand-off, the PR first (its URL, then the
+  session URL, then the text to type). The merge stays with the implementer, on the owner's
+  word typed in its own session: the owner types it there, or merges on GitHub with "Create a
+  merge commit". A child refuses an owner's word relayed by another session, so you never
+  relay a merge, and never tell a child "the owner approved" in place of the owner's own
+  message there. An implementer's report gives its session URL beside its PR URL so you have
+  it to pass on (`templates/plans/ORCHESTRATOR_BRIEF.md`).
+- **Past a brief's round cap, the harness decides — you do not.** An owner brief's Scope may
+  declare `- **Round budget:** cap N, extra M.` (`LIFECYCLE.md` → "The round budget"). Past
+  round N, `run-review.sh` itself runs a round whose rework is docs-only (`README.md` files,
+  the BACKLOG) or merge-only (a clean merge of the base), up to M of them, and prints why —
+  do not stop to ask for those. Any other round past the cap it refuses before anything
+  runs: that refusal is a question for the owner, put to them verbatim, and their go-ahead
+  goes into `ROUND_OWNER_APPROVAL` in their own words, never yours. Write the bullet into
+  the brief only when the owner set the numbers; a brief without it has no cap.
+- **A conformance flip on unchanged evidence costs no round.** When the conformance check
+  calls an owned item `partial` that an earlier round's check called `done`, and nothing its
+  evidence names has changed since, `feature-close.sh` carries it forward and says so in a
+  `carried` line (`LIFECYCLE.md` → "The owner's brief and the conformance check", rule 3). A
+  close that still refuses names a real disagreement: rework it, or take it to the owner
+  for a ruling.
 - **One gap per hook feature.** A coordinator brief for a fix under `hooks/` names one
   gap. New findings a round turns up (an audit's, a review's, the implementer's own) go to
   the BACKLOG, not into the open feature: each added gap cost a full gate, review and audit
-  round. The audit's own limit is the round cap in `LIFECYCLE.md` → "The security audit".
+  round. The audit's own limit is the round cap in `LIFECYCLE.md` → "The security audit",
+  which is an exit, not a stop: at the cap the close goes on with the blocking findings open.
 - **The coordinator, never a delegate, owns any run longer than a few minutes** — the
   whole gate, a batch, a long suite (`self/DESIGN-2026-10-05-cloud-execution.md` §8). A
   delegate's brief ends at "commit and checkpoint, then stop", so a container restart in

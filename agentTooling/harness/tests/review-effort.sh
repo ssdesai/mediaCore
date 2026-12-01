@@ -165,25 +165,25 @@ check "no stage line carries --effort" bash -c "! grep -q -- '--effort' '$NONE_O
 echo "=== review-effort: dry run, HARNESS_EFFORT only ==="
 BUILD_OUT="$WORK/dry-build.txt"
 dry "$BUILD_OUT" HARNESS_EFFORT=$BUILD_EFFORT
-check "method line carries the build effort" bash -c "grep -E 'methods/.*/run\.sh' '$BUILD_OUT' | grep -q -- '--effort $BUILD_EFFORT'"
-check "review line follows the build effort (it falls back)" bash -c "grep 'review preamble' '$BUILD_OUT' | grep -q -- '--effort $BUILD_EFFORT '"
-check "rework line carries the build effort" bash -c "grep 'rework preamble' '$BUILD_OUT' | grep -q -- '--effort $BUILD_EFFORT '"
+check "method line carries the build effort" bash -c "grep -E 'methods/.*/run\.sh' '$BUILD_OUT' | grep >/dev/null -- '--effort $BUILD_EFFORT'"
+check "review line follows the build effort (it falls back)" bash -c "grep 'review preamble' '$BUILD_OUT' | grep >/dev/null -- '--effort $BUILD_EFFORT '"
+check "rework line carries the build effort" bash -c "grep 'rework preamble' '$BUILD_OUT' | grep >/dev/null -- '--effort $BUILD_EFFORT '"
 
 echo "=== review-effort: dry run, both set ==="
 SET_OUT="$WORK/dry-set.txt"
 dry "$SET_OUT" HARNESS_EFFORT=$BUILD_EFFORT HARNESS_REVIEW_EFFORT=$REVIEW_EFFORT
-check "method line keeps the build effort" bash -c "grep -E 'methods/.*/run\.sh' '$SET_OUT' | grep -q -- '--effort $BUILD_EFFORT'"
-check "method line does not carry the review effort" bash -c "! grep -E 'methods/.*/run\.sh' '$SET_OUT' | grep -q -- '--effort $REVIEW_EFFORT'"
-check "review line carries the review effort" bash -c "grep 'review preamble' '$SET_OUT' | grep -q -- '--effort $REVIEW_EFFORT '"
-check "review line does not carry the build effort" bash -c "! grep 'review preamble' '$SET_OUT' | grep -q -- '--effort $BUILD_EFFORT'"
-check "rework line stays on the build effort" bash -c "grep 'rework preamble' '$SET_OUT' | grep -q -- '--effort $BUILD_EFFORT '"
-check "rework line does not carry the review effort" bash -c "! grep 'rework preamble' '$SET_OUT' | grep -q -- '--effort $REVIEW_EFFORT'"
+check "method line keeps the build effort" bash -c "grep -E 'methods/.*/run\.sh' '$SET_OUT' | grep >/dev/null -- '--effort $BUILD_EFFORT'"
+check "method line does not carry the review effort" bash -c "! grep -E 'methods/.*/run\.sh' '$SET_OUT' | grep >/dev/null -- '--effort $REVIEW_EFFORT'"
+check "review line carries the review effort" bash -c "grep 'review preamble' '$SET_OUT' | grep >/dev/null -- '--effort $REVIEW_EFFORT '"
+check "review line does not carry the build effort" bash -c "! grep 'review preamble' '$SET_OUT' | grep >/dev/null -- '--effort $BUILD_EFFORT'"
+check "rework line stays on the build effort" bash -c "grep 'rework preamble' '$SET_OUT' | grep >/dev/null -- '--effort $BUILD_EFFORT '"
+check "rework line does not carry the review effort" bash -c "! grep 'rework preamble' '$SET_OUT' | grep >/dev/null -- '--effort $REVIEW_EFFORT'"
 
 echo "=== review-effort: dry run, HARNESS_REVIEW_EFFORT only ==="
 ONLY_OUT="$WORK/dry-only.txt"
 dry "$ONLY_OUT" HARNESS_REVIEW_EFFORT=$REVIEW_EFFORT
-check "review line carries the review effort" bash -c "grep 'review preamble' '$ONLY_OUT' | grep -q -- '--effort $REVIEW_EFFORT '"
-check "method and rework lines carry no --effort" bash -c "! grep -E 'methods/.*/run\.sh|rework preamble' '$ONLY_OUT' | grep -q -- '--effort'"
+check "review line carries the review effort" bash -c "grep 'review preamble' '$ONLY_OUT' | grep >/dev/null -- '--effort $REVIEW_EFFORT '"
+check "method and rework lines carry no --effort" bash -c "! grep -E 'methods/.*/run\.sh|rework preamble' '$ONLY_OUT' | grep >/dev/null -- '--effort'"
 
 echo "=== review-effort: refusal ==="
 BAD_OUT="$WORK/dry-bad.txt"

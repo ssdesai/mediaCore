@@ -126,7 +126,7 @@ check "R4b. a name that is not a sha is never fetched: only the local step is tr
 
 # ── R5. Every pin goes through the one resolver ───────────────────────────────
 check "R5a. harness_pin_agent_tooling resolves through harness_resolve_commit" \
-  'sed -n "/^harness_pin_agent_tooling()/,/^}/p" "$HERE/harness/lib.sh" | grep -q "harness_resolve_commit"'
+  'sed -n "/^harness_pin_agent_tooling()/,/^}/p" "$HERE/harness/lib.sh" | grep >/dev/null "harness_resolve_commit"'
 check "R5b. new-experiment.sh resolves the agentTooling arm ref through it" \
   'grep -q "harness_resolve_commit \"\$at\" \"\$ref\"" "$HERE/harness/new-experiment.sh"'
 check "R5c. check-fixture.sh resolves the base and the spec commit through it" \

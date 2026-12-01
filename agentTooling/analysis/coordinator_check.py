@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""Name a coordinator whose own cost no record claims.
+"""Name a coordinator whose own cost no record claims; say whether the start may pin one.
 
     python3 -B agentTooling/analysis/coordinator_check.py <session-id> <checkout-dir> [--self]
+    python3 -B agentTooling/analysis/coordinator_check.py --pinnable <session-id> <checkout-dir>
+
+`--pinnable` is the cloud start's question (feature-start.sh; self/features/start-light-path):
+exit 0 when the session's transcript is found, begins in this checkout and no orchestration
+record names it — the session that ran the start is then this feature's coordinator, and the
+start pins it in `sessions` so it is priced even when every transcript line it wrote carries
+`gitBranch: HEAD`; exit 1 otherwise, and on any error (`pinnable`). "Begins" is judged on
+every copy of the session merged, earliest first (`routing.load_session_lines`): a session
+whose working directory later moved — a cloud container restarted, and came back in
+`/home/user` — still began here (self/features/cloud-claim-moved-cwd).
 
 `--self` (feature-start.sh passes it for a `--self` start) makes the advisory's command
 `orchestration-start.sh --self <slug> …`, agentTooling's own record — in agentTooling's own
@@ -21,7 +31,7 @@ nothing (self/features/coordinator-cost-records/).
 
 Prints one `warn` line, without the `  warn      ` prefix the caller adds, when ALL hold:
 
-  * a transcript for the session is found (`routing.find_transcript`);
+  * a transcript for the session is found, every copy merged (`routing.load_session_lines`);
   * the first `cwd` it records lies outside the checkout `<checkout-dir>` sits in
     (`roots.checkout_of`, compared resolved);
   * no orchestration record of either kind names the session (`self/orchestrations/*/
@@ -34,15 +44,22 @@ Prints nothing otherwise, and exits 0 always — an advisory, never a refusal: a
 transcript, an unreadable record and any error are each silence.
 """
 
-import json
+import re
 import sys
 from pathlib import Path
 
 from roots import all_orchestrations_roots, checkout_of, self_record_write_allowed, shared_rules
-from routing import find_transcript, parse_manifest
+from routing import load_session_lines, parse_manifest
 
 OK = 0
 CLI_MIN_ARGS = 2
+# The start's question (feature-start.sh, under the cloud profile): may it pin this session
+# in the feature's `sessions`? Exit OK for yes, PINNABLE_NO for no (pinnable)
+PINNABLE_ARG = "--pinnable"
+PINNABLE_NO = 1
+# The session ids it will pin: a Claude Code session id's shape (hex and hyphens, a UUID),
+# letters and digits allowed — never a glob character, a slash or a dot
+PINNABLE_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 CWD_KEY = "cwd"
 SESSION_KEY = shared_rules.SESSION_KEY
 RECORD_NAME = shared_rules.RECORD_NAME
@@ -64,25 +81,24 @@ NO_CHECKOUT_TEMPLATE = (
 )
 
 
-def first_cwd(path):
-    """The first `cwd` a transcript records, read line by line so a large transcript is
-    not loaded whole; None when no line carries one."""
-    try:
-        with open(path, "r") as handle:
-            for raw in handle:
-                raw = raw.strip()
-                if not raw or CWD_KEY not in raw:
-                    continue
-                try:
-                    line = json.loads(raw)
-                except json.JSONDecodeError:
-                    continue
-                cwd = line.get(CWD_KEY) if isinstance(line, dict) else None
-                if isinstance(cwd, str) and cwd:
-                    return cwd
-    except OSError:
-        return None
+def first_cwd(lines):
+    """The first `cwd` among a session's lines, or None when no line carries one."""
+    for line in lines:
+        cwd = line.get(CWD_KEY) if isinstance(line, dict) else None
+        if isinstance(cwd, str) and cwd:
+            return cwd
     return None
+
+
+def session_first_cwd(session_id):
+    """Where the session began: the first `cwd` of its lines with EVERY copy merged,
+    earliest copy first (`routing.load_session_lines`) — never one copy a glob happened to
+    list first. A cloud container that restarts mid-session brings the session back in
+    `/home/user`, whose copy (`-home-user/`) sorts before the checkout's
+    (`-home-user-<repo>/`); judged by that copy, the implementer that ran the start in the
+    checkout looked like a coordinator working from elsewhere, and was not pinned
+    (self/features/cloud-claim-moved-cwd). None when no copy exists or none records a cwd."""
+    return first_cwd(load_session_lines(session_id))
 
 
 def recorded(session_id):
@@ -108,12 +124,10 @@ def warnings_for(session_id, checkout_dir, self_mode=False):
     """The lines to print, as a list (empty for none). `self_mode` is the start's `--self`:
     the advisory's `orchestration-start.sh` command then carries it, where that start may
     write (not from a vendored copy)."""
-    if not session_id:
+    # A plain id token only, as `pinnable` asks: the copies are found through a glob
+    if not isinstance(session_id, str) or not PINNABLE_SESSION_ID_RE.match(session_id):
         return []
-    transcript = find_transcript(session_id)
-    if transcript is None:
-        return []
-    cwd = first_cwd(transcript)
+    cwd = session_first_cwd(session_id)
     if cwd is None:
         return []
     session_checkout = checkout_of(cwd)
@@ -130,7 +144,37 @@ def warnings_for(session_id, checkout_dir, self_mode=False):
     return lines
 
 
+def pinnable(session_id, checkout_dir):
+    """True when the start may pin `session_id` in the feature's `sessions`: its transcript
+    is found, the first `cwd` it records lies in the checkout `<checkout-dir>` sits in, and
+    no orchestration record names it. The exact complement of the advisory above, minus its
+    silences: a session with no readable transcript, or no `cwd`, is NOT pinnable — the
+    start pins only what it can show works here (self/features/start-light-path/NOTES.md,
+    item 1). A session working from outside the checkout coordinates from elsewhere and an
+    orchestrator routes, so neither is ever pinned: one owner per session."""
+    # A plain id token only: the copies are looked up through a glob, so `in*` or
+    # `../x` would judge ANOTHER session's transcript and pin the literal string (security
+    # audit 01 of self/features/start-light-path, q15/q16)
+    if not isinstance(session_id, str) or not PINNABLE_SESSION_ID_RE.match(session_id):
+        return False
+    # Every copy, earliest first: a later copy under another project directory (the
+    # working directory moved) does not change where the session began
+    cwd = session_first_cwd(session_id)
+    if cwd is None:
+        return False
+    if not same_checkout(checkout_of(cwd), checkout_of(checkout_dir)):
+        return False
+    return not recorded(session_id)
+
+
 def main(argv):
+    # `--pinnable <session-id> <checkout-dir>`: exit 0 when the start may pin the session,
+    # PINNABLE_NO otherwise — and on any error, so a failure pins nothing.
+    if argv[:1] == [PINNABLE_ARG]:
+        try:
+            return OK if len(argv) > CLI_MIN_ARGS and pinnable(argv[1], argv[2]) else PINNABLE_NO
+        except Exception:
+            return PINNABLE_NO
     if len(argv) < CLI_MIN_ARGS:
         return OK
     try:

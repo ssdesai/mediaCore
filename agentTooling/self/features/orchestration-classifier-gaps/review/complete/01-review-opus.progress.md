@@ -1,0 +1,9 @@
+edit: /home/user/agentTooling/self/tests/README.md
+edit: /home/user/agentTooling/self/tests/README.md
+edit: /home/user/agentTooling/self/tests/README.md
+edit: /home/user/agentTooling/self/tests/README.md
+edit: /home/user/agentTooling/self/tests/README.md
+edit: /home/user/agentTooling/self/orchestrations/README.md
+edit: /home/user/agentTooling/self/tests/orchestration-records-in-repo.sh
+edit: /home/user/agentTooling/templates/plans/README.md
+write: /home/user/agentTooling/self/review-report.md

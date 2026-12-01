@@ -120,9 +120,9 @@ check "1c. neither the re-hunting nor the edit-overlap WARN is printed" \
 make_feature rcs-plain null
 report_out rcs-plain > "$TMP/out2.txt"
 check "2a. the re-hunting WARN names the plan with no stream" \
-  "grep 'WARN' '$TMP/out2.txt' | grep 're-hunting' | grep -q '$NO_STREAM'"
+  "grep 'WARN' '$TMP/out2.txt' | grep 're-hunting' | grep >/dev/null '$NO_STREAM'"
 check "2b. the edit-overlap WARN names it too" \
-  "grep 'WARN' '$TMP/out2.txt' | grep 'edit overlap' | grep -q '$NO_STREAM'"
+  "grep 'WARN' '$TMP/out2.txt' | grep 'edit overlap' | grep >/dev/null '$NO_STREAM'"
 check "2c. and no carried line is printed" \
   "! grep -q 'carried from the capture' '$TMP/out2.txt'"
 

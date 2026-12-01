@@ -1,0 +1,87 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "7dec7a47-274c-4143-9107-944dd044cd1e",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 89,
+  "duration_ms": 614891,
+  "total_cost_usd": 3.8169780000000006,
+  "usage": {
+    "input_tokens": 115,
+    "cache_creation_input_tokens": 161988,
+    "cache_read_input_tokens": 7175910,
+    "output_tokens": 54240
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6215,
+      "outputTokens": 21,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006320000000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 115,
+      "outputTokens": 54240,
+      "cacheReadInputTokens": 7175910,
+      "cacheCreationInputTokens": 161988,
+      "webSearchRequests": 0,
+      "costUSD": 3.8163460000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 15078,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 161988,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 3,
+  "tool_counts": {
+    "Bash": 57,
+    "Edit": 7,
+    "Read": 8,
+    "Write": 16
+  },
+  "files_edited": [
+    "/tmp/plan-capture.7BeoBI/scratch/base/self/orchestrations/wave/README.md",
+    "/tmp/plan-capture.7BeoBI/scratch/cases1.jsonl",
+    "/tmp/plan-capture.7BeoBI/scratch/cases2.jsonl",
+    "/tmp/plan-capture.7BeoBI/scratch/decay.py",
+    "/tmp/plan-capture.7BeoBI/scratch/drive.py",
+    "/tmp/plan-capture.7BeoBI/scratch/gen.py",
+    "/tmp/plan-capture.7BeoBI/scratch/head/self/orchestrations/wave/README.md",
+    "/tmp/plan-capture.7BeoBI/scratch/ledger.jsonl",
+    "/tmp/plan-capture.7BeoBI/scratch/moveparse.py",
+    "/tmp/plan-capture.7BeoBI/scratch/orch.jsonl",
+    "/tmp/plan-capture.7BeoBI/scratch/orch2.jsonl",
+    "/tmp/plan-capture.7BeoBI/scratch/orch3.jsonl",
+    "/tmp/plan-capture.7BeoBI/scratch/ulbase/.git",
+    "/tmp/plan-capture.7BeoBI/scratch/ulhead/.git",
+    "/tmp/plan-capture.7BeoBI/scratch/ulrun.py",
+    "self/features/hook-allowlist-deny/audit-report.md"
+  ],
+  "edit_count": 23,
+  "attempts": [
+    {
+      "session_id": "7dec7a47-274c-4143-9107-944dd044cd1e",
+      "outcome": "complete",
+      "total_cost_usd": 3.8169780000000006,
+      "num_turns": 89,
+      "duration_ms": 614891
+    }
+  ]
+}

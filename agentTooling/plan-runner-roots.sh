@@ -205,6 +205,12 @@ AUDIT_CLASS_BLOCKING="blocking"
 AUDIT_CLASS_NON_BLOCKING="non-blocking"
 AUDIT_CLASS_HEADER="class"
 AUDIT_END_EVENT="audit_end"
+# The cap on escalated audit rounds, and the commit subject a round's output rides
+# (`<slug>: review round <N>`): at the cap the close goes on with the audit's blocking
+# findings open and the PR marked, instead of refusing (self/features/audit-stopping-rule/;
+# LIFECYCLE.md → "The security audit", audit_escalated_rounds below)
+AUDIT_ESCALATED_ROUND_CAP=2
+AUDIT_ROUND_SUBJECT_INFIX=": review round "
 # The brief run-review.sh copies into review/incomplete/, relative to the tooling directory
 AUDIT_TEMPLATE_REL="templates/SECURITY_AUDIT.md"
 # The paths that make a diff a hook change, relative to REPO_DIR: a directory prefix ends
@@ -251,6 +257,27 @@ CONFORMANCE_STEM_RE='^[0-9]+-conformance-[a-z]+$'
 CONFORMANCE_STEM_INFIX="-conformance-"
 CONFORMANCE_REPORT_NAME="conformance-report.md"
 OWNER_BRIEF_NAME="OWNER_BRIEF.md"
+# The helper that reads the brief and the reports (executed, never sourced), and its exit
+# code for a brief with no Scope section — every item is then owned, as before the section
+# existed (conformance.py's EXIT_NO_SCOPE; self/tests/owner-brief-scope.sh holds the two in step)
+CONFORMANCE_SCRIPT_NAME="conformance.py"
+CONFORMANCE_NO_SCOPE_RC=5
+# The owner's rulings on items of the brief (self/features/owner-brief-scope/):
+# <features>/<slug>/rulings.md, recorded by the feature's coordinator and committed alone
+# under `<slug>: rulings`. The review and the conformance check are handed it as a record
+# and judge every owned item all the same; the close does not refuse on the owned items it
+# names, and lists every one in the PR with the check's own answer and the commit that last
+# wrote the file. hooks/wire-settings.py restates this name, and the two FEATURES_LABELs
+# resolve_roots sets, in the Edit ask rule on the file (self/tests/owner-brief-scope.sh W1).
+OWNER_RULINGS_NAME="rulings.md"
+RULINGS_COMMIT_SUFFIX=": rulings"
+# The variable conformance.py reads the repo's BACKLOG file from (its BACKLOG_PATH_ENV): the
+# lifecycle requires that file of every feature, so the conformance check's out-of-scope
+# listing leaves it out (self/features/owner-decisions-section/, owner item 3).
+# run-review.sh and feature-close.sh export it, as backlog_path_from_top prints it.
+CONFORMANCE_BACKLOG_ENV="CONFORMANCE_BACKLOG_PATH"
+# The class conformance.py scope prints for an item to judge (its SCOPE_OWNED)
+SCOPE_CLASS_OWNED="owned"
 
 # is_conformance_stem <stem> — true for `NN-conformance-<model>`.
 is_conformance_stem() { [[ "${1:-}" =~ $CONFORMANCE_STEM_RE ]]; }
@@ -453,6 +480,265 @@ audit_report_unclassed() {
   return 0
 }
 
+# audit_escalated_rounds <checkout> <judged-head> <feature-rel> <slug> — <feature-rel> is
+# relative to the checkout's top level (the close's FEATURE_REL). How many escalated audit
+# rounds <judged-head> (inclusive) holds: round commits a review pass recorded
+# (round_commits_recorded below — never a commit only its subject names), one per round
+# number, changing <feature-rel>/audit-report.md, whose copy of that file opens `Verdict:
+# escalated`. The report is read from git, never the working tree — the same trust the close
+# already places in a round commit for the current report. A round the runner stamped `stale`
+# counts when its report said escalated, and one whose report said clean does not. Prints the
+# count (0 for a head git cannot read).
+audit_escalated_rounds() {
+  local checkout="$1" head="$2" feature_rel="$3" slug="$4" report_rel sha number count=0 counted=" " tmp
+  report_rel="$feature_rel/$AUDIT_REPORT_NAME"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/audit-rounds.XXXXXX")" || { echo 0; return 0; }
+  while read -r sha number; do
+    [[ -n "$sha" && "$counted" != *" $number "* ]] || continue
+    [[ -n "$(git -C "$checkout" diff-tree -r --root --no-commit-id --name-only "$sha" -- ":(top)$report_rel" 2>/dev/null)" ]] || continue
+    git -C "$checkout" show "$sha:$report_rel" > "$tmp" 2>/dev/null || continue
+    if [[ "$(report_verdict "$tmp")" == "$VERDICT_ESCALATED" ]]; then
+      count=$((count + 1))
+      counted+="$number "
+    fi
+  done < <(round_commits_recorded "$checkout" "$head" "$feature_rel" "$slug")
+  rm -f "$tmp"
+  echo "$count"
+}
+
+# ── Round commits, bound to the pass that made them (self/features/round-integrity/) ──
+# A round is the commit run-review.sh makes under `<slug>: review round <N>` — but a subject
+# is a string anyone can type, so a commit counts as round N only when a review pass RECORDED
+# it: a `plan_end` line of a review plan (not the audit's, not the conformance check's) in the
+# feature's timing.jsonl whose `head` is that commit's sha and whose `round` is N. The runner
+# writes that line right after making the commit (run-review.sh: flush_plan_end with head=<the
+# commit>), under the round the pass fixed at its start; a line written before lines carried
+# a round binds its head to whatever round the subject gives (round_head_recorded): it says
+# which commit its pass made, and nothing about the number. The working tree's
+# timing.jsonl, which is where the close reads the judged round's own verdict and head.
+# Every reader of a round — the escalated-audit-round count above, the close's carry-forward
+# and the round budget — goes through these, and the close refuses a branch that holds a
+# round commit no pass recorded, or two under one round number (round_commit_problems).
+
+# round_timing_file <checkout> <feature-rel> — the feature's timing.jsonl in <checkout>'s tree
+round_timing_file() {
+  local top
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || top=""
+  echo "${top:-$1}/$2/timing.jsonl"
+}
+
+# What round_recorded_heads prints for a plan_end written before lines carried a round
+ROUND_UNSTAMPED="*"
+
+# round_recorded_heads <timing-file> — `<sha> <round>` for every review plan's plan_end that
+# names a head (ROUND_UNSTAMPED for its round when it carries none); nothing for a missing
+# file. A line jq cannot parse is skipped, not fatal.
+round_recorded_heads() {
+  [[ -f "$1" ]] || return 0
+  jq -R -r --arg are "$AUDIT_STEM_RE" --arg cre "$CONFORMANCE_STEM_RE" '
+    fromjson? | select(type == "object" and .event == "plan_end")
+    | select((.head | type) == "string" and (.head | length) > 0)
+    | select((.plan | type) == "string" and (.plan | length) > 0 and ((.plan | test($are)) or (.plan | test($cre)) | not))
+    | "\(.head) \(.round // "'"$ROUND_UNSTAMPED"'")"' "$1" 2>/dev/null
+}
+
+# round_head_recorded <heads> <sha> <n> — status 0 when round_recorded_heads' output <heads>
+# binds <sha> to round <n>: a line naming that round, or one stamped before lines carried a
+# round, which binds its head to whatever round the subject gives
+round_head_recorded() {
+  grep -Fxq -- "$2 $3" <<<"$1" || grep -Fxq -- "$2 $ROUND_UNSTAMPED" <<<"$1"
+}
+
+# round_commits <checkout> <tip> <slug> [first-parent] — `<sha> <N>` for every commit
+# reachable from <tip> whose subject is exactly `<slug>: review round <N>`, newest first.
+# Every parent by default, so a round subject on a merged side branch is found too;
+# `first-parent` walks the branch's own line only.
+round_commits() {
+  local checkout="$1" tip="$2" slug="$3" walk=() sha subject
+  if [[ "${4:-}" == first-parent ]]; then walk=(--first-parent); fi
+  while IFS=' ' read -r sha subject; do
+    [[ -n "$sha" && "$subject" =~ ^"$slug$AUDIT_ROUND_SUBJECT_INFIX"([0-9]+)$ ]] || continue
+    echo "$sha ${BASH_REMATCH[1]}"
+  done < <(git -C "$checkout" log ${walk[@]+"${walk[@]}"} --format='%H %s' "$tip" -- 2>/dev/null)
+}
+
+# round_commits_recorded <checkout> <tip> <feature-rel> <slug> [first-parent] — the lines of
+# round_commits a review pass recorded, newest first
+round_commits_recorded() {
+  local checkout="$1" tip="$2" feature_rel="$3" slug="$4" heads sha number
+  heads="$(round_recorded_heads "$(round_timing_file "$checkout" "$feature_rel")")"
+  [[ -n "$heads" ]] || return 0
+  while read -r sha number; do
+    [[ -n "$sha" ]] || continue
+    if round_head_recorded "$heads" "$sha" "$number"; then echo "$sha $number"; fi
+  done < <(round_commits "$checkout" "$tip" "$slug" "${5:-}")
+}
+
+# round_commit <checkout> <tip> <feature-rel> <slug> <n> — the sha of the recorded round <n>
+# commit on <tip>'s first-parent line, or nothing
+round_commit() {
+  local sha number
+  while read -r sha number; do
+    if [[ -n "$sha" && "$number" == "$5" ]]; then
+      echo "$sha"
+      return 0
+    fi
+  done < <(round_commits_recorded "$1" "$2" "$3" "$4" first-parent)
+}
+
+# round_commit_problems <checkout> <tip> <feature-rel> <slug> — one line per round commit
+# reachable from <tip> (every parent) that no review pass recorded, and one per round number
+# that two or more round commits carry, naming the commits; nothing when every round commit
+# is its own pass's
+round_commit_problems() {
+  local checkout="$1" tip="$2" feature_rel="$3" slug="$4" heads listed sha number others seen=" "
+  heads="$(round_recorded_heads "$(round_timing_file "$checkout" "$feature_rel")")"
+  listed="$(round_commits "$checkout" "$tip" "$slug")"
+  while read -r sha number; do
+    [[ -n "$sha" ]] || continue
+    if ! round_head_recorded "$heads" "$sha" "$number"; then
+      echo "commit ${sha:0:12} '$slug$AUDIT_ROUND_SUBJECT_INFIX$number' was recorded by no review pass: no review plan's plan_end in timing.jsonl names it as round $number's head"
+    fi
+    [[ "$seen" != *" $((10#$number)) "* ]] || continue
+    seen+="$((10#$number)) "
+    others="$(awk -v n="$number" -v s="$sha" '$1 != s && $2 + 0 == n + 0 { printf " %s", substr($1, 1, 12) }' <<<"$listed")"
+    if [[ -n "$others" ]]; then
+      echo "commits ${sha:0:12}$others all carry round $((10#$number))'s subject — a round is one commit, made by its pass"
+    fi
+  done <<<"$listed"
+}
+
+# ── The round budget (self/features/conformance-carry-forward/; LIFECYCLE.md → "The round
+# budget") ────────────────────────────────────────────────────────────────────
+# What a docs-only change may touch: a file of this name, anywhere, and the repo's BACKLOG
+# file — the two kinds of file a round is reworked for that no review or audit judges as
+# code. Left a regular, non-executable file (ROUND_DOCS_FILE_MODE), or deleted.
+ROUND_DOCS_FILE_NAME="README.md"
+ROUND_DOCS_FILE_MODE="100644"
+
+# What a docs-only change may touch in the feature's own directory, beside its bookkeeping
+# (CONFORMANCE_BOOKKEEPING): a document, by extension, left a regular non-executable file.
+# A prototype/x.py or any other deliverable there is code, which the conformance diff reads.
+ROUND_DOCS_FEATURE_EXTENSIONS="md txt"
+# How a refusal names what a docs-only change may touch
+ROUND_DOCS_WHAT="a $ROUND_DOCS_FILE_NAME or the BACKLOG left a regular file, the feature's own bookkeeping, or a .${ROUND_DOCS_FEATURE_EXTENSIONS// /, .} document in the feature's own directory left a regular file"
+
+# round_feature_bookkeeping <rel> — status 0 when <rel>, relative to the feature's directory,
+# is a member of CONFORMANCE_BOOKKEEPING: under a member ending `/`, matching a member holding
+# a `*` as a glob, or equal to any other member
+round_feature_bookkeeping() {
+  local rel="$1" member
+  for member in "${CONFORMANCE_BOOKKEEPING[@]}"; do
+    case "$member" in
+      */) [[ "$rel" == "$member"* ]] && return 0 ;;
+      *\**) [[ "$rel" == $member ]] && return 0 ;;
+      *) [[ "$rel" == "$member" ]] && return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# round_docs_path <checkout> <tree-ish> <path> <feature-rel> <backlog-rel> — status 0 when
+# <path>, as <tree-ish> holds it, is one a docs-only round may change: the feature's own
+# bookkeeping (round_feature_bookkeeping), which no check's diff reads; or, left a regular
+# non-executable file or gone, a README.md or the BACKLOG anywhere, or a document by extension
+# (ROUND_DOCS_FEATURE_EXTENSIONS) in the feature's own directory. Anything else there — a
+# deliverable the conformance diff reads, a prototype/x.py — is not docs-only
+# (self/features/round-integrity/, item 3). <tree-ish> empty reads the working tree's file.
+round_docs_path() {
+  local checkout="$1" tree="$2" path="$3" feature_rel="$4" backlog_rel="$5" mode top document=0 extension
+  if [[ "$path" == "$feature_rel"/* ]]; then
+    round_feature_bookkeeping "${path#"$feature_rel"/}" && return 0
+    if [[ "${path##*/}" == *.* ]]; then
+      for extension in $ROUND_DOCS_FEATURE_EXTENSIONS; do
+        [[ "${path##*.}" == "$extension" ]] && document=1
+      done
+    fi
+  fi
+  (( document )) || [[ "${path##*/}" == "$ROUND_DOCS_FILE_NAME" || "$path" == "$backlog_rel" ]] || return 1
+  if [[ -z "$tree" ]]; then
+    top="$(git -C "$checkout" rev-parse --show-toplevel 2>/dev/null)" || return 1
+    [[ -n "$top" ]] || return 1
+    [[ ! -e "$top/$path" && ! -L "$top/$path" ]] && return 0
+    [[ -f "$top/$path" && ! -L "$top/$path" && ! -x "$top/$path" ]]
+    return
+  fi
+  # Gone from the tree is a deletion; there, its mode is read from the tree's own entry
+  git -C "$checkout" cat-file -e "$tree:$path" 2>/dev/null || return 0
+  mode="$(git -C "$checkout" ls-tree --full-tree "$tree" -- "$path" 2>/dev/null | awk '{ print $1; exit }')"
+  [[ "$mode" == "$ROUND_DOCS_FILE_MODE" ]]
+}
+
+# round_rework_uncovered <checkout> <previous-round-sha> <feature-rel> <backlog-rel> <base-ref>
+# — nothing when everything since the previous round's commit is docs-only or merge-only,
+# else ONE line saying what is not. Decided from git alone, commit by commit along HEAD's
+# first-parent line, so no step is anyone's judgment:
+#   - a commit with one parent is docs-only when every path it changes is a docs path
+#     (round_docs_path) — a commit of the feature's own records changes nothing else;
+#   - a commit with two parents is merge-only when its second parent is on <base-ref> and
+#     its tree is exactly what git makes of merging the two (`git merge-tree --write-tree`):
+#     a conflict resolved by hand, or anything slipped into the merge, is not;
+#   - anything else — more parents, a commit git cannot read — is not covered;
+#   - nor is a working tree that differs from HEAD in any other path, tracked or not.
+# Fail closed throughout: an empty <previous-round-sha>, a git that cannot answer, or a git
+# with no `merge-tree --write-tree` leaves the round uncovered.
+round_rework_uncovered() {
+  local checkout="$1" previous="$2" feature_rel="$3" backlog_rel="$4" base_ref="$5"
+  local sha parents first second merged path listed
+  if [[ -z "$previous" ]]; then
+    echo "the previous round's commit is not on this branch, so what changed since it cannot be read"
+    return 0
+  fi
+  if ! listed="$(git -C "$checkout" rev-list --first-parent "$previous..HEAD" 2>/dev/null)"; then
+    echo "git cannot list the commits since the previous round's commit ${previous:0:7}"
+    return 0
+  fi
+  for sha in $listed; do
+    parents="$(git -C "$checkout" rev-list --parents -n 1 "$sha" 2>/dev/null)" || parents=""
+    read -r _ first second merged <<<"$parents"
+    if [[ -z "$first" || -n "$merged" ]]; then
+      echo "commit ${sha:0:7} is neither a one-parent commit nor a two-parent merge"
+      return 0
+    fi
+    if [[ -n "$second" ]]; then
+      if ! git -C "$checkout" merge-base --is-ancestor "$second" "$base_ref" 2>/dev/null; then
+        echo "merge ${sha:0:7} brings in ${second:0:7}, which is not on $base_ref — only a merge of the base is merge-only"
+        return 0
+      fi
+      merged="$(git -C "$checkout" merge-tree --write-tree "$first" "$second" 2>/dev/null | head -n 1)" || merged=""
+      if [[ -z "$merged" || "$merged" != "$(git -C "$checkout" rev-parse "$sha^{tree}" 2>/dev/null)" ]]; then
+        echo "merge ${sha:0:7} is not the merge git makes of its two parents — a conflict resolved by hand, or a change of its own, is not merge-only"
+        return 0
+      fi
+      continue
+    fi
+    while IFS= read -r -d '' path; do
+      if ! round_docs_path "$checkout" "$sha" "$path" "$feature_rel" "$backlog_rel"; then
+        echo "commit ${sha:0:7} changes $path, which is not $ROUND_DOCS_WHAT — not docs-only"
+        return 0
+      fi
+    done < <(git -C "$checkout" diff-tree -r --no-renames --no-commit-id --name-only -z "$first" "$sha" 2>/dev/null)
+  done
+  while IFS= read -r -d '' path; do
+    if ! round_docs_path "$checkout" "" "$path" "$feature_rel" "$backlog_rel"; then
+      echo "the working tree changes $path, uncommitted, which is not $ROUND_DOCS_WHAT — not docs-only"
+      return 0
+    fi
+  done < <(git -C "$checkout" diff --no-renames --name-only -z HEAD 2>/dev/null; git -C "$checkout" ls-files --others --exclude-standard --full-name -z 2>/dev/null)
+}
+
+# audit_findings_section <report-file> — the text of every `## Findings` section of the
+# report (heading line excluded, up to the next `## ` heading), as audit_report_unclassed
+# reads them. The close hands it to pr.sh, as the open findings of a capped audit.
+audit_findings_section() {
+  awk -v heading="$AUDIT_FINDINGS_HEADING" '
+    { line = $0; sub(/[ \r]+$/, "", line) }
+    line == heading { inside = 1; next }
+    inside && line ~ /^## / { inside = 0 }
+    inside { print $0 }
+  ' "$1"
+}
+
 # latest_audit_plan <slug> — the stem of the highest-numbered audit plan in review/complete/
 # or review/failed/, or nothing.
 latest_audit_plan() {
@@ -483,6 +769,14 @@ audit_end_field() {
   jq -r --arg event "$AUDIT_END_EVENT" --arg plan "$plan" --arg key "$key" \
     'select(.event == $event and .plan == $plan) | .[$key] // empty' "$path" 2>/dev/null \
     | tail -1
+}
+
+# backlog_path_from_top — the repo's BACKLOG file as a diff of this repository names it: its
+# path from the git toplevel (`agentTooling/self/BACKLOG.md` where the self layout is
+# vendored), which is how the conformance check's out-of-scope lines would name it. Called
+# after resolve_roots.
+backlog_path_from_top() {
+  echo "$(git -C "$REPO_DIR" rev-parse --show-prefix 2>/dev/null)$BACKLOG_LABEL"
 }
 
 resolve_roots() {
@@ -544,6 +838,56 @@ COST_FILES="README.md planning.json report.md report.json routing.json timing.js
 COST_USAGE_QUEUES="auto verify review"
 COST_USAGE_STATES="incomplete inprogress complete failed"
 USAGE_SIDECAR_SUFFIX=".usage.json"
+
+# ── The conformance diff's view of the feature's own directory (self/features/conformance-
+# feature-deliverables/; LIFECYCLE.md → "The owner's brief and the conformance check") ──
+# The feature's committed copy of its latest verdict, relative to the feature directory
+# (self/features/review-report-never-tracked/). The same basename as the live report on
+# purpose: the generated plans/.gitignore anchors `/review-report.md` to plans/ so that it
+# ignores the live one and never this one. Read by run-review.sh (which writes it) and
+# feature-close.sh (which reads the acceptance table from it).
+ARCHIVED_REPORT_NAME="review-report.md"
+# The queue of plans a human runs by hand (RUNNER.md → "Interactive plans"), beside the
+# runners' own three in COST_USAGE_QUEUES
+INTERACTIVE_QUEUE_NAME="interactive"
+# The builder's own account of the feature, and its mid-build checkpoint (AGENT_PLANS.md)
+FEATURE_NOTES_NAME="NOTES.md"
+FEATURE_CHECKPOINT_NAME="CHECKPOINT.md"
+# A gate report, should one ever be copied into the feature directory (the gate writes its
+# own beside the gate script, <features>/../gate-report*.txt)
+GATE_REPORT_GLOB="gate-report*.txt"
+# The lifecycle's own bookkeeping in a feature's directory, relative to that directory: the
+# conformance check's diff (run-review.sh) and the close's carry-forward change lists and
+# tracked list (feature-close.sh) leave exactly these out of it, and nothing else there; the
+# close also hands them to conformance.py (`--bookkeeping`), so evidence naming one carries
+# nothing. Everything else in
+# the directory — a FINDINGS.md, an audit, a prototype/ — is the feature's own deliverable and
+# reaches the check, so a new deliverable name needs no change here. NOTES.md of
+# conformance-feature-deliverables says why each member is in it. A trailing `/` is a whole
+# directory; a `*` is git's pathspec wildcard. In order: the cost record (the manifest
+# README.md among it), the plan queues with their sidecars and streams, the rework briefs, the
+# round's three reports, the owner's words and rulings (the prompt carries both already), the
+# builder's notes and checkpoint, and a gate report.
+CONFORMANCE_BOOKKEEPING=()
+read -r -a CONFORMANCE_BOOKKEEPING <<<"$COST_FILES"
+for bookkeeping_queue in $COST_USAGE_QUEUES "$INTERACTIVE_QUEUE_NAME"; do
+  CONFORMANCE_BOOKKEEPING+=("$bookkeeping_queue/")
+done
+unset bookkeeping_queue
+CONFORMANCE_BOOKKEEPING+=("$ESCALATIONS_DIR_NAME/" "$ARCHIVED_REPORT_NAME" "$AUDIT_REPORT_NAME"
+                          "$CONFORMANCE_REPORT_NAME" "$OWNER_BRIEF_NAME" "$OWNER_RULINGS_NAME"
+                          "$FEATURE_NOTES_NAME" "$FEATURE_CHECKPOINT_NAME" "$GATE_REPORT_GLOB")
+
+# conformance_bookkeeping_excludes <feature-rel> [<magic>] — CONFORMANCE_EXCLUDES set to one
+# `:(exclude)` pathspec (`:(<magic>,exclude)` with a magic, e.g. `top`) per member of
+# CONFORMANCE_BOOKKEEPING, under <feature-rel>
+conformance_bookkeeping_excludes() {
+  local feature_rel="$1" magic="${2:+$2,}" member
+  CONFORMANCE_EXCLUDES=()
+  for member in "${CONFORMANCE_BOOKKEEPING[@]}"; do
+    CONFORMANCE_EXCLUDES+=(":(${magic}exclude)$feature_rel/$member")
+  done
+}
 # What feature-capture.sh's annotation step may rewrite under ANOTHER feature's directory
 # in this corpus: the frozen record whose `sessions[].also_claimed_by` the claims ledger
 # changed, and the two reports rendered from it. Those three files and no others — and only
