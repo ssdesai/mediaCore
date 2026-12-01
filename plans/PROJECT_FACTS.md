@@ -139,7 +139,10 @@ for those folders live here. Keep this section even when it is empty.
   session's start, and `worktree-setup.sh` does the same inside each new local worktree.
 - `gate.sh`'s REPO-SPECIFIC checks are the list under "Commands" above: install, ruff, the
   fixture script (fails if it changes any tracked file), a wheel build asserting the
-  fixture is packaged, then pytest.
+  fixture is packaged, then pytest. Its `FAILURE_MARKERS` are pytest's `FAILED` and
+  `ERROR`; its reset block (template-version 4) is empty on purpose — the checks leave no
+  database, server, port or lock file behind, and `fixtures/its-saxy/` is tracked, so a
+  gate input the fixture check judges, never state to reset.
 - This section was seeded by hand on the PR-92 pull (`features/pull-agenttooling-pr92/`),
   per `../agentTooling/README.md` → "Adopting the repo-owned plans/ contents". That sync
   reported every generated stub `synced` or `unchanged` and dropped no hand-written line,
