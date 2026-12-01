@@ -1,0 +1,73 @@
+{
+  "plan": "03-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "26a710ec-9ba1-4175-92be-da623cece2e4",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 15,
+  "duration_ms": 67714,
+  "total_cost_usd": 0.7785301,
+  "usage": {
+    "input_tokens": 19,
+    "cache_creation_input_tokens": 64091,
+    "cache_read_input_tokens": 674872,
+    "output_tokens": 6506
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6212,
+      "outputTokens": 21,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006317,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 19,
+      "outputTokens": 6506,
+      "cacheReadInputTokens": 674872,
+      "cacheCreationInputTokens": 64091,
+      "webSearchRequests": 0,
+      "costUSD": 0.7778984,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 719,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 64091,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 8,
+    "Read": 3,
+    "Write": 3
+  },
+  "files_edited": [
+    "/tmp/plan-capture.u7iOil/scratch/drive.py",
+    "/tmp/plan-capture.u7iOil/scratch/setup.sh",
+    "self/features/hook-allowlist-deny/audit-report.md"
+  ],
+  "edit_count": 3,
+  "attempts": [
+    {
+      "session_id": "26a710ec-9ba1-4175-92be-da623cece2e4",
+      "outcome": "complete",
+      "total_cost_usd": 0.7785301,
+      "num_turns": 15,
+      "duration_ms": 67714
+    }
+  ]
+}

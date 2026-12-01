@@ -1,0 +1,75 @@
+{
+  "slug": "owner-handoff-links",
+  "captured_at": "2026-12-01T11:01:53.916316+00:00",
+  "manifest_branches": [
+    "claude/owner-handoff-links"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "4e806ef3-0111-5a14-8988-19009bee6034",
+      "git_branch": "claude/owner-handoff-links",
+      "selected_by": "pinned",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-12-01",
+      "started_at": "2026-12-01T08:24:06.820000+00:00",
+      "ended_at": "2026-12-01T11:01:52.722000+00:00",
+      "duration_s": 9465
+    }
+  ],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "21d1308c-4ff7-41a4-86dc-961e12c95e4d",
+    "6b9b8fd4-bb7a-4db9-9c81-b81051930d5b",
+    "bafa0a58-04d2-4d45-9d53-5f7094ab040c",
+    "ca5b3c71-5f26-4585-8c96-0f6ca7766bdc",
+    "d35e0426-2679-4d3b-b8fd-fe4e8f9e534b",
+    "f0caae88-e908-4f0d-ade8-68c444f738ee"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "4e806ef3-0111-5a14-8988-19009bee6034",
+      "agent_id": null,
+      "model": "claude-sonnet-5-5",
+      "is_sidechain": false,
+      "date": "2026-12-01",
+      "duration_s": 9465,
+      "tokens": {
+        "input": 151,
+        "output": 20299,
+        "cache_read": 9654398,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 227483
+      },
+      "cost_usd": 2.0786638,
+      "rates_applied": {
+        "model": "claude-sonnet-5-5",
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_creation_5m": 2.5,
+        "cache_creation_1h": 4,
+        "tier": "standard",
+        "from": "2026-10-13",
+        "source": "litellm"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 2.0786638,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 2.0786638,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 9465,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

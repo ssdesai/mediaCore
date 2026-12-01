@@ -1,0 +1,377 @@
+{
+  "slug": "review-runner-resume",
+  "generated_at": "2026-11-29T17:30:42.021589+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 12.090209,
+    "build": 12.090209,
+    "verify": 0.0,
+    "review": 10.080554900000003,
+    "total": 22.170763900000004,
+    "planning_pct": 0.0,
+    "build_pct": 54.53221663688367,
+    "verify_pct": 0.0,
+    "review_pct": 45.467783363116325,
+    "cost_per_plan": 2.4634182111111116,
+    "cost_per_file": 0.8527216884615386,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 12491,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 12491,
+    "build_s": 12491.0,
+    "verify_s": 0.0,
+    "review_s": 1639.9140000000002,
+    "executor_s": 14130.914,
+    "total_s": 14130.914,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-29T16:16:31+00:00",
+      "last_at": "2026-11-29T17:30:40+00:00",
+      "batch_span_s": 4449.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 1690.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 2038.0,
+      "plan_runs": 9,
+      "pr_opened_at": "2026-11-29T17:30:40+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/193"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 12.090209,
+      "build_min": 208.18333333333334,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 6.473093500000001,
+      "review_min": 15.613466666666666,
+      "review_plan": "01-review-opus",
+      "verdict": "escalated",
+      "escalations_file": "escalations/01-review-opus.md"
+    },
+    {
+      "round": 2,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 2.6718133,
+      "review_min": 10.247566666666668,
+      "review_plan": "02-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    },
+    {
+      "round": 3,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 0.9356481000000001,
+      "review_min": 1.4708666666666668,
+      "review_plan": "03-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 12.090209
+  },
+  "cold_start_tax_tokens": 576019,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 9,
+      "total_turns": 209,
+      "total_cost_usd": 10.080554900000001,
+      "total_duration_s": 1639.914,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 32,
+      "files_edited": 20,
+      "churn_ratio": 1.6
+    },
+    {
+      "plan": "02-audit-opus",
+      "edit_count": 7,
+      "files_edited": 6,
+      "churn_ratio": 1.1666666666666667
+    },
+    {
+      "plan": "02-review-opus",
+      "edit_count": 2,
+      "files_edited": 1,
+      "churn_ratio": 2.0
+    },
+    {
+      "plan": "03-audit-opus",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "03-review-opus",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 68,
+      "loc_changed": 67
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 166,
+      "loc_changed": 520
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-audit-opus",
+      "plan_md_lines": 167,
+      "loc_changed": 308
+    },
+    {
+      "plan": "02-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-review-opus",
+      "plan_md_lines": 64,
+      "loc_changed": 82
+    },
+    {
+      "plan": "03-audit-opus",
+      "plan_md_lines": 167,
+      "loc_changed": 67
+    },
+    {
+      "plan": "03-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "03-review-opus",
+      "plan_md_lines": 60,
+      "loc_changed": 72
+    }
+  ],
+  "re_hunting": [
+    {
+      "target": "/home/user/agentTooling/plan-runner-lib.sh",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "01-review-opus"
+      ]
+    },
+    {
+      "target": "/home/user/agentTooling/run-review.sh",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "01-review-opus",
+        "02-audit-opus",
+        "03-review-opus"
+      ]
+    },
+    {
+      "target": "/home/user/agentTooling/self/features/review-runner-resume/README.md",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "03-review-opus"
+      ]
+    },
+    {
+      "target": "/home/user/agentTooling/self/features/review-runner-resume/audit-report.md",
+      "tool": "Read",
+      "plans": [
+        "02-audit-opus",
+        "03-audit-opus"
+      ]
+    }
+  ],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.2KrV3x/scratch/build.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/close.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/concurrent.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/conf_run.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/extra.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/forge_audit.py",
+        "/tmp/plan-capture.2KrV3x/scratch/forge_commits.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/forge_commits_conf.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/forge_conf.py",
+        "/tmp/plan-capture.2KrV3x/scratch/hookprobe.py",
+        "/tmp/plan-capture.2KrV3x/scratch/mkdead.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/order.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/pass.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/pathspec.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/state.sh",
+        "/tmp/plan-capture.2KrV3x/scratch/stub/claude",
+        "/tmp/plan-capture.2KrV3x/scratch/stub/gh",
+        "/tmp/plan-capture.2KrV3x/scratch/sweep.py",
+        "/tmp/plan-capture.2KrV3x/scratch/sweep_helpers.py",
+        "self/features/review-runner-resume/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.XQ3dVf/scratch/all.sh",
+        "/tmp/plan-capture.XQ3dVf/scratch/attack.sh",
+        "/tmp/plan-capture.XQ3dVf/scratch/build.sh",
+        "/tmp/plan-capture.XQ3dVf/scratch/cef.sh",
+        "/tmp/plan-capture.XQ3dVf/scratch/nl_stamp.py",
+        "self/features/review-runner-resume/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-review-opus",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "03-audit-opus",
+      "edited_not_listed": [
+        "self/features/review-runner-resume/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "03-review-opus",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/stub/claude",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 46
+    },
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/forge_audit.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 40
+    },
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/hookprobe.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 52
+    },
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/order.sh",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 177
+    },
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/stub/claude",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 231
+    },
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/forge_commits_conf.sh",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 73
+    },
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/stub/claude",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 60
+    },
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/stub/claude",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 51
+    },
+    {
+      "file": "/tmp/plan-capture.2KrV3x/scratch/sweep.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 48
+    },
+    {
+      "file": "self/review-report.md",
+      "earlier_plan": "02-review-opus",
+      "later_plan": "02-review-opus",
+      "overlap_chars": 127
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio",
+    "plan 02-conformance-opus has 0 files_edited; excluded from churn ratio",
+    "plan 03-conformance-opus has 0 files_edited; excluded from churn ratio"
+  ],
+  "rounds_unpartitioned": [
+    {
+      "bucket": "build",
+      "reason": "the build is the implementer's transcript, priced as one figure, and this feature stamped no `checkpoint` event \u2014 nothing divides it by round, so all of it sits in round 1"
+    }
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

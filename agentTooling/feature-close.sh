@@ -2,6 +2,18 @@
 set -uo pipefail
 
 # Close a feature: feature-close.sh [--self] <slug> [--no-push] [--allow-unclaimed "<reason>"]
+# Or a backlog-only branch: feature-close.sh [--self] <slug> --backlog
+#
+# `--backlog` is the way out of `feature-start.sh <slug> --backlog`, which wrote no record
+# (self/features/start-light-path, item 5; backlog_close below). It refuses an existing feature
+# record for the slug, the base branch or a detached HEAD, a dirty tree, a failed fetch of
+# origin/main (fetched into refs/remotes/origin/main by an explicit refspec), and a diff
+# against it — names read NUL-separated, one name per NUL whatever it holds — that touches
+# anything but the repo's BACKLOG file (backlog_path_from_top), or
+# leaves that file anything but a regular one — naming the files and the ordinary start as
+# the remedy. Otherwise pr.sh pushes the branch and opens the PR, from inside this script, so
+# it needs no own-branch push approval. No gate, no review round, no capture, no merge
+# request. Everything below the next paragraph is the ordinary close.
 #
 # The only way out of a feature, and the counterpart of feature-start.sh: the two scripts
 # bracket a feature and nothing between them opens a PR or freezes a record
@@ -34,7 +46,15 @@ set -uo pipefail
 #      and a build no session or delegate claims while something WAS met in its window
 #      (capture_planning.py --claim-check, exit 5), each id printed with its pin command —
 #      unless --allow-unclaimed "<reason>" was given, whose reason manifest.py
-#      allow-unclaimed records in the fence (self/features/delegate-cost-claims).
+#      allow-unclaimed records in the fence (self/features/delegate-cost-claims);
+#      and, for a feature whose fence says profile "cloud", the session running the close
+#      when it is the feature's implementer and no copy of its transcript is claimed
+#      (--claim-check --own-session, exit 6), naming `manifest.py pin-session`, or when a
+#      copy of its own transcript cannot be read (exit 7), naming the file — neither ever
+#      passed by --allow-unclaimed (self/features/cloud-claim-moved-cwd);
+#      and, in either profile, any transcript this feature could claim that cannot be read
+#      (exit 8), naming each file — not passed by --allow-unclaimed either
+#      (self/features/capture-unreadable-transcripts).
 #   2. PR. The body is the review's report as the executor wrote it, followed by the
 #      Rounds table analysis/report.py renders (--rounds-md; absent or failing, the body
 #      is the report alone and one line says so). Then the repo-owned pr.sh, with
@@ -54,7 +74,18 @@ set -uo pipefail
 #      pushed. That ordering is the whole of the PR_AUTO_MERGE race this replaces: the
 #      request used to be issued by pr.sh, before the cost commit existed. A refused
 #      capture therefore skips it — nothing asks for a merge that would land without the
-#      record.
+#      record. And a PR that WAITS FOR THE OWNER is never sent it at all
+#      (self/features/held-pr-no-merge-request/): one whose `## Needs your decision` section,
+#      which conformance.py composes, is not `None` — it lists the audit's open findings, the
+#      owner's rulings or a deviation the reviewer classed `[decide]`
+#      (self/features/owner-decisions-section/) — the PRs pr.sh titles `[deviations]`. A PR
+#      with notes only (`[note]` lines, out-of-scope files) is not held. The
+#      close decides that itself, before pr.sh runs, with `conformance.py hold` over the
+#      body and the environment it hands pr.sh — the function pr.sh's title mark comes from,
+#      so marked and held cannot disagree, and nothing is read back from the forge — and
+#      whatever pr.sh this repo carries, so a copy too old to mark is held all the same. No
+#      answer is no request: it fails closed. What it cannot stop is a person or a session
+#      merging the marked PR by hand; the harness only never does so itself.
 #   5. Print the PR url and that merging it is the last step.
 #
 # Re-runnable: a second run finds the PR already open — pr.sh at 7 rewrites its body from
@@ -84,11 +115,9 @@ COST_COMMIT_SUFFIX=": cost records"
 PR_COMMIT_SUFFIX=": PR"
 # The owner's brief and the conformance check (the section after the audit's): the helper
 # beside this script, the subject of the start commit that carried the owner brief, and the
-# committed copy of the review's report the acceptance table is read from (run-review.sh's
-# ARCHIVED_REPORT_NAME, the same string)
-CONFORMANCE_SCRIPT_NAME="conformance.py"
+# committed copy of the review's report the acceptance table is read from (ARCHIVED_REPORT_NAME,
+# from plan-runner-roots.sh, as run-review.sh reads it)
 START_COMMIT_SUFFIX=": start"
-ARCHIVED_REPORT_NAME="review-report.md"
 # run-review.sh's commit of the round's own stamps (its STAMPS_COMMIT_SUFFIX), accepted
 # only when it touches the feature's timing.jsonl and nothing else: the subject alone
 # would admit an unreviewed change written under it.
@@ -101,6 +130,40 @@ STAMPS_COMMIT_SUFFIX=": review stamps"
 # or an audit judged. Every other path under this subject, and the BACKLOG under any other
 # subject, is a new round like any other commit.
 BACKLOG_COMMIT_SUFFIX=": backlog"
+# The coordinator's commit of the owner's rulings (plan-runner-roots.sh's
+# RULINGS_COMMIT_SUFFIX and OWNER_RULINGS_NAME; self/features/owner-brief-scope/), accepted
+# after the judged head on the same terms: one parent, the feature's rulings.md its whole
+# change, left a regular file. A ruling changes no code a review or an audit judged; it
+# changes which owned items the close holds to `done`, and every ruled item is listed in the
+# PR, which is marked. That rule is about what may FOLLOW the judged head with no new round,
+# and it is all the subject means: the close reads rulings.md from git at HEAD whoever wrote
+# it last, and does not ask that the last writer be such a commit. A subject is a string
+# anyone can type (security audit 01, finding A), so the check proved nothing; what the
+# owner ruled instead (2026-11-21, "Visible + ask rule") is that every ruled item is judged
+# all the same and listed in the PR with the conformance check's own answer and the
+# provenance of the commit that last wrote the file — whatever commit that is.
+# The variables conformance.py pr-body reads the rulings and that provenance from (its
+# OWNER_RULINGS_ENV and OWNER_RULINGS_PROVENANCE_ENV), and the pr.sh version that composes
+# the body through it and marks the title:
+OWNER_RULINGS_ENV="OWNER_RULINGS"
+# How the helper is run (self/features/conformance-carry-forward/): isolated, so a module a
+# build plants beside it — a `re.py` — is never imported in place of the stdlib's, and the
+# check the close refuses on is the helper's own. `-B` as everywhere: no bytecode written.
+CONFORMANCE_PYTHON=(python3 -I -B)
+# The carry-forward: the variable conformance.py pr-body reads the carried items from (its
+# CARRIED_ENV), each a note in the PR
+CONFORMANCE_CARRIED_ENV="CONFORMANCE_CARRIED"
+# The pathspec that makes the carry-forward's change lists span the whole repository,
+# whatever directory git is asked from
+CONFORMANCE_DIFF_TOP=":(top)"
+OWNER_RULINGS_PROVENANCE_ENV="OWNER_RULINGS_PROVENANCE"
+PR_RULINGS_VERSION=8
+# The provenance line: the commit's short sha, subject and author, then the trailer a Claude
+# Code session's commit carries, or that it carries none
+RULINGS_PROVENANCE_FORMAT="commit %h '%s' by %an <%ae>"
+RULINGS_SESSION_TRAILER="Claude-Session"
+RULINGS_SESSION_FORMAT="%(trailers:key=$RULINGS_SESSION_TRAILER,valueonly,separator=%x2C )"
+RULINGS_NO_SESSION="no $RULINGS_SESSION_TRAILER trailer"
 # The git mode of a regular non-executable file: what the one file a stamps or backlog
 # commit touches must be left as (commit_changes_only)
 REGULAR_FILE_MODE="100644"
@@ -117,6 +180,28 @@ AUDIT_ROUND_COMMIT_INFIX=": review round "
 PR_MERGE_REQUEST_FLAG="--merge-request"
 PR_MERGE_REQUEST_VERSION=4
 PR_VERSION_LINE_RE='^# template-version:[[:space:]]*\([0-9][0-9]*\).*'
+# The hold (self/features/held-pr-no-merge-request/): conformance.py's subcommand that says
+# whether the PR waits for the owner — by the function pr.sh's `[deviations]` mark comes
+# from — the one word it prints when nothing holds the PR (its HOLD_NONE), and what joins
+# the reasons it prints otherwise, one per line, in the close's `skip` line. PR_HOLD is its
+# answer for this close: empty until asked, and empty still when it could not answer, which
+# is read as held.
+HOLD_COMMAND="hold"
+HOLD_NONE_WORD="none"
+HOLD_REASON_SEPARATOR=", "
+PR_HOLD=""
+# pr.sh's opt-in to auto-merge. The close never reads its value; it only takes the variable
+# out of the environment of the pr.sh call that opens a held PR (step 2).
+PR_AUTO_MERGE_ENV="PR_AUTO_MERGE"
+# The security audit's round cap as an exit (self/features/audit-stopping-rule/; plan-runner-
+# roots.sh's AUDIT_ESCALATED_ROUND_CAP): at the cap the close goes on with the audit's
+# blocking findings open, which needs a pr.sh that composes the body and marks the title with
+# conformance.py (template-version 8) — an older one would open the PR unmarked. The close
+# writes the report's `## Findings` section to a temp file (AUDIT_OPEN_FINDINGS_FILE) and
+# hands its path to pr.sh in this variable, which conformance.py pr-body reads.
+AUDIT_OPEN_FINDINGS_ENV="AUDIT_OPEN_FINDINGS"
+PR_OPEN_FINDINGS_VERSION=8
+AUDIT_OPEN_FINDINGS_FILE=""
 CAPTURE_SCRIPT_NAME="feature-capture.sh"
 CLOSE_SCRIPT_NAME="feature-close.sh"
 # The forge adapter (forge.sh, beside this script), exported to pr.sh as FORGE_SCRIPT.
@@ -140,11 +225,34 @@ CHECK_PROSE_COMMAND="check-prose"
 # check that could not run, refused like every other check here.
 CLAIM_CHECK_FLAG="--claim-check"
 CLAIM_CHECK_UNCLAIMED_RC=5
+# The cloud close's own question beside it (self/features/cloud-claim-moved-cwd): is the
+# session running this close the feature's implementer, with no copy of its transcript
+# claimed? capture_planning.py's CLAIM_CHECK_OWN_UNCLAIMED_EXIT, held in step by
+# self/tests/feature-lifecycle.sh UB like the code above. Asked only of a feature whose
+# fence says profile "cloud" (manifest.py get profile).
+CLAIM_CHECK_OWN_SESSION_FLAG="--own-session"
+CLAIM_CHECK_OWN_UNCLAIMED_RC=6
+# ... and its CLAIM_CHECK_OWN_UNREADABLE_EXIT: a copy of this session's own transcript
+# cannot be read, so it can be neither judged nor priced (UO holds it in step too).
+CLAIM_CHECK_OWN_UNREADABLE_RC=7
+# ... and its CLAIM_CHECK_UNREADABLE_EXIT: any other transcript this feature could claim
+# cannot be read, in either profile (self/features/capture-unreadable-transcripts; UU holds
+# it in step).
+CLAIM_CHECK_UNREADABLE_RC=8
+PROFILE_KEY="profile"
+PROFILE_CLOUD_VALUE="cloud"
 # The close's own flag that lets an unclaimed build through, and manifest.py's subcommand
 # that records the reason it was given in the fence.
 ALLOW_UNCLAIMED_FLAG="--allow-unclaimed"
 ALLOW_UNCLAIMED_COMMAND="allow-unclaimed"
 BUILDER_FIELD_SEPARATOR=$'\t'
+# The backlog close (feature-start.sh --backlog's way out; self/features/start-light-path,
+# item 5): its flag, the base it is judged against and opened into — a backlog branch is
+# always cut from main — how many dirty paths its refusal names, and its temp files' names.
+BACKLOG_FLAG="--backlog"
+BACKLOG_BASE="main"
+BACKLOG_PATHS_NAMED=3
+BACKLOG_BODY_TEMPLATE="backlog-pr.XXXXXX"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/plan-runner-roots.sh"
@@ -154,6 +262,7 @@ if [[ "${1:-}" == "--self" ]]; then SELF_FLAG=(--self); shift; fi
 
 usage() {
   echo "usage: $CLOSE_SCRIPT_NAME [--self] <slug> [--no-push] [$ALLOW_UNCLAIMED_FLAG \"<reason>\"]" >&2
+  echo "       $CLOSE_SCRIPT_NAME [--self] <slug> $BACKLOG_FLAG" >&2
   exit "$USAGE_RC"
 }
 refuse() { echo "  refused  $*" >&2; exit "$REFUSED_RC"; }
@@ -178,11 +287,13 @@ commit_changes_only() {
 }
 
 FEATURE_SLUG="${1:-}"; [[ -n "$FEATURE_SLUG" ]] || usage; shift
+BACKLOG=0
 PUSH_FLAG=()
 ALLOW_UNCLAIMED_REASON=""
 while (( $# )); do
   case "$1" in
     --no-push) PUSH_FLAG=(--no-push); shift ;;
+    "$BACKLOG_FLAG") BACKLOG=1; shift ;;
     "$ALLOW_UNCLAIMED_FLAG")
       (( $# >= 2 )) || usage
       ALLOW_UNCLAIMED_REASON="$2"
@@ -206,6 +317,93 @@ CURRENT_BRANCH="$(git -C "$CHECKOUT" branch --show-current)"
 CAPTURE_SCRIPT="$SCRIPT_DIR/$CAPTURE_SCRIPT_NAME"
 CAPTURE_HINT="$CAPTURE_SCRIPT ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}$FEATURE_SLUG"
 RERUN_HINT="$SCRIPT_DIR/$CLOSE_SCRIPT_NAME ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}$FEATURE_SLUG"
+
+# ── The backlog close (header, "A backlog-only change") ───────────────────────
+# The matching close of `feature-start.sh <slug> --backlog`: no record, so none of the
+# refusals below apply, and nothing a review or an audit judged is at stake — only that the
+# branch changes the BACKLOG file and nothing else. Then pr.sh pushes the branch and opens
+# the PR from inside this script, which is what lets it push in a cloud container with no
+# manifest for the own-branch push approval to read. No gate, no review, no capture, and no
+# merge request: a person reads the PR.
+backlog_close() {
+  local backlog_file base diff_base listed path others="" mode body pr_log pr_rc pr_url names_file
+  backlog_file="$(backlog_path_from_top)"
+  base="$BACKLOG_BASE"
+  (( ${#PUSH_FLAG[@]} == 0 )) && [[ -z "$ALLOW_UNCLAIMED_REASON" ]] \
+    || refuse "$BACKLOG_FLAG takes no other flag: it always pushes, and it has no build to claim"
+  [[ ! -e "$FEATURE_DIR" ]] \
+    || refuse "$FEATURE_LABEL exists — '$FEATURE_SLUG' is an ordinary feature: close it with '$RERUN_HINT' after a clean review, without $BACKLOG_FLAG"
+  [[ -n "$CURRENT_BRANCH" && "$CURRENT_BRANCH" != "$base" ]] \
+    || refuse "this checkout is on '${CURRENT_BRANCH:-a detached HEAD}' — a backlog change closes from the branch 'feature-start.sh ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}$FEATURE_SLUG $BACKLOG_FLAG' cut"
+  # Clean first: pr.sh commits whatever the tree holds (`git add -A`) before it pushes, so a
+  # stray file would ride into a PR this check never saw.
+  if [[ -n "$(git -C "$CHECKOUT" status --porcelain 2>/dev/null)" ]]; then
+    refuse "the tree has uncommitted changes ($(git -C "$CHECKOUT" status --porcelain 2>/dev/null | cut -c4- | head -n "$BACKLOG_PATHS_NAMED" | tr '\n' ' ')) — commit the $backlog_file edit on $CURRENT_BRANCH and remove anything else, then run this again"
+  fi
+  # Judged against the base as the remote has it NOW: the fetch names its destination ref
+  # explicitly, so a removed `remote.origin.fetch` cannot leave a stale or hand-moved
+  # refs/remotes/origin/<base> to diff against (security audit 01, c22), and a failed fetch is
+  # a refusal rather than a fall-back to whatever the checkout holds. With no remote at all,
+  # the local base (audit_diff_base) is all there is.
+  if git -C "$CHECKOUT" remote get-url "$AUDIT_REMOTE" >/dev/null 2>&1; then
+    git -C "$CHECKOUT" fetch -q "$AUDIT_REMOTE" "+refs/heads/$base:refs/remotes/$AUDIT_REMOTE/$base" 2>/dev/null \
+      || refuse "git fetch $AUDIT_REMOTE $base failed — the backlog close judges the branch against the remote's $base, so it stops here; nothing was pushed"
+  fi
+  diff_base="$(audit_diff_base "$CHECKOUT" "$base")"
+  # The names as git gives them: renames off (a rename shows both names), submodules never
+  # ignored (a gitlink beside the file is listed), and read NUL-separated — through a file,
+  # never turned into lines — so a name holding a newline is ONE name, compared byte for
+  # byte with the BACKLOG path, and never split into pieces that each pass (review and
+  # security audit 01).
+  names_file="$(mktemp "${TMPDIR:-/tmp}/$BACKLOG_BODY_TEMPLATE")" || refuse "cannot create a temporary file"
+  if ! git -C "$CHECKOUT" diff --no-renames --ignore-submodules=none --name-only -z "$diff_base...HEAD" > "$names_file" 2>/dev/null; then
+    rm -f "$names_file"
+    refuse "git could not diff $diff_base...HEAD — nothing was pushed"
+  fi
+  listed=0
+  while IFS= read -r -d '' path; do
+    listed=$((listed + 1))
+    if [[ "$path" != "$backlog_file" ]]; then
+      others+=" $(printf '%q' "$path")"
+    fi
+  done < "$names_file"
+  rm -f "$names_file"
+  (( listed > 0 )) || refuse "$CURRENT_BRANCH changes nothing against $diff_base — commit the $backlog_file edit first"
+  if [[ -n "$others" ]]; then
+    refuse "$CURRENT_BRANCH changes more than $backlog_file against $diff_base:$others — $BACKLOG_FLAG is for the BACKLOG alone; anything else is an ordinary feature, started with 'feature-start.sh ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}<slug>' (no $BACKLOG_FLAG) and closed after a clean review. Nothing was pushed"
+  fi
+  # Left a regular, non-executable file: read by people, never run, and never a link
+  mode="$(git -C "$CHECKOUT" ls-tree HEAD -- "$backlog_file" 2>/dev/null | awk '{ print $1; exit }')"
+  [[ "$mode" == "$REGULAR_FILE_MODE" ]] \
+    || refuse "$backlog_file is ${mode:-gone} at HEAD, not a regular file ($REGULAR_FILE_MODE) — the backlog close opens a PR only for an edit of that file. Nothing was pushed"
+  [[ -x "$PR_SCRIPT" ]] || refuse "${PR_SCRIPT#"$REPO_DIR"/} is absent or not executable — nothing was pushed"
+  body="$(mktemp "${TMPDIR:-/tmp}/$BACKLOG_BODY_TEMPLATE")" || refuse "cannot create the PR body"
+  pr_log="$(mktemp "${TMPDIR:-/tmp}/$BACKLOG_BODY_TEMPLATE")" || { rm -f "$body"; refuse "cannot create the pr.sh log"; }
+  {
+    echo "A backlog-only change: \`$backlog_file\` and nothing else, closed with \`$CLOSE_SCRIPT_NAME $BACKLOG_FLAG\` — no feature record, no gate, no review round, no cost capture (LIFECYCLE.md → \"A backlog-only change\")."
+    echo ""
+    git -C "$CHECKOUT" log --no-merges --format='- %s' "$diff_base..HEAD" 2>/dev/null
+  } > "$body"
+  echo "  backlog   $CURRENT_BRANCH changes $backlog_file only — pushing and opening the PR"
+  # pr.sh's contract: cwd the repo root (this script is there), FEATURE_BASE the base and
+  # FORGE_SCRIPT the adapter. Nothing composes the body (no CONFORMANCE_* — there is no
+  # owner brief and no review report), and auto-merge is taken out of its environment.
+  FEATURE_BASE="$base" FORGE_SCRIPT="$SCRIPT_DIR/$FORGE_SCRIPT_NAME" \
+    env -u "$PR_AUTO_MERGE_ENV" -u CONFORMANCE_SCRIPT -u CONFORMANCE_REPORT \
+    "$PR_SCRIPT" "$FEATURE_SLUG" "$body" | tee "$pr_log"
+  pr_rc="${PIPESTATUS[0]}"
+  pr_url="$(grep -E "$PR_URL_LINE_RE" "$pr_log" | grep -oE "$PR_URL_RE" | tail -n 1)"
+  rm -f "$body" "$pr_log"
+  if (( pr_rc != 0 )); then
+    echo "  refused  ${PR_SCRIPT#"$REPO_DIR"/} exited $pr_rc — see its lines above; fix that and run this again" >&2
+    exit "$REFUSED_RC"
+  fi
+  echo ""
+  echo "Closed (backlog): ${pr_url:-the PR is open, or pr.sh skipped it — see above}"
+  echo "Merging it is the last step; nothing runs after it."
+  exit 0
+}
+if (( BACKLOG )); then backlog_close; fi
 
 # ── 1. Refuse anything but the tree a clean review judged ─────────────────────
 
@@ -289,6 +487,8 @@ if [[ "$JUDGED_HEAD" != "$HEAD_SHA" ]]; then
           [[ "$harness_file" == */review/*/*"$AUDIT_STEM_INFIX"* || "$harness_file" == */"$AUDIT_REPORT_NAME" ]] && records_only=0
           # Nor the owner's request or its conformance evidence: written by the start and a review round
           [[ "$harness_file" == */review/*/*"$CONFORMANCE_STEM_INFIX"* || "$harness_file" == */"$CONFORMANCE_REPORT_NAME" || "$harness_file" == */"$OWNER_BRIEF_NAME" ]] && records_only=0
+          # Nor the owner's rulings: the coordinator's own commit, under its own subject
+          [[ "$harness_file" == */"$OWNER_RULINGS_NAME" ]] && records_only=0
         done <<<"$harness_files"
         if git -C "$CHECKOUT" show --format= "$sha" -- '*timing.jsonl' 2>/dev/null | grep -q "^+.*\"event\": *\"$AUDIT_END_EVENT\""; then
           records_only=0
@@ -301,9 +501,24 @@ if [[ "$JUDGED_HEAD" != "$HEAD_SHA" ]]; then
       "$FEATURE_SLUG$BACKLOG_COMMIT_SUFFIX")
         commit_changes_only "$sha" "$BACKLOG_REL" && continue
         ;;
+      "$FEATURE_SLUG$RULINGS_COMMIT_SUFFIX")
+        commit_changes_only "$sha" "$FEATURE_REL/$OWNER_RULINGS_NAME" && continue
+        ;;
     esac
-    refuse "$(git -C "$CHECKOUT" rev-parse --short "$sha") '$subject' landed after the review judged this feature, and no review has read it — that is round $((ROUND + 1)), not a footnote on round $ROUND: queue the next review brief and run '$SCRIPT_DIR/$REVIEW_RUNNER_NAME ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}$FEATURE_SLUG' again. Only the harness's own commits may follow the judged head, and $BACKLOG_HINT"
+    refuse "$(git -C "$CHECKOUT" rev-parse --short "$sha") '$subject' landed after the review judged this feature, and no review has read it — that is round $((ROUND + 1)), not a footnote on round $ROUND: queue the next review brief and run '$SCRIPT_DIR/$REVIEW_RUNNER_NAME ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}$FEATURE_SLUG' again. Only the harness's own commits may follow the judged head, and $BACKLOG_HINT; an owner ruling is recorded the same way, as its own commit touching only $FEATURE_REL/$OWNER_RULINGS_NAME, under the subject '$FEATURE_SLUG$RULINGS_COMMIT_SUFFIX'"
   done <<<"$(git -C "$CHECKOUT" log --format='%H %s' "$JUDGED_HEAD..HEAD" 2>/dev/null)"
+fi
+
+# Every round on the branch is a round its pass made (self/features/round-integrity/): a
+# `<slug>: review round N` commit counts only when a review plan's plan_end in timing.jsonl
+# names it as round N's head, and the escalated-audit-round count, the carry-forward and the
+# round budget all read rounds that way (round_commit_problems, plan-runner-roots.sh). One
+# no pass recorded, or two under one round number — by hand, on a merged side branch, or a
+# reused number — would stand in for a round no review judged, so the close stops on it.
+ROUND_PROBLEMS="$(round_commit_problems "$CHECKOUT" "$JUDGED_HEAD" "$FEATURE_REL" "$FEATURE_SLUG")"
+if [[ -n "$ROUND_PROBLEMS" ]]; then
+  while IFS= read -r problem; do [[ -n "$problem" ]] && echo "    $problem" >&2; done <<<"$ROUND_PROBLEMS"
+  refuse "$(head -n 1 <<<"$ROUND_PROBLEMS") (every one is listed above) — a round is the commit run-review.sh makes and records, and this branch holds one it did not, which the close cannot tell from a round a review judged. A history the harness cannot read is the owner's to rule on; nothing was written and no PR was opened"
 fi
 
 # A hook change is closed only behind a clean security audit (LIFECYCLE.md → "The security
@@ -322,7 +537,12 @@ fi
 #       head opens `Verdict: clean`, it was last written by a `<slug>: review round N`
 #       commit that is the judged head or its ancestor, and its plan is the pinned model;
 #   and, after all of those (audit-blocking-classes), a clean report's `## Findings` holds
-#       only rows classed non-blocking — audit_report_unclassed, fail closed.
+#       only rows classed non-blocking — audit_report_unclassed, fail closed;
+#   and the cap (audit-stopping-rule): an audit that is still `escalated` after
+#       AUDIT_ESCALATED_ROUND_CAP escalated audit rounds no longer refuses — every other check
+#       holds, the committed report must open `Verdict: escalated`, pr.sh must be able to mark
+#       the PR, and the report's findings travel to it as AUDIT_OPEN_FINDINGS.
+unset "$AUDIT_OPEN_FINDINGS_ENV"  # nothing the caller's environment carries stands in for this tree's findings
 if ! POST_JUDGED_HOOK="$(audit_paths_in_range "$CHECKOUT" "$JUDGED_HEAD..HEAD")"; then
   refuse "cannot diff the judged head $JUDGED_HEAD..HEAD — nothing was written and no PR was opened"
 fi
@@ -373,11 +593,22 @@ if [[ -n "$AUDIT_TOUCHED" ]]; then
     AUDIT_VERDICT="$(jq -r '.verdict // empty' <<<"$AUDIT_STAMP" 2>/dev/null)"
     AUDIT_HEAD="$(jq -r '.head // empty' <<<"$AUDIT_STAMP" 2>/dev/null)"
   fi
+  # The cap is an exit (self/features/audit-stopping-rule/): an audit whose stamp is exactly
+  # `escalated`, after AUDIT_ESCALATED_ROUND_CAP escalated audit rounds, lets the close go on
+  # with its blocking findings open. `stale`, unreadable and anything else are refused as ever,
+  # and below the cap so is `escalated`. Every check after this one still holds (AUDIT_OPEN
+  # changes only which verdict the committed report must open with, and the clean-report rule).
+  AUDIT_OPEN=0
   if [[ "$AUDIT_VERDICT" != "$VERDICT_CLEAN" ]]; then
-    refuse "this feature changes the hook (${AUDIT_FILES% }) and its security audit ($AUDIT_PLAN) came back '${AUDIT_VERDICT:-no verdict recorded}' — the rework is round $((ROUND + 1)): brief it from $FEATURE_LABEL/$ESCALATIONS_DIR_NAME/$AUDIT_PLAN.md, then $AUDIT_RERUN; nothing was written and no PR was opened"
+    AUDIT_ESCALATED_COUNT="$(audit_escalated_rounds "$CHECKOUT" "$JUDGED_HEAD" "$FEATURE_REL" "$FEATURE_SLUG")"
+    if [[ "$AUDIT_VERDICT" == "$VERDICT_ESCALATED" ]] && (( AUDIT_ESCALATED_COUNT >= AUDIT_ESCALATED_ROUND_CAP )); then
+      AUDIT_OPEN=1
+    else
+      refuse "this feature changes the hook (${AUDIT_FILES% }) and its security audit ($AUDIT_PLAN) came back '${AUDIT_VERDICT:-no verdict recorded}' (escalated audit rounds: $AUDIT_ESCALATED_COUNT; at the cap of $AUDIT_ESCALATED_ROUND_CAP the close goes on with the findings open) — the rework is round $((ROUND + 1)): brief it from $FEATURE_LABEL/$ESCALATIONS_DIR_NAME/$AUDIT_PLAN.md, then $AUDIT_RERUN; nothing was written and no PR was opened"
+    fi
   fi
   if [[ "$AUDIT_HEAD" != "$JUDGED_HEAD" ]]; then
-    refuse "this feature changes the hook (${AUDIT_FILES% }) and its clean security audit ($AUDIT_PLAN) judged ${AUDIT_HEAD:-no head}, not the head the review judged ($JUDGED_HEAD) — $AUDIT_RERUN; nothing was written and no PR was opened"
+    refuse "this feature changes the hook (${AUDIT_FILES% }) and its security audit ($AUDIT_PLAN) judged ${AUDIT_HEAD:-no head}, not the head the review judged ($JUDGED_HEAD) — $AUDIT_RERUN; nothing was written and no PR was opened"
   fi
   if [[ "$AUDIT_PLAN" != *"$AUDIT_STEM_INFIX$AUDIT_DEFAULT_MODEL" ]]; then
     refuse "this feature changes the hook (${AUDIT_FILES% }) and its security audit $AUDIT_PLAN ran on a model other than the pinned $AUDIT_DEFAULT_MODEL — $AUDIT_RERUN; nothing was written and no PR was opened"
@@ -390,8 +621,10 @@ if [[ -n "$AUDIT_TOUCHED" ]]; then
   rm -f "$AUDIT_REPORT_AT_HEAD"
   AUDIT_REPORT_COMMIT="$(git -C "$CHECKOUT" log -1 --format='%H %s' "$JUDGED_HEAD" -- "$AUDIT_REPORT_REL" 2>/dev/null)"
   AUDIT_REPORT_SUBJECT="${AUDIT_REPORT_COMMIT#* }"
-  if [[ "$AUDIT_REPORT_VERDICT" != "$VERDICT_CLEAN" || ! "$AUDIT_REPORT_SUBJECT" =~ ^"$FEATURE_SLUG$AUDIT_ROUND_COMMIT_INFIX"[0-9]+$ ]]; then
-    refuse "this feature changes the hook (${AUDIT_FILES% }) and the head the review judged carries no audit report a review round committed with '$VERDICT_PREFIX $VERDICT_CLEAN' ($AUDIT_REPORT_REL: '${AUDIT_REPORT_VERDICT}', last written by '${AUDIT_REPORT_SUBJECT:-no commit}') — a stamp alone is not an audit: $AUDIT_RERUN; nothing was written and no PR was opened"
+  AUDIT_REPORT_WANTED="$VERDICT_CLEAN"
+  if (( AUDIT_OPEN )); then AUDIT_REPORT_WANTED="$VERDICT_ESCALATED"; fi
+  if [[ "$AUDIT_REPORT_VERDICT" != "$AUDIT_REPORT_WANTED" || ! "$AUDIT_REPORT_SUBJECT" =~ ^"$FEATURE_SLUG$AUDIT_ROUND_COMMIT_INFIX"[0-9]+$ ]]; then
+    refuse "this feature changes the hook (${AUDIT_FILES% }) and the head the review judged carries no audit report a review round committed with '$VERDICT_PREFIX $AUDIT_REPORT_WANTED' ($AUDIT_REPORT_REL: '${AUDIT_REPORT_VERDICT}', last written by '${AUDIT_REPORT_SUBJECT:-no commit}') — a stamp alone is not an audit: $AUDIT_RERUN; nothing was written and no PR was opened"
   fi
   AUDIT_PLAN_AT_HEAD="$(mktemp "${TMPDIR:-/tmp}/feature-close-plan.XXXXXX")"
   git -C "$CHECKOUT" show "$JUDGED_HEAD:$FEATURE_REL/review/complete/$AUDIT_PLAN.md" > "$AUDIT_PLAN_AT_HEAD" 2>/dev/null
@@ -400,10 +633,37 @@ if [[ -n "$AUDIT_TOUCHED" ]]; then
     refuse "this feature changes the hook (${AUDIT_FILES% }) and the audit plan $AUDIT_PLAN that completed at the judged head is not $AUDIT_TEMPLATE_REL as run-review.sh renders it — a hand-written brief is no audit: $AUDIT_RERUN; nothing was written and no PR was opened"
   fi
   rm -f "$AUDIT_PLAN_AT_HEAD"
-  if [[ -n "$AUDIT_REPORT_UNCLASSED" ]]; then
-    refuse "this feature changes the hook (${AUDIT_FILES% }) and its clean security audit report ($AUDIT_REPORT_REL) holds findings that are not all classed non-blocking: $(tr '\n' ';' <<<"$AUDIT_REPORT_UNCLASSED") — under '$VERDICT_PREFIX $VERDICT_CLEAN' every finding must be classed non-blocking ($AUDIT_TEMPLATE_REL); the rework is round $((ROUND + 1)), briefed from the audit report, then $AUDIT_RERUN; nothing was written and no PR was opened"
+  if (( AUDIT_OPEN )); then
+    # The open findings travel in a PR whose title and body say so, so the pr.sh that opens it
+    # must be one that does: template-version PR_OPEN_FINDINGS_VERSION or newer, with
+    # conformance.py beside this script. Otherwise the findings would reach the PR unmarked.
+    AUDIT_PR_LABEL="${PR_SCRIPT#"$REPO_DIR"/}"
+    AUDIT_PR_VERSION=""
+    AUDIT_PR_STATE="missing, not executable or with no template-version"
+    if [[ -x "$PR_SCRIPT" ]]; then AUDIT_PR_VERSION="$(sed -n "s/$PR_VERSION_LINE_RE/\\1/p" "$PR_SCRIPT" 2>/dev/null | head -n 1)"; fi
+    if [[ -n "$AUDIT_PR_VERSION" ]]; then AUDIT_PR_STATE="template-version $AUDIT_PR_VERSION, older than $PR_OPEN_FINDINGS_VERSION"; fi
+    if [[ -z "$AUDIT_PR_VERSION" ]] || (( AUDIT_PR_VERSION < PR_OPEN_FINDINGS_VERSION )); then
+      refuse "this feature changes the hook (${AUDIT_FILES% }), its security audit ($AUDIT_PLAN) is escalated and the cap of $AUDIT_ESCALATED_ROUND_CAP escalated audit rounds is reached, but $AUDIT_PR_LABEL is $AUDIT_PR_STATE — only a template-version $PR_OPEN_FINDINGS_VERSION pr.sh lists the open findings in the PR and marks it, and an older one would open it unmarked: bring it up to date (sync-plans.sh --check reports the drift) and run $RERUN_HINT again; nothing was written and no PR was opened"
+    fi
+    if [[ ! -f "$SCRIPT_DIR/$CONFORMANCE_SCRIPT_NAME" ]]; then
+      refuse "this feature changes the hook (${AUDIT_FILES% }), its security audit ($AUDIT_PLAN) is escalated and the cap of $AUDIT_ESCALATED_ROUND_CAP escalated audit rounds is reached, but there is no $CONFORMANCE_SCRIPT_NAME beside this script, which composes the PR body that lists the open findings and marks the PR — without it they would reach the PR unmarked: restore it and run $RERUN_HINT again; nothing was written and no PR was opened"
+    fi
+    AUDIT_OPEN_FINDINGS_FILE="$(mktemp "${TMPDIR:-/tmp}/feature-close-findings.XXXXXX")"
+    AUDIT_REPORT_AT_HEAD="$(mktemp "${TMPDIR:-/tmp}/feature-close-audit.XXXXXX")"
+    git -C "$CHECKOUT" show "$JUDGED_HEAD:$AUDIT_REPORT_REL" > "$AUDIT_REPORT_AT_HEAD" 2>/dev/null
+    audit_findings_section "$AUDIT_REPORT_AT_HEAD" > "$AUDIT_OPEN_FINDINGS_FILE"
+    rm -f "$AUDIT_REPORT_AT_HEAD"
+    if [[ -z "$(tr -d '[:space:]' < "$AUDIT_OPEN_FINDINGS_FILE")" ]]; then
+      rm -f "$AUDIT_OPEN_FINDINGS_FILE"
+      refuse "this feature changes the hook (${AUDIT_FILES% }) and its escalated security audit report ($AUDIT_REPORT_REL) has no '$AUDIT_FINDINGS_HEADING' text to list in the PR — an escalated audit names its blocking findings there; the rework is round $((ROUND + 1)), $AUDIT_RERUN; nothing was written and no PR was opened"
+    fi
+    echo "  audit     the hook changed (${AUDIT_FILES% }); security audit $AUDIT_PLAN came back $VERDICT_ESCALATED for escalated round $AUDIT_ESCALATED_COUNT and the cap of $AUDIT_ESCALATED_ROUND_CAP is reached — the close goes on with the blocking findings listed in the PR, which will be marked [deviations] for the owner to rule on at the merge, and which this close will not ask the forge to merge"
+  else
+    if [[ -n "$AUDIT_REPORT_UNCLASSED" ]]; then
+      refuse "this feature changes the hook (${AUDIT_FILES% }) and its clean security audit report ($AUDIT_REPORT_REL) holds findings that are not all classed non-blocking: $(tr '\n' ';' <<<"$AUDIT_REPORT_UNCLASSED") — under '$VERDICT_PREFIX $VERDICT_CLEAN' every finding must be classed non-blocking ($AUDIT_TEMPLATE_REL); the rework is round $((ROUND + 1)), briefed from the audit report, then $AUDIT_RERUN; nothing was written and no PR was opened"
+    fi
+    echo "  audit     the hook changed (${AUDIT_FILES% }); security audit $AUDIT_PLAN came back $VERDICT_CLEAN on the head the review judged"
   fi
-  echo "  audit     the hook changed (${AUDIT_FILES% }); security audit $AUDIT_PLAN came back $VERDICT_CLEAN on the head the review judged"
 fi
 
 # The owner's brief and the conformance check (LIFECYCLE.md → "The owner's brief and the
@@ -412,14 +672,17 @@ fi
 # plus a note (the rollout, R15). Everything is read from git at the judged head — never the
 # working tree, which the review's own fixes or anyone's edits may have changed since — and
 # every refusal comes before anything is written or a PR is opened, naming the row or the
-# disagreement. The deviations section never blocks here: pr.sh marks the PR for it (R12).
+# disagreement. The deviations section never blocks here: its `[decide]` lines, and the lines
+# with no tag, go to the PR's `## Needs your decision` section, which marks and holds the PR;
+# its `[note]` lines are notes (R12; self/features/owner-decisions-section/).
 OWNER_BRIEF_REL="$FEATURE_REL/$OWNER_BRIEF_NAME"
 CONFORMANCE_SCRIPT="$SCRIPT_DIR/$CONFORMANCE_SCRIPT_NAME"
 CONFORMANCE_REPORT_REL="$FEATURE_REL/$CONFORMANCE_REPORT_NAME"
 CONFORMANCE_REPORT_FILE=""
 CONFORMANCE_TMP_FILES=()
-trap 'rm -f ${CONFORMANCE_TMP_FILES[@]+"${CONFORMANCE_TMP_FILES[@]}"}' EXIT
+trap 'rm -f ${AUDIT_OPEN_FINDINGS_FILE:+"$AUDIT_OPEN_FINDINGS_FILE"} ${CONFORMANCE_TMP_FILES[@]+"${CONFORMANCE_TMP_FILES[@]}"}' EXIT
 unset CONFORMANCE_REPORT  # nothing the caller's environment carries stands in for this tree's report
+unset "$OWNER_RULINGS_ENV" "$OWNER_RULINGS_PROVENANCE_ENV"  # nor for this tree's rulings, or who wrote them
 CONFORMANCE_RERUN="the rework is round $((ROUND + 1)): queue the next review brief and run '$SCRIPT_DIR/$REVIEW_RUNNER_NAME ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}$FEATURE_SLUG' again, which runs the conformance check beside it; nothing was written and no PR was opened"
 # The start commit, read before the existence test: an owner brief the start carried and the
 # judged tree no longer holds would otherwise turn every check below into the rollout's note
@@ -454,19 +717,121 @@ if git -C "$CHECKOUT" cat-file -e "$JUDGED_HEAD:$OWNER_BRIEF_REL" 2>/dev/null; t
   if [[ "$CONFORMANCE_REPORT_SUBJECT" != "$FEATURE_SLUG$AUDIT_ROUND_COMMIT_INFIX$ROUND" ]]; then
     refuse "$CONFORMANCE_REPORT_REL was last written by '${CONFORMANCE_REPORT_SUBJECT:-no commit}', not by the '$FEATURE_SLUG$AUDIT_ROUND_COMMIT_INFIX$ROUND' commit of the round that judged this tree — a report no review round committed is no evidence: $CONFORMANCE_RERUN"
   fi
-  if ! CONFORMANCE_PROBLEMS="$(python3 -B "$CONFORMANCE_SCRIPT" check-close --owner-brief "$CONFORMANCE_BRIEF_FILE" \
-        --review "$CONFORMANCE_REVIEW_FILE" --conformance "$CONFORMANCE_REPORT_FILE")"; then
+  # The owner's rulings (self/features/owner-brief-scope/): rulings.md as git holds it at
+  # HEAD — the judged head, or a `<slug>: rulings` commit the loop above let follow it, so a
+  # ruling made after a refusal needs no new round. Never the working tree. Whoever wrote
+  # it last, the close reads it — and says who: the commit that last wrote the file goes to
+  # the PR beside every ruled item (RULINGS_PROVENANCE), so a ruling a build commit or a
+  # review round wrote is on the PR's first screen as exactly that.
+  RULINGS_REL="$FEATURE_REL/$OWNER_RULINGS_NAME"
+  RULINGS_LABEL="$FEATURE_LABEL/$OWNER_RULINGS_NAME"
+  RULINGS_HOW="the owner's ruling on an item is recorded by the feature's coordinator in $RULINGS_LABEL (a '## Rulings' table: | Item | Ruling | Reason | Ruled by |) and committed alone under '$FEATURE_SLUG$RULINGS_COMMIT_SUFFIX'"
+  RULINGS_ARGS=()
+  RULINGS_FILE=""
+  RULINGS_PROVENANCE=""
+  if git -C "$CHECKOUT" cat-file -e "HEAD:$RULINGS_REL" 2>/dev/null; then
+    RULINGS_WRITER_SHA="$(git -C "$CHECKOUT" log -1 --format=%H HEAD -- "$RULINGS_REL" 2>/dev/null)"
+    if [[ -n "$RULINGS_WRITER_SHA" ]]; then
+      RULINGS_SESSION="$(git -C "$CHECKOUT" log -1 --format="$RULINGS_SESSION_FORMAT" "$RULINGS_WRITER_SHA" 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+      if [[ -n "$RULINGS_SESSION" ]]; then RULINGS_SESSION="$RULINGS_SESSION_TRAILER: $RULINGS_SESSION"; else RULINGS_SESSION="$RULINGS_NO_SESSION"; fi
+      RULINGS_PROVENANCE="$(git -C "$CHECKOUT" log -1 --format="$RULINGS_PROVENANCE_FORMAT" "$RULINGS_WRITER_SHA" 2>/dev/null), $RULINGS_SESSION"
+    fi
+    RULINGS_FILE="$(mktemp "${TMPDIR:-/tmp}/feature-close-rulings.XXXXXX")"
+    CONFORMANCE_TMP_FILES+=("$RULINGS_FILE")
+    git -C "$CHECKOUT" show "HEAD:$RULINGS_REL" > "$RULINGS_FILE" 2>/dev/null
+    RULINGS_ARGS=(--rulings "$RULINGS_FILE")
+  fi
+  # Earlier rounds' verdicts, carried forward where nothing under them changed
+  # (self/features/conformance-carry-forward/): for each earlier round, newest first, the
+  # conformance report its `review round K` commit carried and every path changed since that
+  # round's conformance judged its tree — from the commit's parent (the tree the pass started
+  # on), so the round's own fixes count as changes — to the judged head, the lifecycle's
+  # bookkeeping in the feature's own directory left out exactly as the check's diff leaves it
+  # out (CONFORMANCE_BOOKKEEPING), so a change to a deliverable kept there, a FINDINGS.md,
+  # stops the carry of an item that cites it. `-z` so no name is quoted and
+  # `--no-renames` so a renamed file's old name is listed too. With them, the paths tracked at
+  # the judged head, which are the only evidence that can anchor a carry — the same
+  # bookkeeping left out of them too, listed from git's empty tree under the same pathspecs,
+  # so a bookkeeping file no change list sees anchors nothing — and that bookkeeping itself
+  # (`--bookkeeping`, one `<feature-rel>/<member>` per line), so evidence naming it carries
+  # nothing (self/features/conformance-parser-hardening/, item 4). A round with no commit or
+  # no report is skipped; with none, nothing is carried, as before.
+  CONFORMANCE_CARRY_ARGS=()
+  CONFORMANCE_TRACKED_FILE="$(mktemp "${TMPDIR:-/tmp}/feature-close-tracked.XXXXXX")"
+  CONFORMANCE_BOOKKEEPING_FILE="$(mktemp "${TMPDIR:-/tmp}/feature-close-bookkeeping.XXXXXX")"
+  CONFORMANCE_CARRIED_FILE="$(mktemp "${TMPDIR:-/tmp}/feature-close-carried.XXXXXX")"
+  CONFORMANCE_TMP_FILES+=("$CONFORMANCE_TRACKED_FILE" "$CONFORMANCE_BOOKKEEPING_FILE" "$CONFORMANCE_CARRIED_FILE")
+  printf '%s\n' "${CONFORMANCE_BOOKKEEPING[@]/#/$FEATURE_REL/}" > "$CONFORMANCE_BOOKKEEPING_FILE"
+  conformance_bookkeeping_excludes "$FEATURE_REL" top
+  for (( earlier = ROUND - 1; earlier >= 1; earlier-- )); do
+    # The round commit its pass recorded, never one its subject alone names (round_commit)
+    EARLIER_SHA="$(round_commit "$CHECKOUT" "$JUDGED_HEAD" "$FEATURE_REL" "$FEATURE_SLUG" "$earlier")"
+    [[ -n "$EARLIER_SHA" ]] || continue
+    EARLIER_REPORT="$(mktemp "${TMPDIR:-/tmp}/feature-close-round.XXXXXX")"
+    EARLIER_CHANGED="$(mktemp "${TMPDIR:-/tmp}/feature-close-changed.XXXXXX")"
+    CONFORMANCE_TMP_FILES+=("$EARLIER_REPORT" "$EARLIER_CHANGED")
+    if git -C "$CHECKOUT" show "$EARLIER_SHA:$CONFORMANCE_REPORT_REL" > "$EARLIER_REPORT" 2>/dev/null \
+       && git -C "$CHECKOUT" diff -z --no-renames --name-only "$EARLIER_SHA^" "$JUDGED_HEAD" -- "$CONFORMANCE_DIFF_TOP" "${CONFORMANCE_EXCLUDES[@]}" \
+            > "$EARLIER_CHANGED" 2>/dev/null; then
+      CONFORMANCE_CARRY_ARGS+=(--round "$EARLIER_REPORT" "$EARLIER_CHANGED")
+    fi
+  done
+  if (( ${#CONFORMANCE_CARRY_ARGS[@]} )); then
+    if CONFORMANCE_EMPTY_TREE="$(git -C "$CHECKOUT" hash-object -t tree /dev/null 2>/dev/null)" \
+       && git -C "$CHECKOUT" diff -z --no-renames --name-only "$CONFORMANCE_EMPTY_TREE" "$JUDGED_HEAD" -- "$CONFORMANCE_DIFF_TOP" "${CONFORMANCE_EXCLUDES[@]}" \
+            > "$CONFORMANCE_TRACKED_FILE" 2>/dev/null; then
+      CONFORMANCE_CARRY_ARGS=(--tracked "$CONFORMANCE_TRACKED_FILE" --bookkeeping "$CONFORMANCE_BOOKKEEPING_FILE" "${CONFORMANCE_CARRY_ARGS[@]}")
+    else
+      CONFORMANCE_CARRY_ARGS=()
+    fi
+  fi
+  if ! CONFORMANCE_PROBLEMS="$("${CONFORMANCE_PYTHON[@]}" "$CONFORMANCE_SCRIPT" check-close --owner-brief "$CONFORMANCE_BRIEF_FILE" \
+        --review "$CONFORMANCE_REVIEW_FILE" --conformance "$CONFORMANCE_REPORT_FILE" ${RULINGS_ARGS[@]+"${RULINGS_ARGS[@]}"} \
+        --carried-out "$CONFORMANCE_CARRIED_FILE" ${CONFORMANCE_CARRY_ARGS[@]+"${CONFORMANCE_CARRY_ARGS[@]}"})"; then
     if [[ -z "$CONFORMANCE_PROBLEMS" ]]; then
-      refuse "$CONFORMANCE_SCRIPT_NAME could not read the owner brief and the reports at the judged head — nothing was written and no PR was opened; see stderr above"
+      refuse "$CONFORMANCE_SCRIPT_NAME refused $FEATURE_LABEL/$OWNER_BRIEF_NAME at the judged head, or could not read it and the reports — its reasons are on stderr above; nothing was written and no PR was opened"
     fi
     echo "  the review's acceptance table and the conformance check do not clear this round:" >&2
     while IFS= read -r problem; do [[ -n "$problem" ]] && echo "    $problem" >&2; done <<<"$CONFORMANCE_PROBLEMS"
     CONFORMANCE_FIRST_PROBLEM="$(head -n 1 <<<"$CONFORMANCE_PROBLEMS")"
-    refuse "$CONFORMANCE_FIRST_PROBLEM (every problem is listed above) — a row that is not done, a missing section or a disagreement with the independent check cannot be closed as clean: $CONFORMANCE_RERUN"
+    refuse "$CONFORMANCE_FIRST_PROBLEM (every problem is listed above) — a row that is not done, a missing section or a disagreement with the independent check cannot be closed as clean: $CONFORMANCE_RERUN. Where the owner has ruled on the item instead — not owed, split out, accepted as it stands — no new round is needed: $RULINGS_HOW, then run $RERUN_HINT again"
   fi
-  rm -f "$CONFORMANCE_BRIEF_FILE" "$CONFORMANCE_REVIEW_FILE"
-  CONFORMANCE_TMP_FILES=("$CONFORMANCE_REPORT_FILE")
-  echo "  conform   every owner item is done in the review's acceptance table and the independent conformance check ($CONFORMANCE_PLAN) agrees"
+  # One note for a brief with no Scope section, which is judged whole (the rollout)
+  "${CONFORMANCE_PYTHON[@]}" "$CONFORMANCE_SCRIPT" scope "$CONFORMANCE_BRIEF_FILE" >/dev/null 2>&1
+  if (( $? == CONFORMANCE_NO_SCOPE_RC )); then
+    echo "  note      $FEATURE_LABEL/$OWNER_BRIEF_NAME has no '## Scope' section — every item was judged as owned, as before the section existed (LIFECYCLE.md → \"The owner's brief and the conformance check\")"
+  fi
+  # Every ruling travels to the PR, whether or not this round needed it: a ruled item is
+  # listed in the PR's `## Needs your decision` section and the PR is marked, so none is ever silent. That
+  # takes a pr.sh that composes the body through conformance.py; an older one would open
+  # the PR unmarked, so the close stops here instead.
+  RULINGS_EXPORT_FILE=""
+  RULED_ITEMS=""
+  if (( ${#RULINGS_ARGS[@]} )); then
+    RULED_ITEMS="$("${CONFORMANCE_PYTHON[@]}" "$CONFORMANCE_SCRIPT" rulings "$RULINGS_FILE" 2>/dev/null | awk -F '\t' '{ printf "%sitem %s (%s)", (NR > 1 ? ", " : ""), $1, $2 }')"
+  fi
+  if [[ -n "$RULED_ITEMS" ]]; then
+    RULINGS_PR_VERSION=""
+    if [[ -x "$PR_SCRIPT" ]]; then RULINGS_PR_VERSION="$(sed -n "s/$PR_VERSION_LINE_RE/\\1/p" "$PR_SCRIPT" 2>/dev/null | head -n 1)"; fi
+    if [[ -z "$RULINGS_PR_VERSION" ]] || (( RULINGS_PR_VERSION < PR_RULINGS_VERSION )); then
+      refuse "$RULINGS_LABEL holds owner rulings ($RULED_ITEMS) and ${PR_SCRIPT#"$REPO_DIR"/} is ${RULINGS_PR_VERSION:+template-version $RULINGS_PR_VERSION, }not a template-version $PR_RULINGS_VERSION pr.sh — only that one lists the ruled items in the PR and marks it, and a ruling must never be silent: bring it up to date (sync-plans.sh --check reports the drift) and run $RERUN_HINT again; nothing was written and no PR was opened"
+    fi
+    RULINGS_EXPORT_FILE="$RULINGS_FILE"
+    echo "  ruled     $RULINGS_LABEL records rulings on $RULED_ITEMS, last written by ${RULINGS_PROVENANCE:-a commit git could not name} — the close does not refuse on those items; each is listed in the PR's '## Needs your decision' section with what the conformance check and the review answered and that commit, and the PR is marked [deviations] for the owner to confirm at the merge, which this close will not ask the forge for"
+  fi
+  # Every scratch file but the ones pr.sh still reads — the report, the rulings and the
+  # carried items: the brief, the review, and the carry-forward's tracked list and earlier
+  # rounds' reports and change lists
+  for conformance_tmp in "${CONFORMANCE_TMP_FILES[@]}"; do
+    [[ "$conformance_tmp" == "$CONFORMANCE_REPORT_FILE" || "$conformance_tmp" == "${RULINGS_FILE:-}" || "$conformance_tmp" == "$CONFORMANCE_CARRIED_FILE" ]] || rm -f -- "$conformance_tmp"
+  done
+  CONFORMANCE_TMP_FILES=("$CONFORMANCE_REPORT_FILE" "$CONFORMANCE_CARRIED_FILE" ${RULINGS_FILE:+"$RULINGS_FILE"})
+  CONFORMANCE_CARRIED_COUNT="$(grep -c . "$CONFORMANCE_CARRIED_FILE" 2>/dev/null)"
+  CONFORMANCE_CARRIED_WORDS=""
+  if (( ${CONFORMANCE_CARRIED_COUNT:-0} > 0 )); then
+    CONFORMANCE_CARRIED_WORDS=", $CONFORMANCE_CARRIED_COUNT carried forward from an earlier round on unchanged evidence (the 'carried' line(s) above; listed in the PR's notes)"
+  fi
+  echo "  conform   every owner item is done in the review's acceptance table and the independent conformance check ($CONFORMANCE_PLAN) agrees — of the items this feature owns${RULED_ITEMS:+, the ruled ones aside}$CONFORMANCE_CARRIED_WORDS"
 else
   echo "  note      no $OWNER_BRIEF_NAME in $FEATURE_LABEL at the judged head — the review was judged against its own brief only, and no acceptance table or conformance check is required (LIFECYCLE.md → \"The owner's brief and the conformance check\")"
 fi
@@ -532,9 +897,42 @@ fi
 # feature or carries no header — it stops here, each id printed with its pin command, unless
 # --allow-unclaimed gave a reason, which manifest.py writes into the fence for the capture to
 # carry into planning.json. Fail closed: a check that could not run has judged nothing.
-CLAIM_OUT="$(python3 -B "$SCRIPT_DIR/analysis/capture_planning.py" ${SELF_FLAG[@]+"${SELF_FLAG[@]}"} "$CLAIM_CHECK_FLAG" "$FEATURE_SLUG" 2>&1)"
+#
+# In a cloud container the check also asks about the session running this close
+# (--own-session; self/features/cloud-claim-moved-cwd): when it began in this checkout and no
+# orchestration record names it — the implementer, by the start's own pin test — and the
+# capture would claim no copy of its transcript, the close REFUSES, naming the pin. A refusal,
+# not a warning: the capture runs after the PR and the container is archived after the merge,
+# so a warning scrolls past the one moment the cost can still be recorded (humanNetworkMap's
+# pull-agenttooling-pr192 closed at $0 so). The pin is one idempotent command, and an
+# implementer's session is this feature's by construction, so --allow-unclaimed does not
+# pass it: there is no reason to give for leaving it out.
+#
+# In either profile, a transcript this feature could claim that cannot be read (not UTF-8, a
+# directory where the file was — anything in this repo's project directories, a copy of a
+# session it claims or pins or that session's delegate, a delegate it claims or pins or
+# whose brief header, read with bad bytes replaced, names it)
+# refuses too, naming each file (exit 8; self/features/capture-unreadable-transcripts); an
+# unreadable file anywhere else is a WARN line in the check's output and the close goes on.
+# --allow-unclaimed does not pass exit 8: that reason says why the build is unclaimed, not
+# why a file went unread.
+OWN_SESSION_ARGS=()
+FEATURE_PROFILE="$(python3 -B "$SCRIPT_DIR/analysis/manifest.py" ${SELF_FLAG[@]+"${SELF_FLAG[@]}"} "$FEATURE_SLUG" get "$PROFILE_KEY" 2>/dev/null)"
+if [[ "$FEATURE_PROFILE" == "$PROFILE_CLOUD_VALUE" && -n "${CLAUDE_CODE_SESSION_ID:-}" ]]; then
+  OWN_SESSION_ARGS=("$CLAIM_CHECK_OWN_SESSION_FLAG" "$CLAUDE_CODE_SESSION_ID" "$CHECKOUT")
+fi
+CLAIM_OUT="$(python3 -B "$SCRIPT_DIR/analysis/capture_planning.py" ${SELF_FLAG[@]+"${SELF_FLAG[@]}"} "$CLAIM_CHECK_FLAG" "$FEATURE_SLUG" ${OWN_SESSION_ARGS[@]+"${OWN_SESSION_ARGS[@]}"} 2>&1)"
 CLAIM_RC=$?
-if (( CLAIM_RC == CLAIM_CHECK_UNCLAIMED_RC )); then
+if (( CLAIM_RC == CLAIM_CHECK_OWN_UNREADABLE_RC )); then
+  echo "$CLAIM_OUT" >&2
+  refuse "session $CLAUDE_CODE_SESSION_ID runs this close, and a copy of its own transcript above cannot be read, so the capture would skip it and price the session short. Make it readable and run $RERUN_HINT again; if it cannot be recovered, move it out of ~/.claude/projects/ — its cost is then lost, knowingly — and run $RERUN_HINT again. --allow-unclaimed does not pass this — nothing was written, and no PR was opened"
+elif (( CLAIM_RC == CLAIM_CHECK_UNREADABLE_RC )); then
+  echo "$CLAIM_OUT" >&2
+  refuse "the transcript(s) named above sit where the capture claims from and cannot be read, so the capture would skip them and price '$FEATURE_SLUG''s build without them. Make each readable and run $RERUN_HINT again; if one cannot be recovered, move it out of ~/.claude/projects/ — its cost is then lost, knowingly — and run $RERUN_HINT again. --allow-unclaimed does not pass this — nothing was written, and no PR was opened"
+elif (( CLAIM_RC == CLAIM_CHECK_OWN_UNCLAIMED_RC )); then
+  echo "$CLAIM_OUT" >&2
+  refuse "session $CLAUDE_CODE_SESSION_ID runs this close and is '$FEATURE_SLUG''s implementer, but no copy of its transcript is claimed — closed now, its cost would be recorded nowhere once the container is archived. Pin it: python3 $SCRIPT_DIR/analysis/manifest.py ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}$FEATURE_SLUG pin-session $CLAUDE_CODE_SESSION_ID, then run $RERUN_HINT again — nothing was written, and no PR was opened"
+elif (( CLAIM_RC == CLAIM_CHECK_UNCLAIMED_RC )); then
   if [[ -z "$ALLOW_UNCLAIMED_REASON" ]]; then
     echo "$CLAIM_OUT" >&2
     refuse "no session and no delegate is claimed for '$FEATURE_SLUG''s build, and the ones above were met in its window — closed now, its build would be recorded at \$0. Pin the one that built it with the command beside it and run $RERUN_HINT again; if none of them did, run $RERUN_HINT $ALLOW_UNCLAIMED_FLAG \"<why>\", which records the reason in the manifest — nothing was written, and no PR was opened"
@@ -578,7 +976,7 @@ fi
 # The PR body: the review's report, then the Rounds table. One renderer — report.py's —
 # rather than a second account of the same rows.
 PR_BODY="$(mktemp "${TMPDIR:-/tmp}/feature-close.XXXXXX")"
-trap 'rm -f "$PR_BODY" ${CONFORMANCE_TMP_FILES[@]+"${CONFORMANCE_TMP_FILES[@]}"}' EXIT
+trap 'rm -f "$PR_BODY" ${AUDIT_OPEN_FINDINGS_FILE:+"$AUDIT_OPEN_FINDINGS_FILE"} ${CONFORMANCE_TMP_FILES[@]+"${CONFORMANCE_TMP_FILES[@]}"}' EXIT
 if [[ -f "$REVIEW_REPORT" ]]; then
   cat "$REVIEW_REPORT" > "$PR_BODY"
 else
@@ -608,16 +1006,59 @@ else
   # another forge keeps its own code; either way exporting it changes nothing for them.
   export FORGE_SCRIPT="$SCRIPT_DIR/$FORGE_SCRIPT_NAME"
   # The helper a template-version 8 pr.sh composes the body and marks the title with
-  # (conformance.py: Acceptance first, the deviations section second, `[deviations]` in the
-  # title), and — when the judged tree carries an owner brief — the conformance report read
-  # from git at the judged head. An older pr.sh ignores both, so the PR is as it was.
+  # (conformance.py: Acceptance first, then the `## Needs your decision` section it composes,
+  # then the deviations notes; `[deviations]` in the title when that section is not `None`),
+  # and — when the judged tree carries an owner brief — the conformance report read from git
+  # at the judged head. An older pr.sh ignores both, so the PR is as it was.
   if [[ -f "$CONFORMANCE_SCRIPT" ]]; then export CONFORMANCE_SCRIPT; else unset CONFORMANCE_SCRIPT; fi
   if [[ -n "$CONFORMANCE_REPORT_FILE" ]]; then export CONFORMANCE_REPORT="$CONFORMANCE_REPORT_FILE"; fi
+  # The repo's BACKLOG file, which the notes' out-of-scope listing leaves out: the lifecycle
+  # requires it of every feature (self/features/owner-decisions-section/, owner item 3)
+  export "$CONFORMANCE_BACKLOG_ENV=$BACKLOG_REL"
+  # The items the check above carried forward, each a note in the PR (unset first, so
+  # nothing in the caller's environment stands in for this close's own list)
+  unset "$CONFORMANCE_CARRIED_ENV"
+  if [[ -s "${CONFORMANCE_CARRIED_FILE:-}" ]]; then export "$CONFORMANCE_CARRIED_ENV=$CONFORMANCE_CARRIED_FILE"; fi
+  # The owner's rulings, when there are any: conformance.py pr-body writes one `ruling` line
+  # per row into the decisions section — with the conformance check's answer for the item,
+  # from CONFORMANCE_REPORT above, the review's, and the commit that last wrote the file —
+  # so the PR is marked
+  if [[ -n "${RULINGS_EXPORT_FILE:-}" ]]; then
+    export "$OWNER_RULINGS_ENV=$RULINGS_EXPORT_FILE"
+    export "$OWNER_RULINGS_PROVENANCE_ENV=${RULINGS_PROVENANCE:-}"
+  fi
+  # The audit's blocking findings, when its round cap was reached with the audit escalated:
+  # conformance.py pr-body writes one `audit finding` line each into the decisions section,
+  # so the PR is marked
+  if [[ -n "$AUDIT_OPEN_FINDINGS_FILE" ]]; then export "$AUDIT_OPEN_FINDINGS_ENV=$AUDIT_OPEN_FINDINGS_FILE"; fi
+  # Does this PR wait for the owner? Asked here, of exactly what pr.sh is about to be handed
+  # — the body, the conformance report when there is an owner brief, the two variables just
+  # exported — and before pr.sh runs, so the answer owes nothing to what the hook does with
+  # them or to the title the forge ends up holding. Step 4 reads it. No helper, a helper
+  # that fails, or one that prints nothing leaves PR_HOLD empty, which step 4 reads as held.
+  # (The helper is named by its path here: CONFORMANCE_SCRIPT is unset above when it is absent.)
+  HOLD_SCRIPT="$SCRIPT_DIR/$CONFORMANCE_SCRIPT_NAME"
+  if [[ -f "$HOLD_SCRIPT" ]]; then
+    hold_args=()
+    if [[ -n "$CONFORMANCE_REPORT_FILE" ]]; then hold_args=(--conformance "$CONFORMANCE_REPORT_FILE"); fi
+    if ! PR_HOLD="$("${CONFORMANCE_PYTHON[@]}" "$HOLD_SCRIPT" "$HOLD_COMMAND" "$PR_BODY" ${hold_args[@]+"${hold_args[@]}"})"; then
+      PR_HOLD=""
+    fi
+  fi
   # Through tee so the url pr.sh prints can be stamped: the link is the one thing worth
   # keeping from its output.
   pr_log="$(mktemp "${TMPDIR:-/tmp}/feature-close-pr.XXXXXX")"
-  "$PR_SCRIPT" "$FEATURE_SLUG" "$PR_BODY" | tee "$pr_log"
-  PR_RC=${PIPESTATUS[0]}
+  # A held or undecided PR is opened with PR_AUTO_MERGE out of the hook's environment: the
+  # open path of a current pr.sh never reads it, but a copy older than template-version 4,
+  # or a customised one, asked for the merge right there, and step 4's hold would come too
+  # late for it. An unheld PR is opened exactly as before.
+  if [[ "$PR_HOLD" == "$HOLD_NONE_WORD" ]]; then
+    "$PR_SCRIPT" "$FEATURE_SLUG" "$PR_BODY" | tee "$pr_log"
+    PR_RC=${PIPESTATUS[0]}
+  else
+    env -u "$PR_AUTO_MERGE_ENV" "$PR_SCRIPT" "$FEATURE_SLUG" "$PR_BODY" | tee "$pr_log"
+    PR_RC=${PIPESTATUS[0]}
+  fi
   # Only from pr.sh's own `  pr ` lines (its stdout contract): it runs `git push … 2>&1`,
   # and a refused push names the remote's url, which in a cloud container is an http
   # proxy url — read from anywhere, that would be stamped and reported as an open PR.
@@ -651,6 +1092,11 @@ fi
 # ── 4. The merge request, last ────────────────────────────────────────────────
 if (( CAPTURE_RC != 0 )); then
   echo "  skip      the merge was NOT requested: the cost record is not committed or pushed yet, and asking the forge to merge before it is is the race this ordering exists to close"
+elif [[ -x "$PR_SCRIPT" && -z "$PR_HOLD" ]]; then
+  echo "  skip      the merge was NOT requested: the close could not decide whether this PR waits for the owner's decision ($CONFORMANCE_SCRIPT_NAME $HOLD_COMMAND gave no answer — its reasons, if any, are on stderr above), and an undecided PR is treated as one that waits; read it and merge it by hand"
+elif [[ -x "$PR_SCRIPT" && "$PR_HOLD" != "$HOLD_NONE_WORD" ]]; then
+  PR_HOLD_REASONS="$(awk -v sep="$HOLD_REASON_SEPARATOR" 'NF { printf "%s%s", (seen++ ? sep : ""), $0 }' <<<"$PR_HOLD")"
+  echo "  skip      the merge was NOT requested: this PR waits for the owner's decision ($PR_HOLD_REASONS) — the close never asks the forge to merge a PR that waits for the owner, whatever PR_AUTO_MERGE says; merging it is the owner's, by hand"
 elif [[ -x "$PR_SCRIPT" ]]; then
   pr_version="$(sed -n "s/$PR_VERSION_LINE_RE/\\1/p" "$PR_SCRIPT" 2>/dev/null | head -n 1)"
   if [[ -z "$pr_version" ]] || (( pr_version < PR_MERGE_REQUEST_VERSION )); then

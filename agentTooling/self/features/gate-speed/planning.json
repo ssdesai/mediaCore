@@ -1,0 +1,75 @@
+{
+  "slug": "gate-speed",
+  "captured_at": "2026-11-30T04:46:57.389472+00:00",
+  "manifest_branches": [
+    "claude/gate-speed"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "cacf302e-49bb-5983-b716-69f5175867da",
+      "git_branch": "claude/gate-speed",
+      "selected_by": "pinned",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-11-30",
+      "started_at": "2026-11-30T03:02:53.037000+00:00",
+      "ended_at": "2026-11-30T04:46:54.669000+00:00",
+      "duration_s": 6241
+    }
+  ],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "2f8ba959-6338-4f56-9c1c-d1624184075c",
+    "6d2f6f7b-1778-4d59-b91a-528984ca77bd",
+    "6dd3adf6-8d25-41eb-a136-6efb3ee8f625",
+    "829039be-7825-4469-957d-ea8e55cdbb71",
+    "b7437f94-7ee9-4e76-938a-cfbc2add3052",
+    "bffdfda5-009e-48ab-a610-2f344f6a93da"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "cacf302e-49bb-5983-b716-69f5175867da",
+      "agent_id": null,
+      "model": "claude-opus-5-5",
+      "is_sidechain": false,
+      "date": "2026-11-30",
+      "duration_s": 6241,
+      "tokens": {
+        "input": 300,
+        "output": 90056,
+        "cache_read": 35801174,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 303497
+      },
+      "cost_usd": 11.3905308,
+      "rates_applied": {
+        "model": "claude-opus-5-5",
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_creation_5m": 5,
+        "cache_creation_1h": 8,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "manual"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 11.3905308,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 11.3905308,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 6241,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

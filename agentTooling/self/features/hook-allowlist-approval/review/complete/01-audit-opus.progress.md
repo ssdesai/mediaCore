@@ -1,0 +1,14 @@
+write: /tmp/plan-capture.3yJIs3/scratch/setup.sh
+write: /tmp/plan-capture.3yJIs3/scratch/run.py
+write: /tmp/plan-capture.3yJIs3/scratch/cases1.json
+edit: /tmp/plan-capture.3yJIs3/scratch/run.py
+edit: /tmp/plan-capture.3yJIs3/scratch/run.py
+write: /tmp/plan-capture.3yJIs3/scratch/setup2.sh
+write: /tmp/plan-capture.3yJIs3/scratch/cases2.json
+write: /tmp/plan-capture.3yJIs3/scratch/seq.py
+write: /tmp/plan-capture.3yJIs3/scratch/zshcheck.py
+write: /tmp/plan-capture.3yJIs3/scratch/stub.sh
+write: /tmp/plan-capture.3yJIs3/scratch/cases3.json
+write: /tmp/plan-capture.3yJIs3/scratch/dots.sh
+write: /tmp/plan-capture.3yJIs3/scratch/cases4.json
+write: /home/user/agenttooling/self/features/hook-allowlist-approval/audit-report.md

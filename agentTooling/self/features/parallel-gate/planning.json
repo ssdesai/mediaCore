@@ -1,0 +1,72 @@
+{
+  "slug": "parallel-gate",
+  "captured_at": "2026-12-01T09:51:42.197363+00:00",
+  "manifest_branches": [
+    "claude/parallel-gate"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "16b41f8e-55eb-5795-9198-ec866cbd764e",
+      "git_branch": "claude/parallel-gate",
+      "selected_by": "pinned",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-12-01",
+      "started_at": "2026-12-01T08:24:04.773000+00:00",
+      "ended_at": "2026-12-01T09:51:39.323000+00:00",
+      "duration_s": 5254
+    }
+  ],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "61e3d211-38d8-4be9-98c0-92f97c9d9ac9",
+    "bc7edafe-d902-459d-ae17-1c67385bf777",
+    "da3db2dd-40cb-4f5b-a3a0-8002ee74a89c"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "16b41f8e-55eb-5795-9198-ec866cbd764e",
+      "agent_id": null,
+      "model": "claude-opus-5-5",
+      "is_sidechain": false,
+      "date": "2026-12-01",
+      "duration_s": 5254,
+      "tokens": {
+        "input": 356,
+        "output": 164136,
+        "cache_read": 50407668,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 328280
+      },
+      "cost_usd": 15.9919176,
+      "rates_applied": {
+        "model": "claude-opus-5-5",
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_creation_5m": 5,
+        "cache_creation_1h": 8,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "manual"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 15.9919176,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 15.9919176,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 5254,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

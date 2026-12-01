@@ -1,0 +1,75 @@
+{
+  "slug": "cloud-claim-moved-cwd",
+  "captured_at": "2026-11-30T05:32:23.541350+00:00",
+  "manifest_branches": [
+    "claude/cloud-claim-moved-cwd"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "6c53acb8-7149-5260-8713-4973984e2214",
+      "git_branch": "claude/cloud-claim-moved-cwd",
+      "selected_by": "pinned",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-11-30",
+      "started_at": "2026-11-30T03:02:56.049000+00:00",
+      "ended_at": "2026-11-30T05:32:19.147000+00:00",
+      "duration_s": 8963
+    }
+  ],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "4e18f366-f0a8-444e-9883-a790d107b882",
+    "686b9fd4-0d6e-454a-9368-801ecd97de75",
+    "aa8dbfe6-efda-4cb8-8575-c2b1056f9d50",
+    "c3f06a1a-3c87-4477-a39c-c7de1f3bd90c",
+    "cd330c11-3202-40c4-8eca-6f26edbc197b",
+    "f4e5e805-fe5b-4d3d-91db-721dd004b83a"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "6c53acb8-7149-5260-8713-4973984e2214",
+      "agent_id": null,
+      "model": "claude-opus-5-5",
+      "is_sidechain": false,
+      "date": "2026-11-30",
+      "duration_s": 8963,
+      "tokens": {
+        "input": 271,
+        "output": 92776,
+        "cache_read": 32050886,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 256841
+      },
+      "cost_usd": 10.3215092,
+      "rates_applied": {
+        "model": "claude-opus-5-5",
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_creation_5m": 5,
+        "cache_creation_1h": 8,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "manual"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 10.3215092,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 10.3215092,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 8963,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

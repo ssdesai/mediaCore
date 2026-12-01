@@ -1,0 +1,83 @@
+{
+  "plan": "02-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "70d52d88-6be1-433f-ac4a-92e48ab48495",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 55,
+  "duration_ms": 483403,
+  "total_cost_usd": 2.8627624999999997,
+  "usage": {
+    "input_tokens": 74,
+    "cache_creation_input_tokens": 142039,
+    "cache_read_input_tokens": 4123346,
+    "output_tokens": 45052
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 4348,
+      "outputTokens": 21,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.00044530000000000004,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 74,
+      "outputTokens": 45052,
+      "cacheReadInputTokens": 4123346,
+      "cacheCreationInputTokens": 142039,
+      "webSearchRequests": 0,
+      "costUSD": 2.8623171999999997,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 19615,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 142039,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 29,
+    "Edit": 2,
+    "Read": 11,
+    "Write": 12
+  },
+  "files_edited": [
+    "/tmp/plan-capture.qQ3Dte/scratch/all.sh",
+    "/tmp/plan-capture.qQ3Dte/scratch/attack.sh",
+    "/tmp/plan-capture.qQ3Dte/scratch/decoy.sh",
+    "/tmp/plan-capture.qQ3Dte/scratch/hook.sh",
+    "/tmp/plan-capture.qQ3Dte/scratch/mk.sh",
+    "/tmp/plan-capture.qQ3Dte/scratch/scope.sh",
+    "/tmp/plan-capture.qQ3Dte/scratch/shadow-re.py",
+    "/tmp/plan-capture.qQ3Dte/scratch/stub-claude",
+    "/tmp/plan-capture.qQ3Dte/scratch/stub-gh",
+    "/tmp/plan-capture.qQ3Dte/scratch/unit.sh",
+    "/tmp/plan-capture.qQ3Dte/scratch/wire.sh",
+    "self/features/owner-brief-scope/audit-report.md"
+  ],
+  "edit_count": 14,
+  "attempts": [
+    {
+      "session_id": "70d52d88-6be1-433f-ac4a-92e48ab48495",
+      "outcome": "complete",
+      "total_cost_usd": 2.8627624999999997,
+      "num_turns": 55,
+      "duration_ms": 483403
+    }
+  ]
+}

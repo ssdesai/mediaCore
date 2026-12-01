@@ -129,6 +129,17 @@ for f in [".zshrc", "notes.txt"]:
     open(os.path.join(LINKED_HOME, f), "w").close()
 os.symlink(LINKED_HOME, os.path.join(ROOT, "link-home"))
 os.symlink("/etc/hosts", os.path.join(ROOT, "dir", "esc"))
+# hook-allowlist-approval: the three approvals of the design's "The defect" (self/DESIGN-2026-
+# 11-19-hook-allowlist.md), each with its link planted at the path bash opens, and beside each
+# a plain file under a name of the same shape. `dir/esc` above is the link `cat dir/[^i]*`
+# reaches. `hid/` holds a link only a pattern that matches hidden names finds.
+for d in ["a >/dev", "b >/dev", "hid"]:      # `a >/dev/null b` is a path of three components
+    os.makedirs(os.path.join(ROOT, d))
+os.symlink("/etc/hosts", os.path.join(ROOT, "a >/dev/null b"))
+os.symlink("/etc/hosts", os.path.join(ROOT, "dir", "`x"))
+for f in ["b >/dev/null c", "dir/`y", "hid/seen.txt"]:
+    open(os.path.join(ROOT, f), "w").close()
+os.symlink("/etc/hosts", os.path.join(ROOT, "hid", ".out"))
 
 # The harness's own entry points, in both spellings: a consuming repo's (plans/gate.sh,
 # agentTooling/check-plans.sh, agentTooling/analysis/*.py) and this checkout's
@@ -180,6 +191,12 @@ import shutil
 for dest in (os.path.join(ROOT, "hooks"), os.path.join(ROOT, "agentTooling", "hooks")):
     shutil.copytree(os.path.dirname(HOOK), dest,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+# Each case runs in a forked child of a server that has the hook loaded, not in a fresh
+# interpreter that recompiles it (self/tests/hook_driver.py, self/features/gate-speed/); the
+# last group below runs cases as Claude Code does too, and holds the two to one answer
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(HOOK))),
+                                "self", "tests"))
+import hook_driver                                                    # noqa: E402
 HOOK_VENDORED = os.path.join(ROOT, "agentTooling", "hooks", os.path.basename(HOOK))
 HOOK = os.path.join(ROOT, "hooks", os.path.basename(HOOK))
 VENDORED_PIN = "agentTooling/analysis/"
@@ -189,12 +206,18 @@ for f in ["x/gate.sh", "x/check-plans.sh", "dir/gate.sh", "fix.toml", "cfg.ini",
 os.symlink(os.path.join(ROOT, "fix.toml"), os.path.join(ROOT, "dir", "ruff.toml"))
 
 
-def decide(payload, root=ROOT, env_root=True, hook=None):
+def hook_env(root=ROOT, env_root=True):
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    # The hook holds an approved git read to its config allowlist (hook-editable-inputs): the
+    # developer's own ~/.gitconfig (a pager, a `!` alias) must not turn an approve row red
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     if env_root:
         env["CLAUDE_PROJECT_DIR"] = root
-    p = subprocess.run([hook or HOOK], input=json.dumps(payload), capture_output=True, text=True,
-                       env=env)
+    return env
+
+
+def decide(payload, root=ROOT, env_root=True, hook=None):
+    p = hook_driver.run(hook or HOOK, json.dumps(payload), hook_env(root, env_root))
     if p.returncode != 0:
         return "ERR"
     if not p.stdout.strip():
@@ -225,9 +248,7 @@ def run_both(cmd):
 
 def hook_output(cmd, cwd=ROOT, root=ROOT):
     payload = {"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": cmd}}
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
-    env["CLAUDE_PROJECT_DIR"] = root
-    p = subprocess.run([HOOK], input=json.dumps(payload), capture_output=True, text=True, env=env)
+    p = hook_driver.run(HOOK, json.dumps(payload), hook_env(root))
     if p.returncode != 0 or not p.stdout.strip():
         return {}
     try:
@@ -247,6 +268,15 @@ def deny_reason_ok(cmd, words=("cd", "own", "absolute")):
     if missing:
         return "reason missing %s: %r" % (missing, reason)
     return "ok"
+
+
+def reason_lacks(cmd, words):
+    """"ok" when the hook denies `cmd` and its reason carries none of `words`."""
+    out = hook_output(cmd)
+    if out.get("permissionDecision") != "deny":
+        return "permissionDecision=%r" % out.get("permissionDecision")
+    present = [w for w in words if w in out.get("permissionDecisionReason", "")]
+    return "reason carries %s" % present if present else "ok"
 
 
 # The git deny's reason must send the reader to the rule and to BOTH ends of the
@@ -276,7 +306,7 @@ ALLOW = [
     "npm test", "npx playwright test --reporter=line",
     "cat dir/inner.txt | grep x | sort | head -3", "du -sh .venv", "stat src/a.py",
     "cat src/a.py > /dev/null; ls", "ls 2> /dev/null", "ls &>/dev/null", "sort -r README.md",
-    "ls src # list it",
+    # `ls src # list it` sat here: a comment is outside the simple line (GRAMMAR_REWRITE below)
     "ls src", "grep -n '=>' src", "grep -n '\\$HOME' README.md", "grep '{' src/a.py",
     "cat 'a$b'", "grep -rn 'x' src 2>&1 | head -5", "cat '$HOME'/x",
     # The second audit's guards: each is one keystroke from a case below and must stay
@@ -287,7 +317,8 @@ ALLOW = [
     "grep -d recurse x src", "grep --directories=recurse x src",
     "find . -H -name '*.py'", "find . -P -name '*.py'",
     "git log --format=%x41", "git log --pretty=format:%H",
-    "ls -- src", "cat [R]EADME.md", "du -sh .venv/bin",
+    # `cat [R]EADME.md` sat between these two: a bracket pattern (GRAMMAR_REWRITE below)
+    "ls -- src", "du -sh .venv/bin",
     "ruff format --check src", "ruff format --diff src",
     ".venv/bin/ruff format --check src", "python -m ruff check src",
 ]
@@ -577,11 +608,12 @@ SWEEP_ALLOW = [
     "python3 agentTooling/analysis/manifest.py a-slug get base",
 ]
 SWEEP_PROMPT = [
-    # item 1: a pattern in a location value
-    "git -C plans/e?il status", "git -C plans/e*l status", "git -C plans/evi[l] status",
-    "git -C plans -C e?il log", "git -C plans/e?il diff --no-index a b",
-    "git -C 'plans/e?il' status", "git --git-dir=plans/e?il/.git log",
-    "git --git-dir plans/e*/.git log", "git --work-tree=pl?ns status",
+    # item 1: a pattern in a location value. The eight unquoted ones prompted here until
+    # hook-allowlist-deny, and are denied now: seven in the grammar by the git deny, which
+    # cannot say where such a command runs (SWEEP_PATTERN_LOCATION_DENY, rows of
+    # GIT_GRAMMAR_DENY below), and the bracket one as a line outside the grammar
+    # (GIT_OUTSIDE_FROM_SWEEP_PROMPT). The quoted one is a literal and keeps its prompt
+    "git -C 'plans/e?il' status",
     # item 5: a settings name the tool does not find by itself
     "ruff check --config fix.toml src/a.py", "ruff --config fix.toml check src",
     "ruff check --config=fix.toml src", "mypy --config-file cfg.ini src/a.py",
@@ -594,6 +626,12 @@ SWEEP_PROMPT = [
     "python3 agentTooling/analysis/capture_planning.py --list-sessions",
     "./gate.sh", "./gate.sh 08", "x/gate.sh", "dir/gate.sh 08", f"{ROOT}/x/gate.sh",
     "x/check-plans.sh --self a-slug", "x/check-plans.sh --anything",
+]
+SWEEP_PATTERN_LOCATION_DENY = [
+    "git -C plans/e?il status", "git -C plans/e*l status",
+    "git -C plans -C e?il log", "git -C plans/e?il diff --no-index a b",
+    "git --git-dir=plans/e?il/.git log",
+    "git --git-dir plans/e*/.git log", "git --work-tree=pl?ns status",
 ]
 SWEEP_VENDORED_PROMPT = [
     "python3 analysis/report.py --self a-slug",
@@ -681,9 +719,10 @@ OPAQUE_NOT_DENIED = [
     ("python3 < src/a.py", "prompt"), ("ls | python3 src/a.py > out", "prompt"),
     ("grep -n 'python3 -c' src", "ALLOW"), ("echo python3 -c foo", "ALLOW"),
     ("grep -n 'for f in x' src", "ALLOW"), ("find . -name for", "ALLOW"),
-    # a quoted `<<` is not a heredoc; it lexes as a punctuation token, which the
-    # approval analysis refuses for its own reasons — a prompt, never a deny
-    ("grep -n '<<' src/a.py", "prompt"),
+    # a quoted `<<` is not a heredoc. It prompted while shlex read the quoted word as a
+    # punctuation token; the reader reads the literal, so it is approved now
+    # (NEWLY_APPROVABLE below, the design's second kind)
+    ("grep -n '<<' src/a.py", "ALLOW"),
     # ── A literal in single quotes is a literal (design 2026-09-18 §5a) ───────
     # The opaque scan stripped a word's outer quotes before asking whether it held a
     # substitution, so a backtick inside single quotes read as one. A `sed` range over
@@ -706,7 +745,7 @@ OPAQUE_NOT_DENIED = [
 # (self/DESIGN-2026-09-17-policy-module.md §4). Each of these sat in a NOT_DENIED list
 # before this feature; the READABLE cases in those lists are untouched.
 UNREADABLE_DENY = [
-    "cat 'x", "git rebase 'main", "cd 'x && ls", "X='/p; cat $X",
+    "cat 'x", "cd 'x && ls", "X='/p; cat $X",
     'echo "unterminated', "ls 'src", "grep -n 'x src",
 ]
 # The two guards the other denies keep hold here too: a heredoc's body and a `#`
@@ -718,7 +757,6 @@ UNREADABLE_NOT_DENIED = [
     ("ls src # don't", "prompt"), ("cat a#<<EOF\ncat 'x\nEOF", "prompt"),
     ("ls src", "ALLOW"), ("cat 'a$b'", "ALLOW"),
     ("echo $'\\''", "prompt"), ("grep $'it\\'s' README.md", "prompt"),
-    ("grep $$'\\'#' README.md", "prompt"),
 ]
 
 PROMPT = [
@@ -785,8 +823,9 @@ PROMPT = [
     "sudo ls", "ls\r", "tee f",
     "cat -- /etc/passwd", "ls " + NUL,
     'ls "$(id)"', "ls $'\\x41'",
-    "ls '>' out", "grep '/usr/lib' src",
-    "ls x#; rm -rf src", "cat README.md#;cat /etc/passwd", "ls src #x\nrm -rf src",
+    # `ls '>' out` sat here: a quoted operator word is a literal (NEWLY_APPROVABLE below)
+    "grep '/usr/lib' src",
+    "ls x#; rm -rf src", "cat README.md#;cat /etc/passwd",
     f"cd {HOME}/.ssh",
     f"cd {os.path.dirname(ROOT)}", f"cd {ROOT}/link-home", "cd /etc",
     f"{HOME}/evil/python -m pytest",
@@ -804,52 +843,34 @@ UNCHAINED_ALLOW = [
 UNCHAINED_PROMPT = [("cat esc", f"{ROOT}/dir")]
 
 # A cd or pushd sharing the command with anything else is denied, whatever else the
-# command does — reads, writes, or shapes the approval analysis would refuse anyway
+# command does — reads, writes, or shapes the approval analysis would refuse anyway. Every
+# row is a line in the grammar: the 23 that were not (a `&`, a line break, a subshell, a
+# substitution, a comment, a heredoc, a `$NAME`, a `~`, a backslash, an ANSI-C quote) are
+# CHAINED_CD_OUTSIDE_GRAMMAR below, each at the verdict the verdict layer gives it
 DENY = [
     f"cd {ROOT} && ls", f"cd {ROOT}; ls", f"cd {ROOT} || ls", f"cd {ROOT} | ls",
-    f"cd {ROOT} & ls", f"ls && cd {ROOT}", f"cd {ROOT}&&ls", f"cd {ROOT};ls",
+    f"ls && cd {ROOT}", f"cd {ROOT}&&ls", f"cd {ROOT};ls",
     f"cd {ROOT}/src && cd {ROOT}/dir", f"pushd {ROOT} && ls",
     f"cd {WT} && .venv/bin/python -m pytest tests -q 2>&1 | tail -30",
     f"cd {ROOT}/src && cat a.py", f"cd '{ROOT}/src' && ls", f'cd "{ROOT}/src"; ls',
     f"cd {ROOT} 2>&1 && ls", f"cd {ROOT} >/dev/null; ls",
-    f"cd {ROOT}\nls", f"cd {ROOT}\n.venv/bin/python -c \"import os\nprint(1)\"",
-    "(cd /etc && cat passwd)", f"(cd {ROOT} && ls) && ls", f"cd {ROOT} && echo $(pwd)",
-    f"x=$(pwd) && cd {ROOT}", f"echo $(cd {ROOT} && pwd) && cd {ROOT}",
-    f"echo $(ls) cd && cd {ROOT}",
-    # a comment holds no command and is not read: a chain before it is still a chain (A), and
-    # so is one after a heredoc's body, however the operator is spelled (F1)
-    f"cd {ROOT}/src && cat a.py # read it", f"cd {ROOT} && ls # it's",
-    f"ls;<<EOF cat\nx\nEOF\ncd {ROOT} && ls", f"cat <<EOF\nx\nEOF\ncd {ROOT} && ls",
-    f"ls&&<<EOF cat\nx\nEOF\ncd {ROOT}; ls",
-    # round 3 (escalations/02-audit-opus.md, cd2): ... and where bash ends the body, at a
-    # terminator it has joined across a line continuation
-    f"cat <<EOF\nx\nEO\\\nF\ncd {ROOT} && ls\nEOF", "cat <<EOF\nx\nEO\\\nF\ncd /tmp && ls\nEOF",
     f"cd {ROOT} && git checkout -b x", f"cd {ROOT} && rm -rf src",
     "cd && ls", "cd - && ls", f"cd {HOME}/.ssh && ls", "cd .worktrees/wt && ls",
     f"cd {ROOT}/../other && ls", f"cd {ROOT}/src || cd /etc; ls",
     f"cd {ROOT}/link-home && ls", f"cd {ROOT}/dir && cat esc",
-    f"cd {ROOT} && cat $HOME/x", "cd /tmp && ls ~",
-    # a `#` inside quotes or behind a backslash is a literal, not a comment, and does not
-    # excuse the chain (hook-hash-chained-cd: the reported command was approved)
+    # a `#` inside quotes is a literal, not a comment, and does not excuse the chain
+    # (hook-hash-chained-cd: the reported command was approved)
     f"cd {ROOT}; grep -n '^#' README.md | head -300; wc -l README.md",
-    f'cd {ROOT} && grep -n "^#" README.md', f"cd {ROOT} && grep -n \\# README.md",
-    f"cd {ROOT} && grep -n '^'\"#\" README.md", f"cd {ROOT} && grep $'#' README.md",
-    f"cd {ROOT} && grep \\$'#' README.md", f"cd {ROOT} && grep $$'#' README.md",
-    f"cd {ROOT} && grep $'a\\\\' README.md",
+    f'cd {ROOT} && grep -n "^#" README.md',
+    f"cd {ROOT} && grep -n '^'\"#\" README.md",
 ]
-# A chain the deny cannot judge — a `#` inside a word (a `#` that starts one is a comment,
-# which the deny skips and DENY above judges around), a `$'…'` escaping a quote — is never
-# approved either: Claude Code's reads fence cannot follow a cd and stops it after any
-# hook approval, so the approval analysis refuses every chained cd and the line goes to
-# the ordinary flow. The `$'…\'…'` rows are lines bash and zsh do run the cd of; the
-# deny leaves them because shlex would end the quote at the escaped one, and the last
-# two are why: zsh reads a comment where bash reads a quoted `#`, and neither runs the
-# `cd` shlex finds in the last.
+# A chain outside the grammar is never approved either: Claude Code's reads fence cannot
+# follow a cd and stops it after any hook approval, so the approval analysis refuses every
+# chained cd. Seven of the eight rows that stood here are sent back with a rewrite now
+# (OTHER_OUTSIDE_GRAMMAR_MOVED); this one, where neither shell runs the `cd` a naive
+# reader finds, still prints nothing
 CHAINED_NOT_APPROVED = [
-    f"cd {ROOT} && ls a#b", f"cd {ROOT}/src && cat a#.py", f"ls # && cd {ROOT}",
-    f"cd {ROOT} && grep $'\\'#' README.md", f"cd {ROOT} && grep $$$'\\'#' README.md",
-    f"cd {ROOT} && grep $'it\\'s' README.md",
-    f"ls $$'a\\' ' # '; cd {ROOT}", f"ls $'a\\'; cd {ROOT} '\\'",
+    f"ls $'a\\'; cd {ROOT} '\\'",
 ]
 # `cd` that is not a chained command: a standalone cd, cd as an argument or inside quotes,
 # a heredoc body, a substitution quoted or not (its cd moves no outer path), a word after a
@@ -858,18 +879,15 @@ NOT_DENIED = [
     (f"x=$(cd {ROOT} && pwd)", "prompt"),
     ("echo $(pwd) cd", "prompt"),
     (f"echo $(echo $(cd {ROOT} && pwd))", "prompt"),
-    (f"cd {ROOT}/src", "ALLOW"), (f"cd {ROOT}/src;", "ALLOW"), (f"cd {ROOT} 2>&1", "ALLOW"),
+    # `cd <root>/src;` sat between these two, approved: a trailing separator is outside the
+    # simple line, and is sent back to be dropped (GRAMMAR_REWRITE below)
+    (f"cd {ROOT}/src", "ALLOW"), (f"cd {ROOT} 2>&1", "ALLOW"),
     ("echo cd && ls", "ALLOW"), ("ls && echo cd", "ALLOW"), ("grep -rn 'cd ' src", "ALLOW"),
     ("grep -n 'cd x && ls' src", "ALLOW"), ("find . -name cd", "ALLOW"),
     ('git commit -m "cd x && ls"', "prompt"), ("cat <<'EOF'\ncd x\nEOF", "prompt"),
     (f'AT="$(cd "$(dirname {ROOT}/x)/.." && pwd)"', "prompt"),
     ("cat a#<<EOF\ncd x\nls\nEOF", "prompt"),
-    # `$'\''` is one quote character, so the `#` after it is a real comment and the
-    # `cd` is never run (an escaped `\$'…'` is a plain single quote: DENY above)
-    ("ls $'\\'' # '; cd src", "prompt"), ("echo $'\\'' # x' && cd src", "prompt"),
-    # bash reads `$$'a\'` as the PID and a plain quote, so the `#` is a comment; zsh
-    # reads a `$` and an ANSI-C quote. A line the two read differently is not judged
-    ("ls $$'a\\' # b'; cd src", "prompt"),]
+]
 
 # A git command that moves a ref, rewrites history or throws work away is denied
 # wherever it sits on the line — after a separator, inside a `$(…)` substitution, or
@@ -900,9 +918,9 @@ GIT_DENY = [
     "git branch new-branch", "git branch -d old", "git branch -D main",
     "git branch --delete old", "git branch -m a b", "git branch -M main",
     "git branch --move a b", "git branch --list --delete old",
-    "ls && git worktree add x", "x=$(git rebase main)", "git status; git stash",
-    "git status && git push --force", "(git clean -fd)", "git stash && ls",
-    "echo $(git branch -D main)", "ls | git rebase main",
+    "ls && git worktree add x", "git status; git stash",
+    "git status && git push --force", "git stash && ls",
+    "ls | git rebase main",
     f"git -C {ROOT} worktree add x", f"git -C {ROOT} branch -D main",
     f"git --git-dir={ROOT}/.git stash", f"git --git-dir {ROOT}/.git rebase main",
     "git -c user.name=x rebase main", "git -c core.pager=less -C /tmp worktree add x",
@@ -947,32 +965,24 @@ GIT_NOT_DENIED = [
     ("git commit -m 'git push --force'", "prompt"), ("git switch main", "prompt"),
     ("git worktree", "prompt"), ("git log --oneline -5", "ALLOW"),
     ("echo 'git rebase'", "ALLOW"), ("echo 'git clean -fd'", "ALLOW"),
-    ("grep -rn 'git worktree add' src", "ALLOW"), ("ls src # git rebase main", "ALLOW"),
-    ("cat <<'EOF'\ngit push --force\nEOF", "prompt"),
-    ("cat a#<<EOF\ngit stash\nEOF", "prompt"),
-    ("cat <<'EOF'\ngit rebase 'main\nEOF", "prompt"),
+    # `ls src # git rebase main` sat here, approved: the comment is sent back to be dropped
+    # (GRAMMAR_REWRITE below), which is no git deny — its reason names no lifecycle rule
+    ("grep -rn 'git worktree add' src", "ALLOW"),
     # `-uq` and `-o<value>` hold no force: a cluster is a force only with an `f` before any `o`
     ("git push -uq origin x", "prompt"), ("git push -ofoo origin x", "prompt"),
     ("git push -u origin x", "prompt"),
     # A comment holds no command, and its quote opens nothing (hook-audit-gaps, A)
-    ("git status # it's", "prompt"), ("git log --oneline -3 # '", "prompt"),
     # The same body as a whole-argument `$(cat <<'EOF' …)`: a message, no command
     ("git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\"", "prompt"),
-    ("git commit -m \"$(cat <<-'EOF'\n\tmsg\n\tEOF\n)\"", "prompt"),
     # round 3: the twins of GIT_AUDIT_DENY's joined-terminator rows that bash does NOT join —
     # a quoted delimiter (the review's twin, and the audit's tc4), and an escaped backslash
     # before the line break. The body runs to the last line and bash runs no push: a prompt
-    ("cat <<'EOF'\nEO\\\nF\ngit push -f origin y\nEOF", "prompt"),
-    ("cat <<'EOF'\nx\nEO\\\nF\ngit push -f origin y\nEOF", "prompt"),
-    ("cat <<\\EOF\nx\nEO\\\nF\ngit push -f origin y\nEOF", "prompt"),
-    ("cat <<EOF\nx\nEO\\\\\nF\ngit push -f origin y\nEOF", "prompt"),
 ]
 # hook-audit-gaps: the gaps the audit of #139 and of humanNetworkMap found in the git deny. A
 # force bundled into short flags (`-fu`), a brace word the deny used to skip (F2: the deny
 # reads braces now, as the approval does), a quote inside a comment (A), and a command AFTER a
 # heredoc's body, however the operator is spelled (F1: the plain `cat <<EOF` among them)
 GIT_AUDIT_DENY = [
-    "git push -fu origin x", "git push -uf origin x", "git push -vfq origin x",
     "git branch {-a,new}", "git worktree {add,list} x", "git branch -D old {a,b}",
     "git branch -D old ';' {a,b}", "git branch -D old \\; {a,b}", "git branch -D old '|' {a,b}",
     "git push origin main # '", "git reset --hard HEAD~1 # '", "git branch -D old # it's",
@@ -1003,7 +1013,6 @@ GIT_AUDIT_DENY = [
     "echo $((1<<2))\ngit push --force origin x\n2", "a[1<<2]=5\ngit stash\n2]=5",
     "cat <<EOF\r\nx\r\nEOF\r\ngit push --force origin x\nEOF",
     "cat <<EOF\nit's\nEOF)\nEOF\ngit push --force origin x",
-    "git commit -m \"$(cat <<'EOF'\na \" b\nEOF\n)\" ; git push --force origin x",
     # nested brace groups and sequences are expanded as bash expands them; past the cap a git
     # command is refused rather than passed on
     "git push --forc{e,{x,y}} origin z", "git push --forc{e..e} origin x",
@@ -1173,7 +1182,6 @@ GIT_AUDIT_DENY = [
     "git commit -m \"$(cat <<'EOF'\nm\nEOF\n)\" ; echo \"$(cat <<E'O'F\nx\"\nEOF\n)\" ; git push -f origin y",
     # ... the controls, denied before the round: the fully quoted and bare twins (q5, c1), and
     # the two a balanced body let the plain reading deny (p1, e7)
-    "echo \"$(cat <<'EOF'\n\"\nEOF\n)\" ; git push -f origin y",
     "echo \"$(cat <<EOF\nx\"\nEOF\n)\" ; git push -f origin y",
     "echo \"$(cat <<E\"O\"F\nx\nEOF\n)\" ; git push -f origin y",
     "echo \"$(cat <<''\nx\n\n)\" ; git push -f origin y",
@@ -1253,45 +1261,17 @@ BASH_REFUSED_GIT_DENY = [first + "\n" + tail for first in BASH_REFUSED_GIT_FIRST
     # line turns nothing on) beside the escaped quote
     "git push -f origin y; echo $'\\'' \"", "shopt -s extglob\ngit add !(x) $'\\''",
 ]
-# round 7 (escalations/06-review-opus.md): what bash parses is NOT that deny, shlex or no
-# shlex — a quoted substitution whose inner double quotes hold an odd quote. Round 6 gave
-# these the git deny; they are back where round 5 had them: the does-not-tokenize deny, which
-# names the quote and decays (self/tests/hook-escalation.sh, 10c), ...
-BASH_PARSED_QUOTE_DENY = [
-    "git commit -m \"$(echo \"it's\")\"", "git commit -m \"$(printf \"%s\" \"don't\")\"",
-    "git commit -m \"`echo \"it's\"`\"", "git commit -m \"${x:-\"it's\"}\"",
-    "git log --grep \"$(echo \"it's\")\" -1",
-]
-# ... or, with a `#` in the raw text, the prompt `does_not_tokenize`'s guard leaves — after a
-# push as well: valid bash no reader here lexes is the BACKLOG's quoted-substitution class,
-# a prompt as before this feature, never an allow. A well-formed ANSI-C line stays a prompt
-BASH_PARSED_PROMPT = [
-    "git commit -m \"$(echo \"it's #1\")\"", "git push -f origin y\necho \"$(echo \"it's #\")\"",
-    "git commit -m $'it\\'s'", "git push -f origin y\necho $'\\''",
-    "echo $'\\'' && git push -f origin y", "echo $'it\\'s' ; git push --force origin x",
-    # ... and bash is not asked about a line that names no git: the prompt it had
-    "ls\necho $'\\'' \"",
-]
-# round 4 (R3-1, the audit's w10 and w14, and x7): a built reading that does not tokenize on a
-# line that names no git takes the deny a plain line with an open quote takes, with its reason
-# — the chained cd and the own assignment bash runs there are in a reading no reader can lex
-TORN_READING_DENY = [
-    "echo \"$(cat <<EOF\nx\nEOF )\" ; cd /tmp && ls\nEOF\n)\"",
-    "echo \"$(cat <<EOF\nx\nEOF )\"; X=/p; cat $X/f\nEOF\n)\"",
-    "ls # x\ncd /tmp && ls\necho '", "cat <<EOF\nx\nEOF\nX=/p; cat $X/f\necho \"",
-    # round 5 (R4-1, the audit's e12): the same deny for a line that holds a whole-argument
-    # head whose delimiter is no plain word and names no git — the chained cd, an own
-    # assignment, and such a head with nothing after it at all
-    "echo \"$(cat <<''\nx\n)\" ; cd /tmp && ls\n\n)\"",
-    "echo \"$(cat <<E'O'F\nx\"\nEOF\n)\" ; X=/p; cat $X/f",
-    "echo \"$(cat <<E-F\nx\nE-F\n)\"",
-    # round 4's two documented over-denies with no git on the line, pinned (round 4's review):
-    # after a heredoc, a quote nested in a later `"$(…)"` with an odd quote of the other kind
-    # inside; a PR body with a line that begins with its own delimiter word and an odd quote
-    # after it. Bash reads both whole
-    "cat <<EOF\nx\nEOF\necho \"$(grep \"don't\" f)\"",
-    "gh pr create --title t --body \"$(cat <<'EOF'\nEOF notes\nit's fine\nEOF\n)\"",
-]
+# round 7 (escalations/06-review-opus.md) took what bash parses out of that deny: a quoted
+# substitution whose inner double quotes hold an odd quote had the does-not-tokenize deny
+# (BASH_PARSED_QUOTE_DENY, five rows) or, with a `#` in the raw text or an ANSI-C quote, a
+# prompt (six of BASH_PARSED_PROMPT). hook-allowlist-deny asks bash about no deny: all
+# eleven name git and are outside the simple line, and are rows of GIT_OUTSIDE_GRAMMAR_DENY
+# below. The one that names no git, `ls⏎echo $'\'' "`, is in OTHER_OUTSIDE_GRAMMAR_MOVED.
+#
+# round 4 (R3-1, the audit's w10 and w14, and x7) and round 5 (R4-1, the audit's e12) denied
+# a built reading that does not tokenize on a line that names no git (TORN_READING_DENY, nine
+# rows). No reading is built now: the nine are in OTHER_OUTSIDE_GRAMMAR_MOVED, at the verdict
+# the verdict layer gives each
 # ... and what is no built reading, or is one that tokenizes: as it was. The usual commit
 # message and PR body, with apostrophes, quotes, backticks and a `$(` in the body; an unquoted
 # delimiter over an odd quote; a comment in doubt read as text; a body that was never placed
@@ -1299,17 +1279,10 @@ TORN_READING_NOT_DENIED = [
     ("git commit -m \"$(cat <<'EOF'\nfix: it's \"quoted\", `ticked` and $(sub)\n\nbody's \"x\nEOF\n)\"", "prompt"),
     ("git commit -m \"$(cat <<'EOF'\nan odd \" here\nEOF\n)\"", "prompt"),
     ("gh pr create --title t --body \"$(cat <<'EOF'\nit's a \"body\nEOF\n)\"", "prompt"),
-    ("git commit -m \"$(cat <<EOF\nan odd \" here\nEOF\n)\"", "prompt"),
-    ("git commit -m \"$(cat <<EOF\nsay \"it's\" ok\nEOF\n)\"", "prompt"),
-    ("git commit -m \"$(cat <<EOF\nmsg\nEOF\n)\" # it's done", "prompt"),
     ("(ls) # it's", "prompt"), ("cat <<EOF\nx\nEOF\n(ls) # it's", "prompt"),
-    ("cat <<EOF\nit's\nEOX", "prompt"), ("git status # it's", "prompt"),
+    ("cat <<EOF\nit's\nEOX", "prompt"),
     # round 5: the usual message under each delimiter a message is written with — `'EOF'`,
     # `"EOF"`, `EOF`, `-EOF`, `-'EOF'` — is where it was, quotes in its body and all
-    ("git commit -m \"$(cat <<\"EOF\"\nit's an odd \" here\nEOF\n)\"", "prompt"),
-    ("git commit -m \"$(cat <<EOF\nit's \"quoted\" and `ticked`\nEOF\n)\"", "prompt"),
-    ("git commit -m \"$(cat <<-EOF\n\tit's \"here\"\n\tEOF\n)\"", "prompt"),
-    ("git commit -m \"$(cat <<-'EOF'\n\tan odd \" here\n\tEOF\n)\"", "prompt"),
     ("gh pr create --title t --body \"$(cat <<\"EOF\"\nit's a \"body\nEOF\n)\"", "prompt"),
     ("gh pr create --title t --body \"$(cat <<-EOF\n\tit's a body\n\tEOF\n)\"", "prompt"),
     ("git commit -m \"$(cat <<'END_OF_MSG'\nit's \"x\nEND_OF_MSG\n)\"", "prompt"),
@@ -1320,21 +1293,195 @@ TORN_READING_NOT_DENIED = [
     ("echo \"$(cat <<<\"x\")\"", "prompt"), ("x=\"$(cat <<EOF | tr a b\nx\nEOF\n)\"", "prompt"),
     ("cat <<E-F\nit's\nE-F", "prompt"), ("cat <<''\nit's\n", "prompt"),
     ("grep -n '\"$(cat <<' README.md", "ALLOW"),
-    # round 6: UNLEXED_GIT_DENY's tails on a line that names NO git keep the verdict they had —
-    # the prompt a `<<` or a `#` in the raw text leaves (`does_not_tokenize`'s two guards),
-    # after a read, a write, a chained cd and an own assignment alike
-    ("ls\necho '#", "prompt"), ("ls\necho '<<", "prompt"),
+    # round 6: UNLEXED_GIT_DENY's tails on a line that names NO git. The ones with a `<<` and a
+    # line break keep the prompt they had (a line carrying a heredoc operator is judged on
+    # the heredoc alone); the four with a `#`, or with no line break, are sent back now and
+    # are in OTHER_OUTSIDE_GRAMMAR_MOVED
+    ("ls\necho '<<", "prompt"),
     ("cat README.md\necho \"$(cat <<EOF", "prompt"),
     ("gh pr create --body \"$(cat <<'EOF'\nx", "prompt"),
-    ("rm -rf self '#", "prompt"), ("touch x '<<", "prompt"),
-    ("cd /tmp && ls\necho '#", "prompt"), ("X=/p; cat $X/f\necho '<<", "prompt"),
+    ("X=/p; cat $X/f\necho '<<", "prompt"),
     # ... and what tokenizes for bash on a line that names git is where it was: a quote in
     # a comment, a placed body holding an odd quote, a body that is never terminated (bash
     # reads it to the end of the line), and `never_judged`'s ANSI-C quote — shlex refuses
     # it and bash reads it, so it excuses the line here as everywhere
-    ("git status # it's", "prompt"), ("git log --oneline -3 # '", "prompt"),
-    ("cat <<'EOF'\ngit rebase 'main\nEOF", "prompt"), ("cat <<EOF\ngit's\nEOX", "prompt"),
-    ("git commit -m $'it\\'s'", "prompt"),
+    ("cat <<EOF\ngit's\nEOX", "prompt"),
+]
+
+# ── hook-allowlist-deny: the deny side reads through the simple line ─────────
+# (self/DESIGN-2026-11-19-hook-allowlist.md §3). A line in the grammar is judged on the
+# commands the reader returns, and a line outside it that names git is denied whole: no
+# reader guesses at it, the deny does not decay (self/tests/hook-escalation.sh, 10c and
+# 10d), and its reason says what put the line outside and how to write it inside, with
+# nothing of the lifecycle's, which is for a ref-moving command the hook has read.
+#
+# "Outside the grammar" and "names git" are asked here of the reader itself and of the
+# test's own copy of the name test, so a row cannot sit in the wrong table.
+import importlib.util
+import re as _re
+_spec = importlib.util.spec_from_file_location(
+    "simple_line", os.path.join(os.path.dirname(HOOK), "simple_line.py"))
+READER = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(READER)
+GIT_NAME_RE = _re.compile(r"(?<![A-Za-z0-9_])git(?![A-Za-z0-9_])")
+GIT_NAME_DROPPED = str.maketrans("", "", "\"'\\")
+LINE_CONTINUATION = "\\\n"
+
+
+def outside_grammar(cmd):
+    return READER.simple_line(cmd) is None
+
+
+def names_git(cmd):
+    return bool(GIT_NAME_RE.search(cmd.replace(LINE_CONTINUATION, "").translate(GIT_NAME_DROPPED)))
+
+
+# The rows that were a prompt, or a deny that decays, and are this deny now (design §6: "34").
+# From GIT_NOT_DENIED, where each was a prompt: a heredoc body that mentions a push, a
+# comment with a quote in it, `<<-'EOF'`, the delimiters bash does not join
+GIT_OUTSIDE_FROM_GIT_NOT_DENIED = [
+    "cat <<'EOF'\ngit push --force\nEOF",
+    "cat a#<<EOF\ngit stash\nEOF",
+    "cat <<'EOF'\ngit rebase 'main\nEOF",
+    "git status # it's",
+    "git log --oneline -3 # '",
+    "git commit -m \"$(cat <<-'EOF'\n\tmsg\n\tEOF\n)\"",
+    "cat <<'EOF'\nEO\\\nF\ngit push -f origin y\nEOF",
+    "cat <<'EOF'\nx\nEO\\\nF\ngit push -f origin y\nEOF",
+    "cat <<\\EOF\nx\nEO\\\nF\ngit push -f origin y\nEOF",
+    "cat <<EOF\nx\nEO\\\\\nF\ngit push -f origin y\nEOF",
+]
+# From TORN_READING_NOT_DENIED, where each was a prompt: a message under a delimiter that is
+# not the canonical `'EOF'`, a comment after one, an ANSI-C quote
+GIT_OUTSIDE_FROM_TORN_READING_NOT_DENIED = [
+    "git commit -m \"$(cat <<EOF\nan odd \" here\nEOF\n)\"",
+    "git commit -m \"$(cat <<EOF\nsay \"it's\" ok\nEOF\n)\"",
+    "git commit -m \"$(cat <<EOF\nmsg\nEOF\n)\" # it's done",
+    "git status # it's",
+    "git commit -m \"$(cat <<\"EOF\"\nit's an odd \" here\nEOF\n)\"",
+    "git commit -m \"$(cat <<EOF\nit's \"quoted\" and `ticked`\nEOF\n)\"",
+    "git commit -m \"$(cat <<-EOF\n\tit's \"here\"\n\tEOF\n)\"",
+    "git commit -m \"$(cat <<-'EOF'\n\tan odd \" here\n\tEOF\n)\"",
+    "git status # it's",
+    "git log --oneline -3 # '",
+    "cat <<'EOF'\ngit rebase 'main\nEOF",
+    "git commit -m $'it\\'s'",
+]
+# From BASH_PARSED_PROMPT, where each was a prompt
+GIT_OUTSIDE_FROM_BASH_PARSED_PROMPT = [
+    "git commit -m \"$(echo \"it's #1\")\"",
+    "git push -f origin y\necho \"$(echo \"it's #\")\"",
+    "git commit -m $'it\\'s'",
+    "git push -f origin y\necho $'\\''",
+    "echo $'\\'' && git push -f origin y",
+    "echo $'it\\'s' ; git push --force origin x",
+]
+# From BASH_PARSED_QUOTE_DENY, where each was the does-not-tokenize deny, which decays
+GIT_OUTSIDE_FROM_BASH_PARSED_QUOTE_DENY = [
+    "git commit -m \"$(echo \"it's\")\"",
+    "git commit -m \"$(printf \"%s\" \"don't\")\"",
+    "git commit -m \"`echo \"it's\"`\"",
+    "git commit -m \"${x:-\"it's\"}\"",
+    "git log --grep \"$(echo \"it's\")\" -1",
+]
+# From GRAMMAR_REWRITE, where it was sent back for its comment alone (and before that sat
+# in GIT_NOT_DENIED, approved)
+GIT_OUTSIDE_FROM_GRAMMAR_REWRITE = [
+    "ls src # git rebase main", "git status # read only", "git diff HEAD -- {src,tests}",
+]
+# From SWEEP_PROMPT, where it prompted (a bracket in a location value), and from
+# LINE_BREAK_REWRITE, where it was sent back for its line break
+GIT_OUTSIDE_FROM_SWEEP_PROMPT = ["git -C plans/evi[l] status"]
+GIT_OUTSIDE_FROM_LINE_BREAK_REWRITE = ['git commit -m "a\nb"\nls']
+# Denied before and denied now, by this rule: from GIT_DENY (a substitution, a subshell) and
+# from UNREADABLE_DENY (an open quote)
+GIT_OUTSIDE_FROM_GIT_DENY = [
+    "x=$(git rebase main)",
+    "(git clean -fd)",
+    "echo $(git branch -D main)",
+]
+GIT_OUTSIDE_FROM_UNREADABLE_DENY = [
+    "git rebase 'main",
+]
+# What the git deny read only at command position, or not at all (self/BACKLOG.md's
+# entries, closed): `!`, `time`, a group, a keyword, a bracket or extglob location, a
+# brace word, a continuation, a background `&`, a second line. And read-only git
+# commands, which are denied with the rest: the rule does not look at the spelling
+GIT_OUTSIDE_NEW = [
+    "! git push -f origin x", "time git push --force origin x", "{ git push -f origin x; }",
+    "if true; then git stash; fi", "git -C se[l]f switch main", "git -C @(self) stash",
+    "git push -f origin {x,y}", "git push origin x \\\n --force", "git push -f origin x &",
+    "git status\ngit push -f origin x", "g\\it stash", "gi\\\nt stash", "git log $HOME",
+    "git commit -m \"a `b` c\"", "git commit -m \"a $ b\"", "git status ;", "git log -1 **",
+    "git status &", "git log --oneline -3 | head -2 &", "git diff a\\ b",
+]
+GIT_OUTSIDE_GRAMMAR_DENY = (
+    GIT_AUDIT_DENY + UNLEXED_GIT_DENY + BASH_REFUSED_GIT_DENY
+    + GIT_OUTSIDE_FROM_GIT_DENY + GIT_OUTSIDE_FROM_UNREADABLE_DENY
+    + GIT_OUTSIDE_FROM_GIT_NOT_DENIED + GIT_OUTSIDE_FROM_TORN_READING_NOT_DENIED
+    + GIT_OUTSIDE_FROM_BASH_PARSED_PROMPT + GIT_OUTSIDE_FROM_BASH_PARSED_QUOTE_DENY
+    + GIT_OUTSIDE_FROM_GRAMMAR_REWRITE + GIT_OUTSIDE_FROM_SWEEP_PROMPT
+    + GIT_OUTSIDE_FROM_LINE_BREAK_REWRITE + GIT_OUTSIDE_NEW)
+GIT_OUTSIDE_GRAMMAR_REASON_WORDS = ("names git", "outside the simple line", "single quotes",
+                                    "<<'EOF'")
+# The reason names the condition, as the reader names it, and the word it stopped at
+GIT_OUTSIDE_CONDITION_CASES = [
+    ("git status # it's", ("an unquoted #",)),
+    ("git commit -m \"$(echo \"it's\")\"", ("a bare $ or backtick inside double quotes",)),
+    ("git rebase 'main", ("a quote left open", "'main")),
+    ("! git push -f origin x", ("a !",)),
+    ("{ git push -f origin x; }", ("a brace",)),
+    ("git log $HOME", ("an unquoted $", "$HOME")),
+    ("git -C se[l]f switch main", ("a bracket", "se[l]f")),
+    ("git status\ngit push -f origin x", ("a line break outside quotes",)),
+    ("git commit -m \"$(cat <<EOF\nmsg\nEOF\n)\"",
+     ("a heredoc substitution that is not the canonical word",)),
+]
+# In the grammar, the table judges the words bash runs (rule 2): an environment prefix is
+# read past, every word that is `git` starts a git command whatever leads it (the cost is the
+# `echo` row), a pattern in a location value makes the command unreadable, and two spellings
+# git accepts are read as git reads them: an abbreviated long option, a short cluster on
+# `checkout` and `switch`. And GIT_AUDIT_DENY's five rows that are in the grammar
+GIT_GRAMMAR_DENY = [
+    "X=1 git push --force origin x", "X=1 Y=2 git reset --hard", "env git push -f origin x",
+    "command git stash", "sudo git rebase main", "xargs git clean -fd",
+    "ls | xargs git branch -D main", "echo git push --force origin x", "nice -n 5 git stash",
+    "git -C se?f switch -c x", "git -C s*f stash", "git --git-dir=se?f/.git rebase main",
+    "git --work-tree se?f reset --hard", "git -C se?f status", "git -C se?f switch main",
+    "git push --force-w origin x", "git push --force-with-l origin x", "git push --forc origin x",
+    "git push origin x --for", "git reset --har", "git reset --ha HEAD~1", "git branch --del old",
+    "git branch --mov a b", "git checkout -qb x", "git checkout -fB x", "git switch -qc x",
+    "git switch -fC x", "/usr/bin/git stash", "ls && /usr/bin/git push --force",
+    "git push -fu origin x",
+    "git push -uf origin x",
+    "git push -vfq origin x",
+    "git commit -m \"$(cat <<'EOF'\na \" b\nEOF\n)\" ; git push --force origin x",
+    "echo \"$(cat <<'EOF'\n\"\nEOF\n)\" ; git push -f origin y",
+    # from BRACE_PROMPT, where it prompted: a branch named by a quoted brace word
+    "git branch '{-a,-v}'",
+] + SWEEP_PATTERN_LOCATION_DENY
+# ... and what those readings must not sweep up: `git` inside a quoted word is no word that
+# is `git`, a quoted pattern is a literal, and an unambiguous prefix of a read-only option
+# or a cluster with no branch letter is what it was
+GIT_GRAMMAR_NOT_DENIED = [
+    ("echo 'git push --force origin x'", "ALLOW"), ("grep -rn 'git stash' src", "ALLOW"),
+    ("git log --oneline -3", "ALLOW"), ("git checkout -q main", "prompt"),
+    ("git switch -q main", "prompt"), ("git push --follow-tags origin x", "prompt"),
+    ("git reset --soft HEAD~1", "prompt"), ("git branch --show-current", "ALLOW"),
+    ("X=1 git status", "prompt"), ("ls git", "ALLOW"),
+]
+# The two conditions no Bash line can be refused for: a payload that is no text never reaches
+# the reader as a line, and the last is the reader's fallback for a character it has no rule
+# for, which no character has (every printable ASCII one is admitted or has its own condition)
+CONDITIONS_NO_LINE_REACHES = {READER.NOT_TEXT, READER.OTHER_CHARACTER}
+# One row per class of line the grammar refuses (§1's conditions, as the reader names them):
+# none is approved, whatever else it gets. Each would be a read if the shape were not there
+OUTSIDE_GRAMMAR_NOT_APPROVED = [
+    "ls $HOME", "ls `pwd`", "ls a\\ b", "ls src # list it", "ls src &", "(ls src)", "ls {src,tests}",
+    "cat [R]EADME.md", "! ls src", "ls src <<< x", "ls 3> out", "ls src\nls tests", "ls 'src",
+    "ls \"$HOME\"", "ls \"a\\\nb\"", "cat =ls", "ls ~x", "ls src/**", "*s src", "ls src ;",
+    "time ls src", "a=b=c ls", "a+=b ls", "2>&1 ls src", "X=a=b ls", "ls \"$(cat <<EOF\nx\nEOF\n)\"",
+    "\"$(cat <<'EOF'\nls\nEOF\n)\"", "ls \x01", "ls \u00e9", "ls a\x00b", "ls " + "a" * 20001,
 ]
 
 # ── git's global options, on BOTH sides (design 2026-09-18 §5b) ──────────────
@@ -1458,22 +1605,11 @@ PLANTED_GITDIR_CASES = [
     (f"git -C {REAL_WT} --git-dir={PLANT} log", REAL, REAL, "prompt"),
 ]
 
-# An assignment at command position followed by its own `$NAME` later on the line: the
-# path is decided at run time, the reads fence cannot check it, and the literal is always
-# available (design 2026-09-16 §3.7). Denied wherever the pair sits.
-ASSIGN_DENY = [
-    "X=/p; cat $X/f", "X=/p; cat ${X}/f", "export X=/p; ls $X",
-    "X=/p && cat $X/f", "DIR=/tmp; sed -n 1p $DIR/f", "X=/p | cat $X",
-    f"R={ROOT}; ls $R/src", f"R={ROOT}\nls $R/src",
-    f"R={ROOT}; sed -n 1,5p $R/README.md; grep -n x $R/src/a.py",
-    f"export R={ROOT}; cat ${{R}}/README.md",
-    # a substitution inside the assigned word keeps the assign-then-use reason (round 4)
-    'X="$(pwd)"; cat $X/f', 'X="`pwd`"; cat $X/f', 'X="a$(pwd)"; cat $X/f',
-    # round 3 (escalations/02-audit-opus.md, R2-3): the use is looked for in every reading of
-    # the line, as the assignment is — here the pair sits past a `#` that starts no comment,
-    # and after a body bash ends at a joined terminator
-    "a=(x)#b; X=/p; cat $X/f", "cat <<EOF\nEO\\\nF\nX=/p; cat $X/f\nEOF",
-]
+# An assignment at command position followed by its own `$NAME` later on the line had a
+# shape deny of its own (design 2026-09-16 §3.7) until hook-allowlist-deny. Its fifteen rows
+# (ASSIGN_DENY) are all outside the grammar, for the `$` if nothing else, and are
+# ASSIGN_OUTSIDE_GRAMMAR below: the variable rewrite says the same thing, to inline the
+# literal, and decays where the shape deny did not (design 2026-11-19 §7, decision 2).
 # The shapes that merely look like it. An assignment with no use of its own name, an
 # environment prefix on a command (which is not an assignment at command position), a
 # variable nobody assigned on this line, a quoted `$`, and the three guards the other two
@@ -1485,24 +1621,23 @@ ASSIGN_NOT_DENIED = [
     ("echo $(pwd)", "prompt"),
     ("cat <<'EOF'\nX=/p; cat $X\nEOF", "prompt"),
     ("cat a#<<EOF\nX=/p; cat $X\nEOF", "prompt"),
-    ("ls src # X=/p; cat $X", "prompt"),
     (f'AT="$(cd "$(dirname {ROOT}/x)/.." && pwd)"', "prompt"),
 ]
-# The deny's reason has to name the correction, as the other two do
-ASSIGN_REASON_WORDS = ("inline", "literal", "run time")
 
-# Simple brace lists are expanded before the path checks, as bash expands them
+# A brace group is outside the simple line, so the nine rows that expanded one are sent back
+# with the expansion (GRAMMAR_REWRITE below). What stays approved is the brace bash never
+# expands: the one inside a wholly single-quoted word.
 BRACE_ALLOW = [
-    "ls {src,tests}", "cat {src/a.py,README.md}", "ls {src,tests}/*.py", f"ls {ROOT}/{{src,tests}}",
-    "wc -l {src,tests}/*.py | sort", "ls src/{a,b}.py", "head -5 README.md {src/a.py,tests/test_a.py}",
-    "grep -n x {src,tests}", "git diff HEAD -- {src,tests}", "grep '{a,b}' src/a.py",
+    "grep '{a,b}' src/a.py",
 ]
 # Each expansion is checked, and anything but a simple unquoted list still refuses
 BRACE_PROMPT = [
     "cat {/etc/passwd,}", f"cat {{{HOME}/.ssh/id_rsa,README.md}}",
     "cat {src/a.py,/etc/passwd}", "cat {src/a.py,dir/esc}", "ls {src,link-home}/",
     "cat {src/a.py,~/.zshrc}", "sed -{n,i} 5p README.md", "sort -{r,o}x README.md",
-    "sort --{output,x}=out.txt README.md", "git branch '{-a,-v}'",
+    "sort --{output,x}=out.txt README.md",
+    # (`git branch '{-a,-v}'` sat here: the quoted word is a literal, so the line creates a
+    # branch of that name, and the git deny reads it now. A row of GIT_GRAMMAR_DENY)
     # A comma-less group and a sequence expression are braces bash itself leaves alone,
     # so there is nothing to expand and nothing to rewrite: they keep prompting.
     "cat {src/a.py}", "cat {a..c}", "find . -exec rm {} \\;",
@@ -1557,8 +1692,10 @@ CHDIR_REWRITE_WORDS = ("cd <absolute path>",)
 # a line carrying a heredoc is judged on the heredoc alone, as every other deny here is.
 LINE_BREAK_REWRITE = ["ls\nrm -rf /", "ls src\nls tests", "ls src \\\n tests",
                       # A quoted newline does not excuse an unquoted one after it: the
-                      # walk resets its state at the closing quote.
-                      'git commit -m "a\nb"\nls']
+                      # walk resets its state at the closing quote. (`git commit -m
+                      # "a⏎b"⏎ls` stood here: it names git, and is a row of
+                      # GIT_OUTSIDE_FROM_LINE_BREAK_REWRITE.)
+                      'echo "a\nb"\nls']
 LINE_BREAK_REWRITE_WORDS = ("one call per line",)
 # One write per Bash call (design §2): a sequence with at least one approved member and
 # at least one the hook can only ask about is sent back to be run as one call each. An
@@ -1580,6 +1717,116 @@ MIXED_REWRITE_WORDS = ("approved", "run alone")
 SLEEP_REWRITE = ["sleep 30", "sleep 5m", "/bin/sleep 1", "ls && sleep 60",
                  "sleep 600 && ls", "sleep 1; git status"]
 SLEEP_REWRITE_WORDS = ("nobody polls", "background", "notification")
+
+# ── The approval reads the simple line (self/DESIGN-2026-11-19-hook-allowlist.md §1, §6) ──
+# `command_allowed` reads through hooks/simple_line.py, so a shape that was approved and is
+# outside that grammar is sent back, its reason naming the rewrite. The first eleven rows are
+# the design's §6: they sat in ALLOW and BRACE_ALLOW. The rest are the other shapes of §1's
+# table "What is approved today and falls outside". Each row: the line, the words its reason
+# must carry, the first of them the offending word as written (None where the reason names
+# no word).
+GRAMMAR_COMMENT_WORDS = ("description", "single-quote")
+GRAMMAR_BRACE_WORDS = ("Expand it yourself",)
+GRAMMAR_BRACKET_WORDS = ("name the file", "`*`")
+GRAMMAR_BACKSLASH_WORDS = ("single-quote",)
+GRAMMAR_AMPERSAND_WORDS = ("background",)
+GRAMMAR_SEPARATOR_WORDS = ("drop the separator",)
+GRAMMAR_DOUBLE_STAR_WORDS = ("find", "-name")
+GRAMMAR_EQUALS_WORDS = ("quote it", "path")
+GRAMMAR_REWRITE = [
+    ("ls src # list it", None, GRAMMAR_COMMENT_WORDS),                 # moved from ALLOW
+    ("cat [R]EADME.md", "[R]EADME.md", GRAMMAR_BRACKET_WORDS),         # moved from ALLOW
+    # nine of BRACE_ALLOW's ten, each told its expansion
+    ("ls {src,tests}", "{src,tests}", GRAMMAR_BRACE_WORDS + ("`src tests`",)),
+    ("cat {src/a.py,README.md}", "{src/a.py,README.md}",
+     GRAMMAR_BRACE_WORDS + ("`src/a.py README.md`",)),
+    ("ls {src,tests}/*.py", "{src,tests}/*.py", GRAMMAR_BRACE_WORDS + ("`src/*.py tests/*.py`",)),
+    # (the root's path may be longer than a reason quotes, so this row asserts no word)
+    (f"ls {ROOT}/{{src,tests}}", None, GRAMMAR_BRACE_WORDS),
+    ("wc -l {src,tests}/*.py | sort", "{src,tests}/*.py",
+     GRAMMAR_BRACE_WORDS + ("`src/*.py tests/*.py`",)),
+    ("ls src/{a,b}.py", "src/{a,b}.py", GRAMMAR_BRACE_WORDS + ("`src/a.py src/b.py`",)),
+    ("head -5 README.md {src/a.py,tests/test_a.py}", "{src/a.py,tests/test_a.py}",
+     GRAMMAR_BRACE_WORDS + ("`src/a.py tests/test_a.py`",)),
+    ("grep -n x {src,tests}", "{src,tests}", GRAMMAR_BRACE_WORDS + ("`src tests`",)),
+    # the rest of §1's table. (Three rows that name git left for GIT_OUTSIDE_FROM_GRAMMAR_REWRITE
+    # with hook-allowlist-deny: `git diff HEAD -- {src,tests}`, `git status # read only` and
+    # `ls src # git rebase main`.)
+    (f"cd {ROOT}/src;", None, GRAMMAR_SEPARATOR_WORDS),                # moved from NOT_DENIED
+    ("cat src/a#b", "src/a#b", GRAMMAR_COMMENT_WORDS),
+    ("grep -n \\# README.md", "\\#", GRAMMAR_BACKSLASH_WORDS),
+    ("ls src\\ dir", "src\\ dir", GRAMMAR_BACKSLASH_WORDS),
+    ("ls src &", None, GRAMMAR_AMPERSAND_WORDS),
+    ("ls src;", None, GRAMMAR_SEPARATOR_WORDS),
+    ("ls src ; ", None, GRAMMAR_SEPARATOR_WORDS), ("ls ; ; ls", None, GRAMMAR_SEPARATOR_WORDS),
+    ("; ls src", None, GRAMMAR_SEPARATOR_WORDS), ("ls src &&", None, GRAMMAR_SEPARATOR_WORDS),
+    ("ls src/**", "src/**", GRAMMAR_DOUBLE_STAR_WORDS),
+    ("cat =x", "=x", GRAMMAR_EQUALS_WORDS),
+    ("cat =python3", "=python3", GRAMMAR_EQUALS_WORDS),
+    # two shapes on one line are two corrections
+    ("ls {src,tests}; # both", "{src,tests}",
+     GRAMMAR_BRACE_WORDS + GRAMMAR_COMMENT_WORDS + GRAMMAR_SEPARATOR_WORDS),
+    # a backslash before an operator character: the word it stands for is approvable now
+    # (NEWLY_APPROVABLE below), so the line is told to quote it. Moved from
+    # AUTHORING_NOT_DENIED, where it prompted.
+    ("echo a \\> b", "\\>", GRAMMAR_BACKSLASH_WORDS),
+]
+# The reason is given only to a line that would be approved once rewritten: the same shape on
+# a line the hook would not approve anyway keeps the verdict it had, as the tables above pin
+# row by row (`ls x#; rm -rf src`, `find . -exec rm {} \\;`, `cat {/etc/passwd,}`, `ls ;; ls`).
+GRAMMAR_NOT_REWRITTEN = [
+    ("rm -rf src # tidy", "prompt"), ("cat /etc/passwd # read it", "prompt"),
+    # a comment the old reader could not read as words never left the line approved
+    ("ls src # it's a list", "prompt"), ("ls src # (both)", "prompt"), ("ls src # a; b", "prompt"),
+    ("cat [h]id/.out", "prompt"), ("cat dir/es[c]", "prompt"), ("rm src/a.py &", "prompt"),
+    ("cat /etc/passwd;", "prompt"), ("cat link-home/**", "prompt"), ("ls ||| cat", "prompt"),
+    ("cat =x > out", "prompt"),
+]
+# The three lines of the design's "The defect", each approved on main while bash opened the
+# planted link, and the three shapes today's reader approved that one shell or another reads
+# as something else. None is approved; the controls beside the links are.
+DEFECT_NOT_APPROVED = [
+    "cat 'a >/dev/null b'", "cat dir/[^i]*", 'cat "dir/\\`x"',
+    "ls src &", "ls src;", "cat =python3",
+]
+DEFECT_PROMPT = ["cat 'a >/dev/null b'", "cat dir/[^i]*", 'cat "dir/\\`x"']
+DEFECT_CONTROLS = ["cat 'b >/dev/null c'", 'cat "dir/\\`y"', "cat dir/inner.txt"]
+# A pattern is confined when every path it matches, hidden names included, resolves inside the
+# root, wherever the word starts: an absolute pattern was judged as a literal path on main,
+# and a hidden link is what a session with `dotglob` set would reach.
+PATTERN_PROMPT = [f"cat {ROOT}/dir/*", f"head {ROOT}/d?r/esc", "cat hid/*", "wc -l hid/?out",
+                  f"ls {ROOT}/link-home/*"]
+PATTERN_ALLOW = ["cat hid/seen.txt", "cat hid/s*", f"cat {ROOT}/src/*.py", "ls src/?.py"]
+# The three kinds of line the design's §1 names as newly approvable, each a literal the reader
+# reads exactly where a raw-text test refused it: a `<` or `>` inside double quotes, a quoted
+# word made of operator characters, and a read-only git line holding the word `case` or a
+# quoted `$(`. Four of these rows sat in a prompting table (NOTES.md lists them).
+NEWLY_APPROVABLE = [
+    'grep "a<b" README.md', 'echo "a > b"', 'grep -n "x >> y" src/a.py',
+    "grep ';' README.md", "grep '>' README.md", "grep -n '<<' src/a.py", "ls '>' out",
+    "grep -rn '&&' src", 'grep "|" README.md',
+    "git log --grep case -1", "git log --grep '$(x)' -1", "git log --grep 'a`b' -1",
+]
+# ... and each is still subject to every per-command rule
+NEWLY_APPROVABLE_STILL_JUDGED = [
+    ('grep "a<b" /etc/passwd', "prompt"), ("cat ';' dir/esc", "prompt"),
+    ("git log --grep case --output=/tmp/x", "prompt"), ('rm "a<b"', "prompt"),
+    ("git push origin '$(x)'", "prompt"),
+]
+# What today's rules refuse by how a word was WRITTEN stays refused: a brace anywhere but in a
+# wholly single-quoted word, a `/dev/null` target that is quoted, a word that de-quotes to a
+# leading `~`, an empty word. And a quoted `*` is still judged by what it would match as a
+# pattern, as `value_confined` always has: more than the shell opens, never less.
+WRITTEN_PROMPT = [
+    "ls '*'", "ls 'dir/*'", 'cat "link-home/*"',
+    'git show "stash@{0}"', 'ls "{src,tests}"', 'grep "{a,b}" src/a.py', "grep '{'\"a\"'}' src/a.py",
+    "ls > '/dev/null'", 'ls 2> "/dev/null"', "ls > /dev/nul'l'",
+    "ls '~x'", 'ls "~"', "ls ''", 'cat ""',
+    # a single-quoted group is a literal, and is still refused for what its expansion would
+    # name, as the old reader refused it
+    "cat '{src/a.py,/etc/passwd}'", "grep x '{README.md,/etc/passwd}'", "sort '-{r,o}x' README.md",
+    "ls '{src,~}'",
+]
 
 # ── The ASK class: read, and not vouched for (design §1, §5) ─────────────────
 # The analysis read these and cannot say they are safe — an unknown program, a write, a
@@ -1647,8 +1894,10 @@ AUTHORING_NOT_DENIED = [
     ("python3 gen.py > out.txt", "prompt"),
     ("git commit -m \"$(cat <<'EOF'\nthe message\nEOF\n)\"", "prompt"),
     ("cat <<'EOF'\nhello\nEOF", "prompt"), ("cat <<'EOF' | tee\nhello\nEOF", "prompt"),
-    ('echo "a > b"', "prompt"), ("echo 'a > b'", "ALLOW"), ("echo a \\> b", "prompt"),
-    ("grep '>' README.md", "prompt"),
+    # a quoted `>` is a literal the reader reads exactly, so the two that prompted are
+    # approved now (NEWLY_APPROVABLE below); none of the three was ever a shell-authored file
+    ('echo "a > b"', "ALLOW"), ("echo 'a > b'", "ALLOW"),
+    ("grep '>' README.md", "ALLOW"),
     ("echo x 2>&1", "ALLOW"), ("echo x >&2", "prompt"), ("printf x 1>&2", "prompt"),
     ("echo x > /dev/null", "ALLOW"), ("echo x > /dev/stderr", "prompt"),
     ("echo x > /dev/tty", "prompt"), ("echo x >> /dev/stdout", "prompt"),
@@ -1660,8 +1909,8 @@ AUTHORING_NOT_DENIED = [
     ("mkdir d", "prompt"), ("rm f", "prompt"), ("ln -s a b", "prompt"),
     # the heredoc's body is data: redirects, `sed -i` and `tee f` in it are text
     ("cat <<'EOF'\n> a quote\necho a > f\nsed -i s/a/b/ f\ntee f\nEOF", "prompt"),
-    # a `#` on the judged text means the line is not judged, as for every other rewrite
-    ("echo x > f # note", "prompt"), ("cat > f <<'EOF' # c\nx\nEOF", "prompt"),
+    # (two rows with a comment stood here, prompts: a comment sets no line aside now, and
+    # they are in OTHER_OUTSIDE_GRAMMAR_MOVED, denied as the shell-authored files they are)
     ("echo x", "ALLOW"),
 ]
 # The member as written, so a line with several commands says which one to rewrite
@@ -1672,6 +1921,107 @@ AUTHORING_MEMBER_CASES = [
     ("echo x | tee f", "`tee f`"),
     ("sed -i 's/a/b/' README.md", "`sed -i 's/a/b/' README.md`"),
 ]
+
+# ── hook-allowlist-deny: the rows the verdict layer answers now ──────────────
+# Outside the grammar, a line that names no git gets the verdict layer and nothing else
+# (design §3, rule 4): the chained-cd deny and the own-assignment deny do not read it. Each
+# row below sat in one of the old tables, named beside it, and is pinned at what it gets
+# now: the verdict, and for a deny the words of the reason that says how to rewrite it. None
+# is approved. A deny here is a rewrite: it counts toward the escalation and decays, where
+# the shape deny the row had did not (design §7, decision 2).
+PROMPTS = None      # the row prints nothing: there is no reason to read
+# The 23 rows of DENY that are outside the grammar (design §6: "38" with the 15 below)
+CHAINED_CD_OUTSIDE_GRAMMAR = [
+    (f"cd {ROOT} & ls", "prompt", PROMPTS),
+    (f"cd {ROOT}\nls", "DENY", LINE_BREAK_REWRITE_WORDS),
+    (f"cd {ROOT}\n.venv/bin/python -c \"import os\nprint(1)\"", "DENY", OPAQUE_REASON_WORDS),
+    ("(cd /etc && cat passwd)", "prompt", PROMPTS),
+    (f"(cd {ROOT} && ls) && ls", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT} && echo $(pwd)", "DENY", MIXED_REWRITE_WORDS),
+    (f"x=$(pwd) && cd {ROOT}", "DENY", MIXED_REWRITE_WORDS),
+    (f"echo $(cd {ROOT} && pwd) && cd {ROOT}", "DENY", MIXED_REWRITE_WORDS),
+    (f"echo $(ls) cd && cd {ROOT}", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT}/src && cat a.py # read it", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT} && ls # it's", "DENY", MIXED_REWRITE_WORDS),
+    (f"ls;<<EOF cat\nx\nEOF\ncd {ROOT} && ls", "DENY", OPAQUE_REASON_WORDS),
+    (f"cat <<EOF\nx\nEOF\ncd {ROOT} && ls", "prompt", PROMPTS),
+    (f"ls&&<<EOF cat\nx\nEOF\ncd {ROOT}; ls", "DENY", OPAQUE_REASON_WORDS),
+    (f"cat <<EOF\nx\nEO\\\nF\ncd {ROOT} && ls\nEOF", "prompt", PROMPTS),
+    ("cat <<EOF\nx\nEO\\\nF\ncd /tmp && ls\nEOF", "prompt", PROMPTS),
+    (f"cd {ROOT} && cat $HOME/x", "DENY", VAR_REWRITE_WORDS),
+    ("cd /tmp && ls ~", "DENY", TILDE_REWRITE_WORDS),
+    (f"cd {ROOT} && grep -n \\# README.md", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT} && grep $'#' README.md", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT} && grep \\$'#' README.md", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT} && grep $$'#' README.md", "DENY", VAR_REWRITE_WORDS),
+    (f"cd {ROOT} && grep $'a\\\\' README.md", "DENY", MIXED_REWRITE_WORDS),
+]
+# The 15 rows of ASSIGN_DENY, all of them
+ASSIGN_OUTSIDE_GRAMMAR = [
+    ("X=/p; cat $X/f", "DENY", VAR_REWRITE_WORDS),
+    ("X=/p; cat ${X}/f", "DENY", VAR_REWRITE_WORDS),
+    ("export X=/p; ls $X", "DENY", VAR_REWRITE_WORDS),
+    ("X=/p && cat $X/f", "DENY", VAR_REWRITE_WORDS),
+    ("DIR=/tmp; sed -n 1p $DIR/f", "DENY", VAR_REWRITE_WORDS),
+    ("X=/p | cat $X", "DENY", VAR_REWRITE_WORDS),
+    (f"R={ROOT}; ls $R/src", "DENY", VAR_REWRITE_WORDS),
+    (f"R={ROOT}\nls $R/src", "DENY", LINE_BREAK_REWRITE_WORDS),
+    (f"R={ROOT}; sed -n 1,5p $R/README.md; grep -n x $R/src/a.py", "DENY", VAR_REWRITE_WORDS),
+    (f"export R={ROOT}; cat ${{R}}/README.md", "DENY", VAR_REWRITE_WORDS),
+    ('X="$(pwd)"; cat $X/f', "DENY", VAR_REWRITE_WORDS),
+    ('X="`pwd`"; cat $X/f', "DENY", VAR_REWRITE_WORDS),
+    ('X="a$(pwd)"; cat $X/f', "DENY", VAR_REWRITE_WORDS),
+    ("a=(x)#b; X=/p; cat $X/f", "DENY", VAR_REWRITE_WORDS),
+    ("cat <<EOF\nEO\\\nF\nX=/p; cat $X/f\nEOF", "prompt", PROMPTS),
+]
+# The rest, by the table each sat in. Every one of the first group was a prompt and is a deny
+# that names a rewrite: a comment, a heredoc and a quote in doubt set no line aside any more
+OTHER_OUTSIDE_GRAMMAR_MOVED = [
+    # CHAINED_NOT_APPROVED (prompts; the eighth row is still one, and still there)
+    (f"cd {ROOT} && ls a#b", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT}/src && cat a#.py", "DENY", MIXED_REWRITE_WORDS),
+    (f"ls # && cd {ROOT}", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT} && grep $'\\'#' README.md", "DENY", MIXED_REWRITE_WORDS),
+    (f"cd {ROOT} && grep $$$'\\'#' README.md", "DENY", VAR_REWRITE_WORDS),
+    (f"cd {ROOT} && grep $'it\\'s' README.md", "DENY", MIXED_REWRITE_WORDS),
+    (f"ls $$'a\\' ' # '; cd {ROOT}", "DENY", VAR_REWRITE_WORDS),
+    # NOT_DENIED (prompts): the `cd` is behind a comment bash reads and is never run, and
+    # the raw-text rewrite does not know it
+    ("ls $'\\'' # '; cd src", "DENY", CHDIR_REWRITE_WORDS),
+    ("echo $'\\'' # x' && cd src", "DENY", CHDIR_REWRITE_WORDS),
+    ("ls $$'a\\' # b'; cd src", "DENY", VAR_REWRITE_WORDS),
+    # ASSIGN_NOT_DENIED, UNREADABLE_NOT_DENIED, PROMPT, BASH_PARSED_PROMPT (prompts)
+    ("ls src # X=/p; cat $X", "DENY", VAR_REWRITE_WORDS),
+    ("grep $$'\\'#' README.md", "DENY", VAR_REWRITE_WORDS),
+    ("ls src #x\nrm -rf src", "DENY", LINE_BREAK_REWRITE_WORDS),
+    ("ls\necho $'\\'' \"", "DENY", LINE_BREAK_REWRITE_WORDS),
+    # TORN_READING_NOT_DENIED (prompts)
+    ("ls\necho '#", "DENY", LINE_BREAK_REWRITE_WORDS),
+    ("cd /tmp && ls\necho '#", "DENY", LINE_BREAK_REWRITE_WORDS),
+    ("rm -rf self '#", "DENY", UNREADABLE_REASON_WORDS),
+    ("touch x '<<", "DENY", UNREADABLE_REASON_WORDS),
+    # AUTHORING_NOT_DENIED (prompts)
+    ("echo x > f # note", "DENY", AUTHORING_REWRITE_WORDS),
+    ("cat > f <<'EOF' # c\nx\nEOF", "DENY", AUTHORING_REWRITE_WORDS),
+    # AUTHORING_BEHIND_SHAPE_DENIES, where the own-assignment deny answered first
+    ("X=/p; echo x > $X/f", "DENY", AUTHORING_REWRITE_WORDS),
+    # TORN_READING_DENY, all nine: denied for a reading no reader could lex, and a prompt
+    # now except for the one a line break sends back
+    ("echo \"$(cat <<EOF\nx\nEOF )\" ; cd /tmp && ls\nEOF\n)\"", "prompt", PROMPTS),
+    ("echo \"$(cat <<EOF\nx\nEOF )\"; X=/p; cat $X/f\nEOF\n)\"", "prompt", PROMPTS),
+    ("ls # x\ncd /tmp && ls\necho '", "DENY", LINE_BREAK_REWRITE_WORDS),
+    ("cat <<EOF\nx\nEOF\nX=/p; cat $X/f\necho \"", "prompt", PROMPTS),
+    ("echo \"$(cat <<''\nx\n)\" ; cd /tmp && ls\n\n)\"", "prompt", PROMPTS),
+    ("echo \"$(cat <<E'O'F\nx\"\nEOF\n)\" ; X=/p; cat $X/f", "prompt", PROMPTS),
+    ("echo \"$(cat <<E-F\nx\nE-F\n)\"", "prompt", PROMPTS),
+    ("cat <<EOF\nx\nEOF\necho \"$(grep \"don't\" f)\"", "prompt", PROMPTS),
+    ("gh pr create --title t --body \"$(cat <<'EOF'\nEOF notes\nit's fine\nEOF\n)\"",
+     "prompt", PROMPTS),
+]
+OUTSIDE_GRAMMAR_MOVED = (CHAINED_CD_OUTSIDE_GRAMMAR + ASSIGN_OUTSIDE_GRAMMAR
+                         + OTHER_OUTSIDE_GRAMMAR_MOVED)
+CHAINED_CD_OUTSIDE_COUNT = 23
+ASSIGN_OUTSIDE_COUNT = 15
 
 WT_CASES = [(f"cat {ROOT}/README.md", "prompt"), ("cat frontend/tests/x.spec.ts", "ALLOW"),
             (f"cd {ROOT}", "prompt"), (f"cd {ROOT} && ls", "DENY")]
@@ -1721,7 +2071,7 @@ group("denies every chained cd", [(c, "DENY") for c in DENY], run)
 group("does not deny cd that is not chained", NOT_DENIED, run)
 group("never approves a chained cd the deny cannot judge",
       [(c, "prompt") for c in CHAINED_NOT_APPROVED], run)
-group("approves simple brace lists", [(c, "ALLOW") for c in BRACE_ALLOW], run)
+group("approves a brace bash never expands", [(c, "ALLOW") for c in BRACE_ALLOW], run)
 group("refuses brace bypasses", [(c, "prompt") for c in BRACE_PROMPT], run)
 group("denies every ref-moving git shape", [(c, "DENY") for c in GIT_DENY], run)
 group("does not deny read-only git or an unjudgeable line", GIT_NOT_DENIED, run)
@@ -1740,13 +2090,8 @@ else:
 group("a read-only git in a planted git directory prompts; the root and its worktree do not",
       [((c, cwd, root), want) for c, cwd, root, want in PLANTED_GITDIR_CASES],
       lambda t: run(t[0], cwd=t[1], root=t[2]))
-group("denies an assignment whose own $NAME is used later on the line",
-      [(c, "DENY") for c in ASSIGN_DENY], run)
 group("does not deny an assignment nobody dereferences, or an env prefix",
       ASSIGN_NOT_DENIED, run)
-group("the assignment deny says to inline the literal",
-      [(c, "ok") for c in ["X=/p; cat $X/f"]],
-      lambda c: deny_reason_ok(c, ASSIGN_REASON_WORDS))
 group("deny names the fix", [(c, "ok") for c in [f"cd {ROOT} && ls"]], deny_reason_ok)
 group("the git deny names LIFECYCLE rule 2 and both feature scripts",
       [(c, "ok") for c in ["git worktree add x", "git push --force"]],
@@ -1799,6 +2144,34 @@ group("the reason names the member as written",
 group("the mixed sequence names the approved member and the one to run alone",
       [(c, "ok") for c in ["grep x f && git commit -m m"]],
       lambda c: deny_reason_ok(c, ("grep x f", "approved", "git commit -m m", "run alone")))
+# ── The approval reads the simple line ───────────────────────────────────────
+group("sends back a shape that was approved and is outside the simple line",
+      [(c, "DENY") for c, _word, _words in GRAMMAR_REWRITE], run)
+group("... with a reason naming the rewrite",
+      [((c, words), "ok") for c, _word, words in GRAMMAR_REWRITE],
+      lambda cw: deny_reason_ok(cw[0], cw[1]))
+group("... and the word as written",
+      [((c, word), "ok") for c, word, _words in GRAMMAR_REWRITE if word],
+      lambda cw: deny_reason_ok(cw[0], ("`%s`" % cw[1],)))
+group("the same shape on a line the hook would not approve keeps its prompt",
+      GRAMMAR_NOT_REWRITTEN, run)
+group("a comment that names a git command is denied with nothing of the lifecycle's",
+      [(c, "ok") for c in ["ls src # git rebase main"]],
+      lambda c: reason_lacks(c, GIT_REASON_WORDS))
+group("never approves a line of the design's defect, its link planted, or `&`, a trailing `;`, `=name`",
+      [(c, False) for c in DEFECT_NOT_APPROVED], lambda c: run(c) == "ALLOW")
+group("the three planted-link lines prompt", [(c, "prompt") for c in DEFECT_PROMPT], run)
+group("... and the same shapes naming a plain file are approved",
+      [(c, "ALLOW") for c in DEFECT_CONTROLS], run)
+group("a pattern is confined by every path it matches, absolute or hidden",
+      [(c, "prompt") for c in PATTERN_PROMPT], run)
+group("... and a pattern that stays inside, or a quoted one, is approved",
+      [(c, "ALLOW") for c in PATTERN_ALLOW], run)
+group("approves the three kinds of literal the reader reads exactly",
+      [(c, "ALLOW") for c in NEWLY_APPROVABLE], run)
+group("... each still subject to the per-command rules", NEWLY_APPROVABLE_STILL_JUDGED, run)
+group("keeps refusing what today's rules refuse by how a word was written",
+      [(c, "prompt") for c in WRITTEN_PROMPT], run)
 # ASK prints nothing, as it always did: no `ask` decision, no JSON, no reason.
 group("the read-and-unsafe class prints nothing", [(c, "prompt") for c in ASK_CASES], run)
 
@@ -1815,15 +2188,6 @@ group("captured output, the commit heredoc, quotes, non-file targets and other w
       "are not a shell-authored file", AUTHORING_NOT_DENIED, run)
 
 
-def reason_lacks(cmd, words):
-    """"ok" when the hook denies `cmd` and its reason carries none of `words`."""
-    out = hook_output(cmd)
-    if out.get("permissionDecision") != "deny":
-        return "permissionDecision=%r" % out.get("permissionDecision")
-    present = [w for w in words if w in out.get("permissionDecisionReason", "")]
-    return "reason carries %s" % present if present else "ok"
-
-
 # Judged BEFORE the opaque shapes: `tee f <<'EOF'` was the opaque deny on main (a heredoc
 # into something other than `cat`), and its rewrite is the Write tool, not a script in the
 # scratchpad. A heredoc into an interpreter is still the opaque deny, output file or not.
@@ -1834,12 +2198,12 @@ group("a heredoc into an interpreter is still the opaque deny, output file or no
       [(c, "ok") for c in ["python3 - <<EOF > f\nprint(1)\nEOF",
                            "python3 <<'EOF' >> out.txt\nprint(1)\nEOF"]],
       lambda c: deny_reason_ok(c, OPAQUE_REASON_WORDS))
-# The three shape denies in main() still run first: a line that is one of them AND
-# authors a file gets that shape's reason, not the Write/Edit one ("never see" is only in
-# SHELL_AUTHORING_REWRITE_REASON).
+# The shape denies in main() still run first: a line in the grammar that is one of them
+# AND authors a file gets that shape's reason, not the Write/Edit one ("never see" is only
+# in SHELL_AUTHORING_REWRITE_REASON). The own-assignment row that stood beside this one is
+# in OTHER_OUTSIDE_GRAMMAR_MOVED: that deny is gone, and the line is a shell-authored file
 AUTHORING_BEHIND_SHAPE_DENIES = [
     (f"cd {ROOT} && echo x > f", ("cd", "own", "absolute")),
-    ("X=/p; echo x > $X/f", ASSIGN_REASON_WORDS),
 ]
 
 
@@ -1849,7 +2213,7 @@ def shape_deny_wins(case):
     return got if got != "ok" else reason_lacks(cmd, ("never see",))
 
 
-group("the chained-cd and own-assignment denies still win over a shell-authored file",
+group("the chained-cd deny still wins over a shell-authored file",
       [(cw, "ok") for cw in AUTHORING_BEHIND_SHAPE_DENIES], shape_deny_wins)
 
 # The replay the design's claim rests on: every command in the fixture, with the verdict
@@ -1877,29 +2241,48 @@ group("does not judge an unbalanced quote inside a heredoc body or behind a #",
 group("the unreadable deny names the quote",
       [(c, "ok") for c in ["cat 'x", "ls 'src"]],
       lambda c: deny_reason_ok(c, UNREADABLE_REASON_WORDS))
-group("denies a built reading that does not tokenize, on a line that names no git",
-      [(c, "DENY") for c in TORN_READING_DENY], run)
-group("... with the reason that names the quote",
-      [(c, "ok") for c in TORN_READING_DENY],
-      lambda c: deny_reason_ok(c, UNREADABLE_REASON_WORDS))
-group("denies a line that names git and does not tokenize, whatever << or # it holds",
-      [(c, "DENY") for c in UNLEXED_GIT_DENY], run)
-group("... as a git command that cannot be read: the git deny's reason, not the quote's",
-      [(c, "ok") for c in UNLEXED_GIT_DENY + ["git push -f origin y\necho '"]],
-      lambda c: deny_reason_ok(c, GIT_REASON_WORDS))
-group("denies a line that names git, that no reading judges and that bash refuses, ANSI-C quote or not",
-      [(c, "DENY") for c in BASH_REFUSED_GIT_DENY], run)
-group("... as a git command that cannot be read: the git deny's reason",
-      [(c, "ok") for c in BASH_REFUSED_GIT_DENY],
-      lambda c: deny_reason_ok(c, GIT_REASON_WORDS))
-group("a line bash parses is not that deny: the does-not-tokenize deny round 5 gave it",
-      [(c, "DENY") for c in BASH_PARSED_QUOTE_DENY], run)
-group("... with the reason that names the quote, and nothing of the git deny's",
-      [(c, "ok") for c in BASH_PARSED_QUOTE_DENY],
-      lambda c: deny_reason_ok(c, UNREADABLE_REASON_WORDS) if deny_reason_ok(
-          c, UNREADABLE_REASON_WORDS) != "ok" else reason_lacks(c, GIT_REASON_WORDS))
-group("... or the prompt it had, with a # in its text or an ANSI-C quote bash reads",
-      [(c, "prompt") for c in BASH_PARSED_PROMPT], run)
+group("outside the grammar, a line that names no git gets the verdict layer: each moved row "
+      "at its new verdict",
+      [(c, want) for c, want, _words in OUTSIDE_GRAMMAR_MOVED], run)
+group("... each row is outside the grammar and names no git",
+      [(c, (True, False)) for c, _want, _words in OUTSIDE_GRAMMAR_MOVED],
+      lambda c: (outside_grammar(c), names_git(c)))
+group("... each deny with the reason that names its rewrite",
+      [((c, words), "ok") for c, want, words in OUTSIDE_GRAMMAR_MOVED if want == "DENY"],
+      lambda cw: deny_reason_ok(cw[0], cw[1]))
+group("... every row is a deny with its words or a prompt with none",
+      [((want, words is PROMPTS), True) for _c, want, words in OUTSIDE_GRAMMAR_MOVED],
+      lambda pair: pair in (("DENY", False), ("prompt", True)))
+group("... and the design's 38 are all there: 23 chained cds and 15 own assignments",
+      [((len(CHAINED_CD_OUTSIDE_GRAMMAR), len(ASSIGN_OUTSIDE_GRAMMAR)),
+        (CHAINED_CD_OUTSIDE_COUNT, ASSIGN_OUTSIDE_COUNT))], lambda counts: counts)
+group("outside the grammar, a line that names git is denied whole",
+      [(c, "DENY") for c in GIT_OUTSIDE_GRAMMAR_DENY], run)
+group("... each row is outside the grammar and names git",
+      [(c, (True, True)) for c in GIT_OUTSIDE_GRAMMAR_DENY],
+      lambda c: (outside_grammar(c), names_git(c)))
+group("... with a reason that says the line is outside and names the rewrites, and nothing of "
+      "the lifecycle's",
+      [(c, "ok") for c in GIT_OUTSIDE_GRAMMAR_DENY],
+      lambda c: deny_reason_ok(c, GIT_OUTSIDE_GRAMMAR_REASON_WORDS) if deny_reason_ok(
+          c, GIT_OUTSIDE_GRAMMAR_REASON_WORDS) != "ok" else reason_lacks(c, GIT_REASON_WORDS))
+group("... and the condition that put it outside, with the word it stopped at",
+      [(cw, "ok") for cw in GIT_OUTSIDE_CONDITION_CASES],
+      lambda cw: deny_reason_ok(cw[0], cw[1]))
+group("in the grammar, the git table judges the words bash runs: behind a prefix or a wrapper, "
+      "a pattern location, an abbreviated option, a short cluster",
+      [(c, "DENY") for c in GIT_GRAMMAR_DENY], run)
+group("... each row is in the grammar, and denied with the git deny's reason",
+      [(c, (False, "ok")) for c in GIT_GRAMMAR_DENY],
+      lambda c: (outside_grammar(c), deny_reason_ok(c, GIT_REASON_WORDS)))
+group("... and a quoted git, a read-only prefix or a cluster with no branch letter is what it was",
+      GIT_GRAMMAR_NOT_DENIED, run)
+group("no line outside the grammar is approved, one row per class the reader refuses",
+      [(c, (True, False)) for c in OUTSIDE_GRAMMAR_NOT_APPROVED],
+      lambda c: (outside_grammar(c), run(c) == "ALLOW"))
+group("... and every condition the reader defines has its row",
+      [(sorted(set(READER.CONDITIONS) - {READER.refusal(c) for c in OUTSIDE_GRAMMAR_NOT_APPROVED}
+                   - CONDITIONS_NO_LINE_REACHES), [])], lambda missing: missing)
 group("does not deny the usual message, a reading that tokenizes or one the walk did not build",
       TORN_READING_NOT_DENIED, run)
 group("worktree session stays in its tree", WT_CASES, lambda c: run(c, cwd=WT, root=WT))
@@ -1913,6 +2296,16 @@ group("both denies fire without a root or a cwd",
       [({"tool_name": "Bash", "tool_input": {"command": "git worktree add x"}}, "DENY"),
        ({"tool_name": "Bash", "tool_input": {"command": f"cd {ROOT} && ls"}}, "DENY")],
       lambda p: decide(p, env_root=False))
+# The real process (self/features/gate-speed/): every case above ran in a forked child of a
+# server holding the hook loaded; these run the hook exactly as Claude Code does as well — a
+# fresh process, the JSON on stdin, the decision on stdout — under both hooks, and the two
+# paths must print the same thing, so the fork cannot drift from the real one unseen
+E2E_CASES = ["ls src", f"cd {ROOT} && ls", "git reset --hard", "rm -rf src", "cat $X", "git status",
+             "cat ~/x", "python3 - <<'EOF'\nprint(1)\nEOF", "cat agentTooling/analysis/report.py"]
+group("the forked driver answers what the real process does (exit code and stdout)",
+      [((h, c), None) for h in (HOOK, HOOK_VENDORED) for c in E2E_CASES],
+      lambda hc: hook_driver.parity(hc[0], json.dumps(
+          {"tool_name": "Bash", "cwd": ROOT, "tool_input": {"command": hc[1]}}), hook_env()))
 sys.exit(1 if fails else 0)
 PY
 pass_rc=$?

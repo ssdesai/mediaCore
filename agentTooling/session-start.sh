@@ -86,6 +86,12 @@ START_CMD="${TOOL_PREFIX}feature-start.sh ${SELF_ARG}<slug>"
 # The cloud restart case (self/features/cloud-off-branch-remedy/): a reclaimed container
 # comes back cloned on the base, not on the feature's branch. One fixed line, no manifest
 # scan — naming every started branch would cost a manifest read per feature on every start.
+# The light path for a change to the BACKLOG file alone (self/features/start-light-path,
+# item 5): no feature record, no gate, no review — said wherever a start is offered.
+# In the cloud the start needs the branch named (feature-start.sh's CLOUD_BRANCH_PREFIX).
+BACKLOG_BRANCH_ARG=""
+if profile_is_cloud; then BACKLOG_BRANCH_ARG=" --branch claude/<slug>"; fi
+BACKLOG_LINE="a change to ${BACKLOG_LABEL} and nothing else needs no feature record: cut its branch with ${TOOL_PREFIX}feature-start.sh ${SELF_ARG}<slug> --backlog${BACKLOG_BRANCH_ARG}, commit the edit, and open the PR with ${TOOL_PREFIX}feature-close.sh ${SELF_ARG}<slug> --backlog, which refuses any other file (${DOC_PREFIX}$LIFECYCLE_DOC)"
 CONTINUING_LINE="if you are continuing a feature already started on another branch, this container is not on it: the platform restarted it on $BASE_BRANCH. A fresh session launched on that branch is the fix — never check it out, and never commit or push $BASE_BRANCH yourself (${DOC_PREFIX}$LIFECYCLE_DOC)"
 
 if ! profile_check >/dev/null; then
@@ -118,11 +124,13 @@ elif profile_is_cloud; then
   elif [[ -z "$BRANCH" || "$BRANCH" == "$BASE_BRANCH" ]]; then
     say "this container is one feature's checkout. Start it with $START_CMD --branch <name>: the start cuts <name> off origin/$BASE_BRANCH — never create a branch yourself (${DOC_PREFIX}$LIFECYCLE_DOC)"
     say "$CONTINUING_LINE"
+    say "$BACKLOG_LINE"
   else
     say "this container is one feature's checkout, on '$BRANCH'. Start it with $START_CMD, run here: the feature's branch IS '$BRANCH' — no worktree, and no other branch created or pushed. Do not check out $BASE_BRANCH or make a branch per slug; that is the local layout (${DOC_PREFIX}$LIFECYCLE_DOC)"
   fi
 elif [[ "$BRANCH" == "$BASE_BRANCH" ]]; then
   say "the primary checkout. Start a feature with $START_CMD: it makes branch <slug> and the worktree .worktrees/<slug>, and the feature is built there, not here (${DOC_PREFIX}$LIFECYCLE_DOC)"
+  say "$BACKLOG_LINE"
 else
   say "no started feature names '${BRANCH:-this checkout}'. Features start from the primary checkout on $BASE_BRANCH with $START_CMD (${DOC_PREFIX}$LIFECYCLE_DOC)"
 fi

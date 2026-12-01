@@ -42,16 +42,19 @@ push [-u] origin <branch>` of the started feature's own branch (the current bran
 tracked manifest's `branches[0]`, read from the manifest committed at `HEAD`), run from the
 project root with no `-C` or other global option and nothing else on the line (chained with
 anything it is sent back to run alone, and piped it prompts), since a container is reclaimed with what it never
-pushed; every other push still goes to the human.
+pushed; every other push still goes to the human. A git command is approved only when every
+key of the effective git config is one the hook's allowlist names (identity, colour, the
+common defaults); under a config holding a pager, a `!` alias, a custom diff driver or a
+key the hook has not met, it prompts.
 
 **Sent back with a rewrite.** Rewrite it as the reason says rather than retrying it;
-`pushd` and a subshell are denied too.
+`pushd` is denied as `cd` is, and a subshell is outside the simple line and never approved.
 
 | Shape | Example | The rewrite |
 |---|---|---|
 | a `cd` or `pushd` chained with another command | `cd src && ls` | `cd <absolute path>` as its own call, then the command |
-| an assignment whose own `$NAME` is used later on the line | `X=/p; cat $X/f` | inline the literal — you still have it, two words earlier |
-| a `$NAME` or `${NAME}` the shell will expand, anywhere in a word — the special and positional parameters (`$?`, `$$`, `$1`) included | `grep x $FILE`, `ls "$HOME/f"`, `cat $1` | inline the literal |
+| a git command on a line outside the simple line: a `$`, a backtick, a comment, a subshell or group, a line break, a brace or bracket, a backslash or an open quote anywhere on the line | `git commit -m "fix $x"`, `git status # note`, `git log "$(cat f)"`, `git commit -m "$(cat <<EOF …)"` | single-quote the word, or write the message as the heredoc word, `-m "$(cat <<'EOF'` … `EOF` on its own line … `)"`; one line, no comment; run a substitution first and write its output in. Denied every time: it never becomes a prompt |
+| a `$NAME` or `${NAME}` the shell will expand, anywhere in a word — the special and positional parameters (`$?`, `$$`, `$1`) included, and a name assigned earlier on the same line | `grep x $FILE`, `ls "$HOME/f"`, `cat $1`, `X=/p; cat $X/f` | inline the literal |
 | a `~` | `ls ~/x` | write the absolute path |
 | a `..` component in a path | `cat ../x`, `ls a/../b` | write the path from the project root |
 | a bare or relative `cd` | `cd src`, `cd` | `cd <absolute path>` |
@@ -67,23 +70,31 @@ pushed; every other push still goes to the human.
 | a sequence mixing approved reads with one command the human must judge | `grep x f && git commit -m m` | run the reads on their own — they are approved — and the other alone |
 | a `sleep`, anywhere on the line | `sleep 60`, `ls && sleep 5` | nobody polls: run the long command in the background and wait for the notification it sends when it exits (`ORCHESTRATION.md`) |
 | a file authored through the shell: `echo`/`printf` redirected to a path, `cat`/`tee` fed a heredoc, a herestring or an `echo` with output to a path, `sed -i` | `cat >> f <<'EOF'`, `echo x > f`, `sed -i 's/a/b/' f` | the Write tool for a new file or a whole rewrite, the Edit tool for a change — an append is an Edit on the file's last lines |
+| a comment, on a line that would otherwise be approved | `ls src # list it` | drop the comment: the Bash call's `description` carries the note |
+| a `#` inside an unquoted word, on such a line | `git log -3 a#b` | single-quote the word |
+| a simple brace group, on such a line | `ls {src,tests}` | expand it yourself: `ls src tests` |
+| a bracket pattern, on such a line | `cat [R]EADME.md` | name the file, or use `*` / `?` |
+| a backslash outside quotes, on such a line | `ls a\ b`, `echo a \> b` | single-quote the word |
+| a lone `&`, on such a line | `ls src &` | the Bash tool's `run_in_background`, one command per call |
+| a separator with no command on one side, on such a line | `ls src;` | drop the separator |
+| `**`, on such a line | `ls src/**` | `find <dir> -name '<pattern>'`, or one `*` |
+| a word starting with `=`, on such a line | `cat =python3` | quote it, or write the path |
 
 Exempt: a heredoc feeding `cat` is a literal string, not code (`git commit -m "$(cat
-<<'EOF' … EOF)"` is the shape Claude Code itself uses), as is a `$(…)` that is a whole
-argument rather than part of a path. The heredoc's body ends only at a line holding the
-delimiter alone, as in bash (leading tabs stripped under `<<-`, and with an unquoted
-delimiter a line that ends in a `\` joined to the next one first, as bash joins it: `EO\`
-then `F` is the line `EOF`); `EOF)` is body text, and a
-body the hook cannot place that way is read as commands, never as a message. What follows
-the body is policed like any other command, and a comment is no command (an apostrophe in
-one hides nothing; a `#` inside a word, as in `a#b`, is a literal and hides nothing either).
-A force push is `--force`, `--force-with-lease`, `-f` or any bundle of
-short flags holding `f` (`-fu`, `-uf`), denied wherever the rows apply, and a brace group is
-expanded before a git command is judged (`--forc{e,x}`, a nested group, a `{a..c}` sequence).
+<<'EOF' … EOF)"` is the shape Claude Code itself uses, and the one substitution the simple
+line holds), as is a `$(…)` that is a whole argument rather than part of a path, on a line
+that names no git. A force push is `--force`, `--force-with-lease`, `-f`, any bundle of
+short flags holding `f` (`-fu`, `-uf`) or an abbreviation of the long options
+(`--force-w`), denied wherever the rows apply: behind an environment prefix or a wrapper
+too (`X=1 git push …`, `env git push …`).
 After two such denials in one session the policy
-stops correcting and asks the human instead; under a batch runner it prints nothing then,
+stops correcting and asks the human instead (the chained `cd` on a line otherwise written
+plainly, and the git row, never do: they are denied every time); under a batch runner it prints nothing then,
 and the executor has a scratch directory of its own (`RUNNER.md` → "The executor's
-environment").
+environment"). The last nine rows are about what is approved, not what is denied: the
+approval reads one small shell language (words, single and double quotes, `*` and `?`,
+`&&` `||` `;` `|`, `2>&1`, an output to `/dev/null`), and a read written in it is approved
+where the same read written with one of those shapes is sent back to be written plainly.
 
 **Handed to the human.** One write per Bash call, and nothing else on the line: reads go
 in their own calls, where they are approved with no prompt, so the one thing the human
@@ -93,7 +104,10 @@ captured output (`pytest > out.log`), a copy, a move. A file whose content you w
 the command is not theirs to approve: author files with the Write and Edit tools, never
 through the shell, wherever the file is. A subprocess write is checked against neither
 the repo's `Edit` allow rules nor its deny rules, so it is sent back. Write each file
-once: compose the final content, then write it.
+once: compose the final content, then write it. A line that names a feature's `rulings.md`,
+a file under the policy's own `hooks/` directory or a `.git` directory's `config` or `hooks/`,
+and is not a read, is always the human's — asked whatever the permission mode, and refused
+under a headless runner: change those with the Edit tool, which asks first.
 
 ## Closing a feature
 
@@ -102,6 +116,13 @@ After a feature's review comes back `Verdict: clean`, run `feature-close.sh` (wi
 opens is the expected outcome of a clean round, and the repository owner has authorized it
 as a standing rule (`LIFECYCLE.md` → step 5). An escalated verdict is a new round, never a
 close.
+
+A change to the repo's BACKLOG file and nothing else takes the light path instead:
+`feature-start.sh [--self] <slug> --backlog` (with `--branch claude/<slug>` in a cloud
+container) cuts the branch and writes no feature record, and `feature-close.sh [--self]
+<slug> --backlog` opens the PR only when the diff touches that file alone — no gate, no
+review round, no capture (`LIFECYCLE.md` → "A backlog-only change"). Anything more is an
+ordinary feature.
 
 ## Delegate briefs
 

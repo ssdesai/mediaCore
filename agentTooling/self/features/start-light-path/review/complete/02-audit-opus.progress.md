@@ -1,0 +1,10 @@
+write: /tmp/plan-capture.Pr5UlI/scratch/setup.sh
+write: /tmp/plan-capture.Pr5UlI/scratch/cases.sh
+edit: /tmp/plan-capture.Pr5UlI/scratch/cases.sh
+write: /tmp/plan-capture.Pr5UlI/scratch/c24.sh
+edit: /tmp/plan-capture.Pr5UlI/scratch/c24.sh
+write: /tmp/plan-capture.Pr5UlI/scratch/pin.sh
+write: /tmp/plan-capture.Pr5UlI/scratch/f3.sh
+write: /tmp/plan-capture.Pr5UlI/scratch/basepin.sh
+edit: /tmp/plan-capture.Pr5UlI/scratch/basepin.sh
+write: /home/user/agentTooling/self/features/start-light-path/audit-report.md

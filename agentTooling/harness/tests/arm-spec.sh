@@ -113,7 +113,7 @@ bad_shape() {
   local out rc
   out="$(lib_call harness_check_arm_spec_paths "$1" "$2")"; rc=$?
   (( rc != 0 )) || return 1
-  [[ -z "${3-}" ]] || grep -qF -- "$3" <<<"$out"
+  [[ -z "${3-}" ]] || grep >/dev/null -F -- "$3" <<<"$out"
 }
 
 PATHS_OK="$(jq -cn --arg ao "$ARM_OLD" --arg an "$ARM_NEW" --arg po "$PATH_OLD" --arg pn "$PATH_NEW" \

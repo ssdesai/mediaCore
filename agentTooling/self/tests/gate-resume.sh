@@ -30,15 +30,29 @@ set -uo pipefail
 #   K8. a check whose command line changed (a level gate's expected-red flags) re-runs;
 #   K9. a `git write-tree` that fails runs everything (never skips on an unknown tree);
 #  K10. with no git at all, everything runs every time and no state is written.
+#
+# self/gate.sh runs its checks GATE_JOBS at a time (self/features/parallel-gate), so its
+# scenarios run twice: at GATE_JOBS=1, the sequential gate, with every assertion above as
+# written; and at GATE_JOBS=PARALLEL_JOBS, where all four stubs start at once. There a run
+# log's order is the scheduler's, so each assertion compares the SET of checks that ran
+# (sorted), and the kill waits until c1, c2 and c4 are recorded — every check but the
+# hanging one — so K1 and K2 are exact: all four started, three recorded, and the resumed
+# run runs c3 alone. K2c's report order is the label order in both. The template gate is
+# sequential and runs once.
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/gate-resume.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd -P)"
-unset GATE_RESUME GATE_EXPECTED_RED GATE_DEFERRED
+unset GATE_RESUME GATE_EXPECTED_RED GATE_DEFERRED GATE_JOBS
 
 # How long the test waits for the hanging check to start, in tenths of a second
 HANG_WAIT_TENTHS=300
+# The self gate's second pass: every stub check at once
+SEQUENTIAL_JOBS=1
+PARALLEL_JOBS=4
+# The checks a parallel kill waits to see recorded (state file names) before it kills
+PARALLEL_KILL_AFTER="c1 unit_tests_fast c4"
 STUB="$TMP/stub.sh"
 RUN_LOG="$TMP/run.log"
 HANG_PID="$TMP/hang.pid"
@@ -88,7 +102,17 @@ stub_gate() {
 }
 export GATE_TEST_STUB="$STUB"
 
-log_line() { tr '\n' ' ' < "$RUN_LOG" 2>/dev/null | sed 's/ *$//'; }
+# log_line — the checks the last run started: in order, or, while SCENARIO_JOBS > 1 (when
+# the order is the scheduler's), as a sorted set
+log_line() {
+  if (( ${SCENARIO_JOBS:-$SEQUENTIAL_JOBS} > SEQUENTIAL_JOBS )); then
+    sort < "$RUN_LOG" 2>/dev/null | tr '\n' ' ' | sed 's/ *$//'
+  else
+    tr '\n' ' ' < "$RUN_LOG" 2>/dev/null | sed 's/ *$//'
+  fi
+}
+# parallel — status 0 while the scenarios run the self gate at PARALLEL_JOBS
+parallel() { (( ${SCENARIO_JOBS:-$SEQUENTIAL_JOBS} > SEQUENTIAL_JOBS )); }
 index_sum() { shasum -a 256 "$1/.git/index" | awk '{print $1}'; }
 state_dirs() { find "$1" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' '; }
 verdict() { awk '/^# VERDICT/{getline; print; exit}' "$1" 2>/dev/null; }
@@ -111,10 +135,22 @@ kill_gate() {
     [[ -s "$HANG_PID" ]] && break
     sleep 0.1
   done
+  if parallel; then
+    for (( i = 0; i < HANG_WAIT_TENTHS; i++ )); do
+      recorded_all "$KILL_STATE" $PARALLEL_KILL_AFTER && break
+      sleep 0.1
+    done
+  fi
   kill -9 "$gpid" 2>/dev/null
   [[ -s "$HANG_PID" ]] && kill -9 "$(cat "$HANG_PID")" 2>/dev/null
   wait "$gpid" 2>/dev/null
   return 0
+}
+
+# recorded_all <state dir> <name>... — status 0 when each name has a state record
+recorded_all() {
+  local state="$1" name; shift
+  for name in "$@"; do ls "$state"/*/"$name" >/dev/null 2>&1 || return 1; done
 }
 
 # scenarios <kind> <gate-rel> <report-rel> <state-rel> <source-gate> <header-regex> <ignore>
@@ -141,19 +177,27 @@ scenarios() {
   check "$kind: the stub gate replaced the checks block" \
     'grep -q "GATE_TEST_STUB" "$G" && [[ "$(grep -c "GATE_TEST_STUB" "$G")" == 4 ]]'
 
+  # The sequential gate is killed during c3 with c4 not started; the parallel one with all
+  # four started and every one but c3 recorded (kill_gate waits for it)
+  local started_at_kill="c1 c2 c3" resumed_runs="c3 c4" c4_at_kill='! ls "$state"/*/c4 >/dev/null 2>&1'
+  if parallel; then
+    started_at_kill="c1 c2 c3 c4"; resumed_runs="c3"; c4_at_kill='ls "$state"/*/c4 >/dev/null 2>&1'
+  fi
+  KILL_STATE="$state"
   kill_gate "$G" GATE_RESUME=1
-  check "K1a. $kind: killed during c3 — c1, c2, c3 had started (got '$(log_line)')" \
-    '[[ "$(log_line)" == "c1 c2 c3" ]]'
+  check "K1a. $kind: killed during c3 — $started_at_kill had started (got '$(log_line)')" \
+    '[[ "$(log_line)" == "$started_at_kill" ]]'
   check "K1b. $kind: one tree's state, c1 and the sanitised 'unit tests/fast' recorded, c3 not" \
     '[[ "$(state_dirs "$state")" == 1 ]] && ls "$state"/*/c1 >/dev/null 2>&1 && ls "$state"/*/unit_tests_fast >/dev/null 2>&1 && ! ls "$state"/*/c3 >/dev/null 2>&1'
+  check "K1e. $kind: ... c4 recorded exactly when it had ended before the kill" "$c4_at_kill"
   check "K1c. $kind: the real index is byte-identical, the staged change still staged" \
     '[[ "$(index_sum "$R")" == "$before_index" ]] && [[ "$(git -C "$R" diff --cached --name-only)" == staged.txt ]]'
   check "K1d. $kind: the gate's report and state leave git status as it was" \
     '[[ "$(git -C "$R" status --porcelain)" == "$before_status" ]]'
 
   run_gate "$G" GATE_RESUME=1; local rc=$?
-  check "K2a. $kind: resumed on the same tree, it runs from c3 (got '$(log_line)', rc $rc)" \
-    '[[ "$(log_line)" == "c3 c4" && $rc -eq 0 ]]'
+  check "K2a. $kind: resumed on the same tree, it runs only $resumed_runs (got '$(log_line)', rc $rc)" \
+    '[[ "$(log_line)" == "$resumed_runs" && $rc -eq 0 ]]'
   check "K2b. $kind: ... says which checks it reused" 'grep -q "c1.*resumed" "$TMP/out"'
   check "K2c. $kind: ... and its report is complete, in order, all checks passed" \
     '[[ "$(grep "^## " "$report" | tr "\n" "|")" == "## c1|## unit tests/fast|## c3|## c4|" && "$(verdict "$report")" == "all checks passed" ]]'
@@ -231,10 +275,17 @@ scenarios template plans/gate.sh plans/gate-report.txt plans/gate-state \
   "$(cat "$HERE/templates/plans/.gitignore")" plans/features
 
 ignore_file_rel=".gitignore"
-mkdir -p "$TMP/self"
-scenarios self self/gate.sh self/gate-report.txt self/gate-state \
-  "$HERE/self/gate.sh" "^# ── The checks" \
-  "$(grep -E '^self/gate-(report|state)' "$HERE/.gitignore")" self/features
+for SCENARIO_JOBS in "$SEQUENTIAL_JOBS" "$PARALLEL_JOBS"; do
+  export GATE_JOBS="$SCENARIO_JOBS"
+  self_kind="self"
+  if parallel; then self_kind="self-jobs$SCENARIO_JOBS"; fi
+  mkdir -p "$TMP/$self_kind"
+  scenarios "$self_kind" self/gate.sh self/gate-report.txt self/gate-state \
+    "$HERE/self/gate.sh" "^# ── The checks" \
+    "$(grep -E '^self/gate-(report|state)' "$HERE/.gitignore")" self/features
+done
+SCENARIO_JOBS="$SEQUENTIAL_JOBS"
+unset GATE_JOBS
 
 # ── Through a runner (escalation 01): the template gate under run-plans.sh ───
 # The gate scripts alone resume; the runners write into the checkout between gate runs —

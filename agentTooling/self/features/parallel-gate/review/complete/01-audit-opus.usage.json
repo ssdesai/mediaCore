@@ -1,0 +1,81 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "61e3d211-38d8-4be9-98c0-92f97c9d9ac9",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 38,
+  "duration_ms": 414668,
+  "total_cost_usd": 1.7967005000000003,
+  "usage": {
+    "input_tokens": 48,
+    "cache_creation_input_tokens": 100080,
+    "cache_read_input_tokens": 2207529,
+    "output_tokens": 27687
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6132,
+      "outputTokens": 19,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006227,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 48,
+      "outputTokens": 27687,
+      "cacheReadInputTokens": 2207529,
+      "cacheCreationInputTokens": 100080,
+      "webSearchRequests": 0,
+      "costUSD": 1.7960778000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 11469,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 100080,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 1,
+  "tool_counts": {
+    "Bash": 21,
+    "Edit": 2,
+    "Read": 4,
+    "Write": 10
+  },
+  "files_edited": [
+    "/tmp/plan-capture.PlctVt/scratch/cases.sh",
+    "/tmp/plan-capture.PlctVt/scratch/cases2.sh",
+    "/tmp/plan-capture.PlctVt/scratch/cases3.sh",
+    "/tmp/plan-capture.PlctVt/scratch/hook.sh",
+    "/tmp/plan-capture.PlctVt/scratch/hookruns.sh",
+    "/tmp/plan-capture.PlctVt/scratch/mkchecks.sh",
+    "/tmp/plan-capture.PlctVt/scratch/raw.sh",
+    "/tmp/plan-capture.PlctVt/scratch/setup.sh",
+    "/tmp/plan-capture.PlctVt/scratch/stub.sh",
+    "self/features/parallel-gate/audit-report.md"
+  ],
+  "edit_count": 12,
+  "attempts": [
+    {
+      "session_id": "61e3d211-38d8-4be9-98c0-92f97c9d9ac9",
+      "outcome": "complete",
+      "total_cost_usd": 1.7967005000000003,
+      "num_turns": 38,
+      "duration_ms": 414668
+    }
+  ]
+}

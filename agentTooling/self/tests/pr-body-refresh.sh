@@ -174,7 +174,7 @@ for copy in "${PR_COPIES[@]}"; do
   out="$(STUB_OPEN_URL="$OPEN_URL" STUB_EDIT_RC=1 run_pr "$copy" "$REPORT")"; rc=$?
   check "R3a. $copy: a refused pr-edit exits 1 (got $rc)" '[[ $rc -eq 1 ]]'
   check "R3b. ... with a fail line naming pr-edit" \
-    'grep -E "^  fail " <<<"$out" | grep -q "pr-edit failed"'
+    'grep -E "^  fail " <<<"$out" | grep >/dev/null "pr-edit failed"'
   check "R3c. ... no refreshed line and no pr-open" \
     '! grep -q "body refreshed" <<<"$out" && ! grep -q "^pr-open" "$FORGE_LOG"'
   check "R3d. ... and the open PR's url on a '  pr ' line, the one place the close reads it" \
@@ -236,7 +236,7 @@ export AGENTTOOLING_PROFILE=local
 check "E1d. both profiles made the same call — one REST path, no split" \
   '[[ "$(printf "%s" "$e1_calls" | sort -u | grep -c .)" == "1" ]]'
 check "E7. no call was gh pr, gh auth status or GraphQL" \
-  '! printf "%s" "$e1_calls" | grep -qE "$FORBIDDEN_GH_CALL_RE"'
+  '! printf "%s" "$e1_calls" | grep >/dev/null -E "$FORBIDDEN_GH_CALL_RE"'
 
 echo
 if (( fails > 0 )); then

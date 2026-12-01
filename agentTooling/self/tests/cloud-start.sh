@@ -21,8 +21,9 @@ set -uo pipefail
 #   A1. on an assigned branch (`claude/…`, at origin/main) the start uses the primary
 #       itself — no .worktrees/ — stays on that branch, prints the `profile` line naming
 #       AGENTTOOLING_PROFILE, runs the hook in the primary, commits `S: start` there, and
-#       writes branches [that branch], profile "cloud", no pin and NO routing record: the
-#       session that ran it was launched on the feature's branch, so it is the coordinator;
+#       writes branches [that branch], profile "cloud", the session pinned in `sessions`
+#       (self/features/start-light-path, item 1: its transcript begins in this checkout) and
+#       NO routing record: the session that ran it is the coordinator;
 #       It prints no coordinator advisory (A1j): the session works in this checkout;
 #   A2. the window opens at that session's first transcript instant EXACTLY, its
 #       millisecond fraction kept — before the start ran (the #82 ruling,
@@ -40,6 +41,9 @@ set -uo pipefail
 #   G1-G5. the fence's `gate` key (design §7): "green" when the start's gate ran green, and
 #       report.py shows it; "skipped" under --no-gate and when the repo has no gate script;
 #       and the start hands its gate GATE_RESUME=1 (design §8);
+#   G6. (self/features/start-light-path, item 7) the start prints the gate's own lines as
+#       they come — each check's `run` and `ok` line behind `  gate      +MM:SS` — and the
+#       gate's total time on its `all checks passed` line;
 #   S1. a second start in the same container is refused, naming the feature already
 #       there, with nothing new written;
 #   S2. a manifest naming the branch makes a start refuse even when it is already on
@@ -55,13 +59,17 @@ set -uo pipefail
 #       earlier start";
 #   N1. --branch from the base: the start checks out that new branch off origin/main, and
 #       the session — launched on main — is still the feature's coordinator
-#       (self/features/cloud-branch-window-from): no routing record, no pin and no advice
-#       to pin, `from` at its first instant though that line is on main, and a capture
-#       selects it by branch and bills it whole, nothing unclaimed;
+#       (self/features/cloud-branch-window-from): no routing record, pinned by the start
+#       itself and no advice to pin, `from` at its first instant though that line is on
+#       main, and a capture selects it by that pin and bills it whole, nothing unclaimed;
 #   N2. ... and a refused --branch start re-run from the branch it made is still the
 #       coordinator, from its first instant;
 #   N3. an existing branch that is not checked out is refused as --branch;
 #   N4. --branch from a detached HEAD (gitBranch "HEAD"): the coordinator, as N1;
+#   H1. (self/features/start-light-path, item 1) --branch from a detached HEAD whose
+#       transcript carries "HEAD" on EVERY line: the start pins the session, the capture
+#       selects it by that pin, and report.json prices the implementer with no hand pin;
+#       unpinned, the same capture claims nothing (the control);
 #   U1. a branch strictly behind origin/main with no commits of its own is fast-forwarded,
 #       the run exits 3 with the rerun command and starts nothing; the rerun starts;
 #   O1. --open under the cloud runs open-session.sh, which says the session is already in
@@ -74,7 +82,22 @@ set -uo pipefail
 #   W1. (self/features/coordinator-cost-records) a start whose session's transcript was
 #       launched in a directory that is no checkout — a delegate starting a feature for a
 #       wave coordinator — exits 0 with two `warn` lines: one naming `--coordinator
-#       --session <id>`, one saying that directory is in no git checkout.
+#       --session <id>`, one saying that directory is in no git checkout; and (W1d) it is
+#       NOT pinned — one owner per session.
+#   BL. (self/features/start-light-path, item 5) `--backlog` from a detached HEAD cuts the
+#       branch off origin/main and writes nothing else — no feature directory, commit, lock or
+#       gate run — and names its close; it refuses a record-writing flag, naming it, and on
+#       the base with no --branch refuses as a start does. `feature-close.sh --backlog`
+#       refuses a diff touching any file but self/BACKLOG.md, naming it and the ordinary
+#       start, and a dirty tree, pushing nothing; on a backlog-only diff it pushes the branch
+#       and opens the PR into main through the real self/pr.sh, with no review, capture or
+#       merge request. From that accepted state, each refused with no forge call (round 2):
+#       BL2e a file named `self/BACKLOG.md` + newline, BL2f a name joining two backlog
+#       paths with a newline, BL2g an executable BACKLOG, BL2h a deleted one, BL2i a slug with
+#       a feature record, BL2j the close on main, and BL2k a hand-moved origin/main with the
+#       fetch refspec removed, masking an unreviewed commit;
+#   H1e. `coordinator_check.py --pinnable` takes the real session id and refuses a glob or a
+#       path that would find the same transcript (security audit 01, q15/q16).
 #
 # No model, no network. $HOME is a scratch directory for every start and capture, so no
 # test reads the machine's own ~/.claude.
@@ -150,8 +173,9 @@ container() {
   cp "$HERE/templates/plans/features/TEMPLATE.md" "$at/templates/plans/features/TEMPLATE.md" 2>/dev/null || true
   cp "$HERE/self/open-session.sh" "$at/self/open-session.sh" 2>/dev/null || true
   printf '#!/usr/bin/env bash\npwd > "${HOOK_CWD_OUT:?}"\nexit "${HOOK_STUB_RC:-0}"\n' > "$at/self/worktree-setup.sh"
-  # The stub gate also records the GATE_RESUME it was handed (design §8: the start sets it).
-  printf '#!/usr/bin/env bash\nH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"\n{ echo "# VERDICT"; echo "all checks passed"; } > "$H/self/gate-report.txt"\necho "${GATE_RESUME:-unset}" > "${GATE_RESUME_OUT:?}"\n' > "$at/self/gate.sh"
+  # The stub gate also records the GATE_RESUME it was handed (design §8: the start sets it),
+  # and prints one check's lines the way self/gate.sh does, which the start must show (G6).
+  printf '#!/usr/bin/env bash\nH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"\necho "  run   stub check"\n{ echo "# VERDICT"; echo "all checks passed"; } > "$H/self/gate-report.txt"\necho "${GATE_RESUME:-unset}" > "${GATE_RESUME_OUT:?}"\necho "  ok    stub check (0s)"\n' > "$at/self/gate.sh"
   # No .claude/ at all: the checkout's policy is tracked (self-cloud-bootstrap), so a
   # --self start generates nothing and needs no generator in this fixture.
   printf 'self/gate-report*.txt\n' > "$at/.gitignore"
@@ -245,8 +269,8 @@ check "A1e. 'cs-one: start' is committed on $BR, directly on origin/$BASE" \
   '[[ "$(git -C "$AT" log -1 --format=%s)" == "cs-one: start" && "$(git -C "$AT" rev-parse HEAD~1)" == "$(git -C "$AT" rev-parse "origin/$BASE")" ]]'
 check "A1f. the fence names branches [$BR], base $BASE and profile cloud" \
   '[[ "$(fence "$FD/README.md" "\",\".join(d[\"branches\"])")" == "$BR" && "$(fence "$FD/README.md" "d[\"base\"]")" == "$BASE" && "$(fence "$FD/README.md" "d[\"profile\"]")" == cloud ]]'
-check "A1g. no pin, and no routing record: launched on the feature's branch, it is the coordinator" \
-  '[[ "$(fence "$FD/README.md" "d[\"sessions\"]")" == "[]" && ! -e "$FD/routing.json" ]] && grep -qi "coordinator" <<<"$out"'
+check "A1g. pinned in sessions, and no routing record: launched on the feature's branch in this checkout, it is the coordinator" \
+  '[[ "$(fence "$FD/README.md" "\",\".join(d[\"sessions\"])")" == "$SID" && ! -e "$FD/routing.json" ]] && grep -qi "coordinator" <<<"$out"'
 check "A1h. no start lock is left behind" '[[ ! -e "$AT/.git/$LOCK_NAME" ]]'
 # self/features/cloud-checkpoint-push: the start commit is a checkpoint, pushed in the cloud
 check "A1i. the start pushed $BR: origin's copy is the local HEAD, the 'cs-one: start' commit, and the output says so" \
@@ -260,8 +284,8 @@ check "A1j. no coordinator advisory: the session works in this checkout" \
   '! grep -qF -- "--coordinator --session" <<<"$out"'
 outc="$(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self cs-one 2>&1)"; rcc=$?
 check "A3a. a capture of cs-one exits 0 (got $rcc)" '[[ $rcc -eq 0 && -f "$FD/planning.json" ]]'
-check "A3b. ... and selects the coordinator by branch, with no set-window-from" \
-  '[[ "$(pj "$FD/planning.json" "\",\".join(s.get(\"selected_by\", \"\") for s in d[\"sessions\"] if s[\"session_id\"] == \"$SID\")")" == branch ]]'
+check "A3b. ... and selects the coordinator by the start's pin, with no set-window-from" \
+  '[[ "$(pj "$FD/planning.json" "\",\".join(s.get(\"selected_by\", \"\") for s in d[\"sessions\"] if s[\"session_id\"] == \"$SID\")")" == pinned ]]'
 outr="$(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/report.py" --self cs-one 2>&1)"
 check "A4. report.py shows the profile" 'grep -q "^Profile: cloud" "$FD/report.md" && [[ "$(pj "$FD/report.json" "d[\"profile\"]")" == cloud ]]'
 # ── G. the `gate` key (design §7) and GATE_RESUME (design §8) ────────────────────
@@ -271,6 +295,10 @@ check "G2. ... and ran that gate with GATE_RESUME=1 (got $(cat "$GATE_RESUME_OUT
   '[[ "$(cat "$GATE_RESUME_OUT" 2>/dev/null)" == 1 ]]'
 check "G3. report.py shows the gate beside the profile" \
   'grep -q "^Gate: green" "$FD/report.md" && [[ "$(pj "$FD/report.json" "d[\"gate\"]")" == green ]]'
+# self/features/start-light-path, item 7: the gate's lines are no longer thrown away — each is
+# printed as it comes, behind the gate label and the time since the gate began.
+check "G6. the start's output names the gate's checks while it runs, with the elapsed time" \
+  'grep -qE "^  gate +\+00:0[0-9]  run   stub check$" <<<"$out" && grep -qE "^  gate +\+00:0[0-9]  ok    stub check \(0s\)$" <<<"$out" && grep -qE "^  gate +all checks passed in 0m[0-9]+s$" <<<"$out"'
 
 AT="$(container a5)"
 BR="claude/cs-clock-x5"
@@ -282,7 +310,7 @@ from="$(fence "$AT/self/features/cs-clock/README.md" "d[\"session_window\"][\"fr
 check "A5a. a coordinator with no readable transcript still starts (got $rc)" '[[ $rc -eq 0 ]]'
 check "A5b. ... its from is the clock ($from >= $before)" '[[ -n "$from" && ! "$from" < "$before" ]]'
 check "A5c. ... with exactly one warning naming set-window-from" \
-  '[[ "$(grep -c "^  warn" <<<"$out")" == 1 ]] && grep "^  warn" <<<"$out" | grep -qF "set-window-from"'
+  '[[ "$(grep -c "^  warn" <<<"$out")" == 1 ]] && grep "^  warn" <<<"$out" | grep >/dev/null -F "set-window-from"'
 check "G4. a start under --no-gate records gate \"skipped\"" \
   '[[ "$(fence "$AT/self/features/cs-clock/README.md" "d[\"gate\"]")" == skipped ]]'
 
@@ -373,7 +401,7 @@ out="$(cstart "$AT" "" cs-resume --no-gate)"; rc=$?
 check "R3c. the re-run, with a hand fix in the tree, resumes and starts (got $rc)" \
   '[[ $rc -eq 0 && "$(git -C "$AT" log -1 --format=%s)" == "cs-resume: start" ]] && grep -qi "resum" <<<"$out"'
 check "R3d. ... the hand fix survives, uncommitted, outside the start commit" \
-  '[[ "$(cat "$AT/hand-fix.txt" 2>/dev/null)" == "the hand fix" ]] && ! git -C "$AT" show --name-only --format= HEAD | grep -qF "hand-fix.txt"'
+  '[[ "$(cat "$AT/hand-fix.txt" 2>/dev/null)" == "the hand fix" ]] && ! git -C "$AT" show --name-only --format= HEAD | grep >/dev/null -F "hand-fix.txt"'
 check "R3e. ... and the lock is gone" '[[ ! -e "$AT/.git/$LOCK_NAME" ]]'
 
 # A resumed hand start keeps a review brief the earlier one left, which the coordinator
@@ -408,13 +436,13 @@ check "N1a. --branch from $BASE starts, on the new branch off origin/$BASE (got 
   '[[ $rc -eq 0 && "$(git -C "$AT" branch --show-current)" == "$NBR" && "$(git -C "$AT" rev-parse HEAD~1)" == "$(git -C "$AT" rev-parse "origin/$BASE")" ]]'
 check "N1b. ... branches [$NBR] in the fence" \
   '[[ "$(fence "$NFD/README.md" "d[\"branches\"][0]")" == "$NBR" ]]'
-check "N1c. ... and the session, launched on $BASE, is the coordinator: no routing record, no pin, no advice to pin" \
-  '[[ ! -e "$NFD/routing.json" && "$(fence "$NFD/README.md" "d[\"sessions\"]")" == "[]" ]] && grep -qi "coordinator" <<<"$out" && ! grep -qF "pin-session" <<<"$out"'
+check "N1c. ... and the session, launched on $BASE, is the coordinator: no routing record, pinned by the start itself, no advice to pin" \
+  '[[ ! -e "$NFD/routing.json" && "$(fence "$NFD/README.md" "\",\".join(d[\"sessions\"])")" == "$RSID" ]] && grep -qi "coordinator" <<<"$out" && ! grep -qF "pin-session" <<<"$out"'
 check "N1d. ... its window opens at its first instant, on $BASE before the branch existed ($FIRST_INSTANT; got $(fence "$NFD/README.md" "d[\"session_window\"][\"from\"]"))" \
   '[[ "$(fence "$NFD/README.md" "d[\"session_window\"][\"from\"]")" == "$FIRST_INSTANT" ]]'
 outc="$(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self cs-named 2>&1)"; rcc=$?
-check "N1e. a capture selects it by branch and bills it whole: nothing unclaimed, the head included (got $rcc)" \
-  '[[ $rcc -eq 0 && "$(pj "$NFD/planning.json" "\",\".join(s.get(\"selected_by\", \"\") for s in d[\"sessions\"] if s[\"session_id\"] == \"$RSID\")")" == branch && "$(pj "$NFD/planning.json" "d.get(\"unclaimed_usd\") or 0")" == 0 ]]'
+check "N1e. a capture selects it, by its pin, and bills it whole: nothing unclaimed, the head included (got $rcc)" \
+  '[[ $rcc -eq 0 && "$(pj "$NFD/planning.json" "\",\".join(s.get(\"selected_by\", \"\") for s in d[\"sessions\"] if s[\"session_id\"] == \"$RSID\")")" == pinned && "$(pj "$NFD/planning.json" "d.get(\"unclaimed_usd\") or 0")" == 0 ]]'
 
 AT="$(container n2)"
 RSID2="d0d0d0d0-0000-0000-0000-000000000002"
@@ -422,15 +450,109 @@ moved_transcript "$AT" "$RSID2" "$BASE" "claude/cs-later-n2"
 out="$(HOOK_STUB_RC=1 cstart "$AT" "$RSID2" cs-later --branch claude/cs-later-n2 --no-gate)"; rc=$?
 out="$(cstart "$AT" "$RSID2" cs-later --branch claude/cs-later-n2 --no-gate)"; rc2=$?
 check "N2. a refused --branch start re-run from its branch is still the coordinator, from its first instant (got $rc then $rc2)" \
-  '[[ $rc -eq 1 && $rc2 -eq 0 && ! -e "$AT/self/features/cs-later/routing.json" && "$(fence "$AT/self/features/cs-later/README.md" "d[\"session_window\"][\"from\"]")" == "$FIRST_INSTANT" && "$(fence "$AT/self/features/cs-later/README.md" "d[\"sessions\"]")" == "[]" ]] && ! grep -qF "pin-session" <<<"$out"'
+  '[[ $rc -eq 1 && $rc2 -eq 0 && ! -e "$AT/self/features/cs-later/routing.json" && "$(fence "$AT/self/features/cs-later/README.md" "d[\"session_window\"][\"from\"]")" == "$FIRST_INSTANT" && "$(fence "$AT/self/features/cs-later/README.md" "\",\".join(d[\"sessions\"])")" == "$RSID2" ]] && ! grep -qF "pin-session" <<<"$out"'
 
 AT="$(container n4)"
 git -C "$AT" checkout -q --detach
 RSID4="d0d0d0d0-0000-0000-0000-000000000004"
 moved_transcript "$AT" "$RSID4" "HEAD" "claude/cs-detached-n4"
 out="$(cstart "$AT" "$RSID4" cs-detached --branch claude/cs-detached-n4 --no-gate)"; rc=$?
-check "N4. --branch from a detached HEAD: the coordinator, from its first instant, no routing record (got $rc)" \
-  '[[ $rc -eq 0 && ! -e "$AT/self/features/cs-detached/routing.json" && "$(fence "$AT/self/features/cs-detached/README.md" "d[\"session_window\"][\"from\"]")" == "$FIRST_INSTANT" && "$(fence "$AT/self/features/cs-detached/README.md" "d[\"sessions\"]")" == "[]" ]] && ! grep -qF "pin-session" <<<"$out"'
+check "N4. --branch from a detached HEAD: the coordinator, from its first instant, pinned, no routing record (got $rc)" \
+  '[[ $rc -eq 0 && ! -e "$AT/self/features/cs-detached/routing.json" && "$(fence "$AT/self/features/cs-detached/README.md" "d[\"session_window\"][\"from\"]")" == "$FIRST_INSTANT" && "$(fence "$AT/self/features/cs-detached/README.md" "\",\".join(d[\"sessions\"])")" == "$RSID4" ]] && ! grep -qF "pin-session" <<<"$out"'
+
+# ── H1. a detached-HEAD start whose transcript never names the branch ─────────
+# self/features/start-light-path, item 1: a cloud implementer whose every transcript line
+# carries gitBranch "HEAD" matches no `branches` entry, so before the start pinned itself its
+# cost was priced by no feature. Now the start pins it, and report.json prices it with no hand
+# step. H1d is the control: without that pin the same capture claims nothing.
+AT="$(container h1)"
+git -C "$AT" checkout -q --detach
+HSID="d0d0d0d0-0000-0000-0000-0000000000a1"
+transcript "$AT" "$HSID" "HEAD"
+out="$(cstart "$AT" "$HSID" cs-headonly --branch claude/cs-headonly-h1 --no-gate)"; rc=$?
+HFD="$AT/self/features/cs-headonly"
+check "H1a. a detached-HEAD start whose transcript is all HEAD pins its own session (got $rc)" \
+  '[[ $rc -eq 0 && "$(fence "$HFD/README.md" "\",\".join(d[\"sessions\"])")" == "$HSID" ]] && grep -qF "pinned in the manifest" <<<"$out"'
+HOME="$FAKE_HOME" python3 "$AT/analysis/coordinator_check.py" --pinnable "$HSID" "$AT" >/dev/null 2>&1; pin_real=$?
+HOME="$FAKE_HOME" python3 "$AT/analysis/coordinator_check.py" --pinnable "d0d0d0d0*" "$AT" >/dev/null 2>&1; pin_glob=$?
+HOME="$FAKE_HOME" python3 "$AT/analysis/coordinator_check.py" --pinnable "../$(basename "$(project_dir "$AT")")/$HSID" "$AT" >/dev/null 2>&1; pin_path=$?
+check "H1e. --pinnable takes the real id (got $pin_real) and refuses a glob or a path that would find the same transcript (got $pin_glob, $pin_path)" \
+  '[[ $pin_real -eq 0 && $pin_glob -eq 1 && $pin_path -eq 1 ]]'
+outc="$(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self cs-headonly 2>&1)"; rcc=$?
+outr="$(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/report.py" --self cs-headonly 2>&1)"
+check "H1b. the capture selects it by that pin (got $rcc)" \
+  '[[ $rcc -eq 0 && "$(pj "$HFD/planning.json" "\",\".join(s.get(\"selected_by\", \"\") for s in d[\"sessions\"] if s[\"session_id\"] == \"$HSID\")")" == pinned ]]'
+check "H1c. report.json prices the implementer session with no hand pin (implementer \$$(pj "$HFD/report.json" "d[\"cost\"][\"implementer\"]"))" \
+  '[[ "$(pj "$HFD/report.json" "d[\"cost\"][\"implementer\"] > 0")" == True ]]'
+HOME="$FAKE_HOME" python3 "$AT/analysis/manifest.py" --self cs-headonly unpin-session "$HSID" >/dev/null 2>&1
+outc="$(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --force cs-headonly 2>&1)"
+check "H1d. the control: without the pin the same transcript is claimed by nothing" \
+  '[[ "$(pj "$HFD/planning.json" "len([s for s in d[\"sessions\"] if s[\"session_id\"] == \"$HSID\"])")" == 0 ]]'
+
+# ── H2. the implementer whose working directory moved ─────────────────────────
+# self/features/cloud-claim-moved-cwd: a cloud container restarts mid-session, and the session
+# comes back in the checkout's parent (a real container's /home/user). Its later lines go to a
+# second copy of the same id under the parent's project directory, with no branch — and that
+# directory's name is a prefix of the checkout's, so a glob lists it FIRST.
+# moved_copy <checkout> <session> <seconds-ago>... — that second copy, one line per instant.
+moved_copy() {
+  local at="$1" sid="$2" parent dir n=0; shift 2
+  parent="$(dirname "$at")"; dir="$(project_dir "$parent")"; mkdir -p "$dir"
+  for ago in "$@"; do
+    n=$((n + 1))
+    session_line "$sid" "$parent" "" "msg-$sid-moved-$n" "$MODEL" "$(iso_ago "$ago").000Z" 100 30000 0 0 0 >> "$dir/$sid.jsonl"
+  done
+}
+# H2a–e: the start ran before the restart (pinned then, from copy 1 alone); copy 1 goes on
+# on the branch, then the restart writes copy 2. The capture prices both copies as one.
+AT="$(container h2)"
+git -C "$AT" checkout -q --detach
+MSID="d0d0d0d0-0000-0000-0000-0000000000b1"
+transcript "$AT" "$MSID" "HEAD"
+out="$(cstart "$AT" "$MSID" cs-moved --branch claude/cs-moved-h2 --no-gate)"; rc=$?
+MFD="$AT/self/features/cs-moved"
+session_line "$MSID" "$AT" "claude/cs-moved-h2" "msg-$MSID-branch" "$MODEL" "$(iso_ago 50).000Z" 100 3000 0 0 0 >> "$(project_dir "$AT")/$MSID.jsonl"
+moved_copy "$AT" "$MSID" 40 30
+check "H2a. the start pins the implementer (got $rc)" \
+  '[[ $rc -eq 0 && "$(fence "$MFD/README.md" "\",\".join(d[\"sessions\"])")" == "$MSID" ]]'
+HOME="$FAKE_HOME" python3 "$AT/analysis/coordinator_check.py" --pinnable "$MSID" "$AT" >/dev/null 2>&1; pin_moved=$?
+check "H2b. with the moved copy listed first, --pinnable still judges where the session began: this checkout (got $pin_moved)" \
+  '[[ $pin_moved -eq 0 ]]'
+check "H2c. manifest.py session-start reads every copy: the session's first instant, not the move's" \
+  '[[ "$(HOME="$FAKE_HOME" python3 "$AT/analysis/manifest.py" --self cs-moved session-start "$MSID" 2>/dev/null)" == "$FIRST_INSTANT" ]]'
+(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self cs-moved >/dev/null 2>&1)
+(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/report.py" --self cs-moved >/dev/null 2>&1)
+split_cost="$(pj "$MFD/report.json" "d[\"cost\"][\"implementer\"]")"
+# The same lines in ONE file under the checkout's directory: what the session costs whole.
+cat "$(project_dir "$(dirname "$AT")")/$MSID.jsonl" >> "$(project_dir "$AT")/$MSID.jsonl"
+rm "$(project_dir "$(dirname "$AT")")/$MSID.jsonl"
+(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --recapture cs-moved >/dev/null 2>&1)
+(cd "$TMP" && HOME="$FAKE_HOME" python3 "$AT/analysis/report.py" --self cs-moved >/dev/null 2>&1)
+whole_cost="$(pj "$MFD/report.json" "d[\"cost\"][\"implementer\"]")"
+check "H2d. report.json prices the split session as the sum of both copies, with no hand pin: the same as the one file holding every line (split \$$split_cost, whole \$$whole_cost)" \
+  '[[ -n "$split_cost" && "$split_cost" == "$whole_cost" && "$(pj "$MFD/report.json" "d[\"cost\"][\"implementer\"] > 0")" == True ]]'
+# H2f: the restart came first — during the start's 40-minute gate — and the start is re-run
+# from the moved session: both copies exist when it asks, and it still pins.
+AT="$(container h2f)"
+git -C "$AT" checkout -q --detach
+MSID2="d0d0d0d0-0000-0000-0000-0000000000b2"
+transcript "$AT" "$MSID2" "HEAD"
+moved_copy "$AT" "$MSID2" 40
+out="$(cstart "$AT" "$MSID2" cs-moved-late --branch claude/cs-moved-late-h2 --no-gate)"; rc=$?
+check "H2f. a start run after the move pins the session that began here, from its first instant (got $rc)" \
+  '[[ $rc -eq 0 && "$(fence "$AT/self/features/cs-moved-late/README.md" "\",\".join(d[\"sessions\"])")" == "$MSID2" && "$(fence "$AT/self/features/cs-moved-late/README.md" "d[\"session_window\"][\"from\"]")" == "$FIRST_INSTANT" ]]'
+# H2g: one owner per session, judged on the earliest copy too. A coordinator that began
+# OUTSIDE the checkout, whose delegate later worked in it under the same id: its in-checkout
+# copy sorts first (`h2g-agentTooling` before `zz-coordinator`) but is the later one. Not pinned.
+AT="$(container h2g)"
+git -C "$AT" checkout -q --detach
+OSID="d0d0d0d0-0000-0000-0000-0000000000b3"
+ODIR="$(project_dir "$TMP/zz-coordinator")"; mkdir -p "$ODIR" "$(project_dir "$AT")"
+session_line "$OSID" "$TMP/zz-coordinator" "" "msg-$OSID-1" "$MODEL" "$(iso_ago "$COORDINATOR_HEAD_SECONDS").000Z" 100 3000 0 0 0 > "$ODIR/$OSID.jsonl"
+session_line "$OSID" "$AT" "HEAD" "msg-$OSID-2" "$MODEL" "$(iso_ago 60).000Z" 100 3000 0 0 0 > "$(project_dir "$AT")/$OSID.jsonl"
+out="$(cstart "$AT" "$OSID" cs-coord --branch claude/cs-coord-h2 --no-gate)"; rc=$?
+check "H2g. a session that began outside the checkout is not pinned, though its in-checkout copy sorts first (got $rc)" \
+  '[[ $rc -eq 0 && "$(fence "$AT/self/features/cs-coord/README.md" "\",\".join(d[\"sessions\"])")" == "" ]] && grep -qF -- "--coordinator --session $OSID" <<<"$out"'
 
 AT="$(container n3)"
 git -C "$AT" branch claude/already-there
@@ -509,6 +631,101 @@ check "W1b. ... and warns that no record claims the coordinator, naming --coordi
   'grep -qE "^  warn .*--coordinator --session $WSID" <<<"$out"'
 check "W1c. ... and that its directory is in no checkout, so no hooks ran there" \
   'grep -qE "^  warn .*$OUTSIDE is in no git checkout" <<<"$out"'
+# self/features/start-light-path, item 1: one owner per session — a session coordinating from
+# outside this checkout is never pinned by the start, whatever it starts here.
+check "W1d. ... and it is not pinned: sessions stays empty" \
+  '[[ "$(fence "$AT/self/features/cs-wave/README.md" "d[\"sessions\"]")" == "[]" ]]'
+
+# ── BL. the backlog path: --backlog start and close ───────────────────────────
+# self/features/start-light-path, item 5. The start cuts the branch and writes nothing else;
+# the close opens the PR for a diff touching self/BACKLOG.md alone and refuses any other. The
+# close's pr.sh is the real self/pr.sh, with a stub `gh` (pr.sh only asks that it exist) and a
+# stub forge.sh that records the PR it was asked to open.
+AT="$(container bl)"
+cp "$HERE/feature-close.sh" "$AT/feature-close.sh"
+cp "$HERE/self/pr.sh" "$AT/self/pr.sh"
+FORGE_LOG="$TMP/bl-forge"
+printf '#!/usr/bin/env bash\necho "$*" >> "%s"\ncase "$1" in pr-open) echo "https://forge.invalid/pr/1" ;; esac\n' "$FORGE_LOG" > "$AT/forge.sh"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/bin/gh"
+chmod +x "$AT/feature-close.sh" "$AT/self/pr.sh" "$AT/forge.sh" "$TMP/bin/gh"
+printf '# Backlog\n' > "$AT/self/BACKLOG.md"
+git -C "$AT" add -A && git -C "$AT" commit -q -m "close and backlog" && git -C "$AT" push -q origin "$BASE" 2>/dev/null
+git -C "$AT" checkout -q --detach "origin/$BASE"
+BLBR="claude/cs-blog"
+out="$(cstart "$AT" "" cs-blog --backlog --branch "$BLBR")"; rc=$?
+check "BL1a. --backlog cuts $BLBR off origin/$BASE and exits 0 (got $rc)" \
+  '[[ $rc -eq 0 && "$(git -C "$AT" branch --show-current)" == "$BLBR" && "$(git -C "$AT" rev-parse HEAD)" == "$(git -C "$AT" rev-parse "origin/$BASE")" ]]'
+check "BL1b. ... and writes no record: no feature directory, no commit, no lock, a clean tree, no gate run" \
+  '[[ ! -e "$AT/self/features/cs-blog" && ! -e "$AT/.git/$LOCK_NAME" && -z "$(git -C "$AT" status --porcelain)" && ! -e "$AT/self/gate-report.txt" ]]'
+check "BL1c. ... and names the close that matches it" 'grep -qF "feature-close.sh --self cs-blog --backlog" <<<"$out"'
+AT2="$(container bl2)"
+out="$(cstart "$AT2" "" cs-blog2 --backlog --branch claude/cs-blog2 --method direct --owner-brief /dev/null)"; rc=$?
+check "BL1d. --backlog refuses a flag that would write a record, naming it, and cuts nothing (got $rc)" \
+  '[[ $rc -eq 1 ]] && grep -qF -- "--method" <<<"$out" && grep -qF -- "--owner-brief" <<<"$out" && [[ "$(git -C "$AT2" branch --show-current)" == "$BASE" ]]'
+out="$(cstart "$AT2" "" cs-blog2 --backlog)"; rc=$?
+check "BL1e. on the base with no --branch it refuses exactly as a start does (got $rc)" \
+  '[[ $rc -eq 1 ]] && grep -qF -- "--branch ${CLOUD_BRANCH_PREFIX}cs-blog2" <<<"$out"'
+bclose() { ( cd "$TMP" && env -u CLAUDE_CODE_REMOTE -u CLAUDE_CODE_SESSION_ID HOME="$FAKE_HOME" AGENTTOOLING_PROFILE=cloud "$AT/feature-close.sh" --self cs-blog --backlog 2>&1 ); }
+printf 'not the backlog\n' > "$AT/other.txt"
+printf -- '- an entry\n' >> "$AT/self/BACKLOG.md"
+git -C "$AT" add -A && git -C "$AT" commit -q -m "cs-blog: backlog and more"
+out="$(bclose)"; rc=$?
+check "BL2a. the close refuses a diff that touches another file, naming it and the ordinary start (got $rc)" \
+  '[[ $rc -eq 1 ]] && grep -qF "other.txt" <<<"$out" && grep -qF "feature-start.sh --self <slug>" <<<"$out" && [[ ! -e "$FORGE_LOG" ]] && [[ -z "$(git -C "$ORIGIN_OF/bl/origin.git" branch --list "$BLBR")" ]]'
+git -C "$AT" rm -q other.txt && git -C "$AT" commit -q -m "cs-blog: drop the other file"
+printf 'stray\n' > "$AT/stray.txt"
+out="$(bclose)"; rc=$?
+check "BL2b. ... and a dirty tree, before pr.sh could sweep it in (got $rc)" \
+  '[[ $rc -eq 1 ]] && grep -qF "stray.txt" <<<"$out" && [[ ! -e "$FORGE_LOG" ]]'
+rm -f "$AT/stray.txt"
+out="$(bclose)"; rc=$?
+check "BL2c. a backlog-only diff is accepted: the branch is pushed and the PR opened into $BASE (got $rc)" \
+  '[[ $rc -eq 0 ]] && grep -qE "^pr-open $BLBR $BASE " "$FORGE_LOG" && [[ "$(git -C "$ORIGIN_OF/bl/origin.git" rev-parse "refs/heads/$BLBR" 2>/dev/null)" == "$(git -C "$AT" rev-parse HEAD)" ]] && grep -qF "https://forge.invalid/pr/1" <<<"$out"'
+check "BL2d. ... with no review, no capture and no merge request" \
+  '! grep -qE "^(auto-merge|pr-edit)" "$FORGE_LOG" && [[ ! -e "$AT/self/features/cs-blog" ]] && ! grep -qF "capture" <<<"$out"'
+# Every refusal below starts from the accepted state and returns to it; none may push or
+# call the forge (review and security audit 01 of self/features/start-light-path).
+BL_GOOD="$(git -C "$AT" rev-parse HEAD)"
+bl_refused() {   # bl_refused <label> <what> — the close refuses, calling no forge
+  rm -f "$FORGE_LOG"
+  out="$(bclose)"; rc=$?
+  check "$1 the close refuses $2 (got $rc)" '[[ $rc -eq 1 && ! -e "$FORGE_LOG" ]]'
+  git -C "$AT" reset -q --hard "$BL_GOOD"
+  git -C "$AT" clean -q -fdx
+}
+NL=$'\n'
+printf 'payload\n' > "$AT/self/BACKLOG.md$NL"
+git -C "$AT" add -A && git -C "$AT" commit -q -m "cs-blog: a name holding a newline"
+bl_refused "BL2e." "a file named self/BACKLOG.md plus a newline, which once split into passing pieces"
+mkdir -p "$AT/self/BACKLOG.md${NL}self"
+printf '#!/bin/sh\n' > "$AT/self/BACKLOG.md${NL}self/BACKLOG.md"
+chmod +x "$AT/self/BACKLOG.md${NL}self/BACKLOG.md"
+git -C "$AT" add -A && git -C "$AT" commit -q -m "cs-blog: two backlog paths joined by a newline"
+bl_refused "BL2f." "a name holding two backlog paths joined by a newline"
+chmod +x "$AT/self/BACKLOG.md"
+git -C "$AT" commit -q -am "cs-blog: executable backlog"
+bl_refused "BL2g." "a BACKLOG made executable"
+git -C "$AT" rm -q self/BACKLOG.md && git -C "$AT" commit -q -m "cs-blog: no backlog"
+bl_refused "BL2h." "a deleted BACKLOG"
+mkdir -p "$AT/self/features/cs-blog" && printf 'x\n' > "$AT/self/features/cs-blog/README.md"
+bl_refused "BL2i." "a slug that has a feature record"
+git -C "$AT" checkout -q "$BASE"
+rm -f "$FORGE_LOG"
+out="$(bclose)"; rc=$?
+check "BL2j. the close refuses on $BASE (got $rc)" '[[ $rc -eq 1 && ! -e "$FORGE_LOG" ]]'
+git -C "$AT" checkout -q "$BLBR"
+# Security audit 01, c22: origin/main moved by hand onto an unreviewed commit, the fetch
+# refspec removed so a plain fetch would leave it there — the close's explicit refspec puts
+# origin/main back where the remote has it, and the hidden change is seen and refused.
+printf 'unreviewed\n' > "$AT/hidden.txt"
+git -C "$AT" add hidden.txt && git -C "$AT" commit -q -m "cs-blog: hidden"
+hidden_sha="$(git -C "$AT" rev-parse HEAD)"
+printf -- '- another entry\n' >> "$AT/self/BACKLOG.md"
+git -C "$AT" commit -q -am "cs-blog: backlog on top"
+git -C "$AT" update-ref "refs/remotes/origin/$BASE" "$hidden_sha"
+git -C "$AT" config --unset-all remote.origin.fetch
+bl_refused "BL2k." "a branch whose hidden change a hand-moved origin/$BASE would have masked"
+git -C "$AT" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 echo
 if (( fails > 0 )); then echo "cloud-start: $fails assertion(s) FAILED"; exit 1; fi

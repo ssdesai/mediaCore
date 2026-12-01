@@ -1,0 +1,236 @@
+{
+  "slug": "gate-speed",
+  "generated_at": "2026-11-30T04:46:57.562901+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 11.3905308,
+    "build": 11.3905308,
+    "verify": 0.0,
+    "review": 5.5138699,
+    "total": 16.9044007,
+    "planning_pct": 0.0,
+    "build_pct": 67.38204448738607,
+    "verify_pct": 0.0,
+    "review_pct": 32.617955512613946,
+    "cost_per_plan": 2.8174001166666667,
+    "cost_per_file": 1.3003385153846154,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 6241,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 6241,
+    "build_s": 6241.0,
+    "verify_s": 0.0,
+    "review_s": 562.0649999999999,
+    "executor_s": 6803.065,
+    "total_s": 6803.065,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-30T04:35:45+00:00",
+      "last_at": "2026-11-30T04:46:56+00:00",
+      "batch_span_s": 671.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 577.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 858.0,
+      "plan_runs": 6,
+      "pr_opened_at": "2026-11-30T04:46:56+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/194"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 11.3905308,
+      "build_min": 104.01666666666667,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 3.5583343000000003,
+      "review_min": 7.2971,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    },
+    {
+      "round": 2,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 1.9555356000000002,
+      "review_min": 2.0706499999999997,
+      "review_plan": "02-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 11.3905308
+  },
+  "cold_start_tax_tokens": 428156,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 6,
+      "total_turns": 109,
+      "total_cost_usd": 5.5138699,
+      "total_duration_s": 562.0649999999999,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 4,
+      "files_edited": 3,
+      "churn_ratio": 1.3333333333333333
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 8,
+      "files_edited": 8,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "02-audit-opus",
+      "edit_count": 5,
+      "files_edited": 3,
+      "churn_ratio": 1.6666666666666667
+    },
+    {
+      "plan": "02-review-opus",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 92,
+      "loc_changed": 115
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 168,
+      "loc_changed": 415
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-audit-opus",
+      "plan_md_lines": 168,
+      "loc_changed": 123
+    },
+    {
+      "plan": "02-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-review-opus",
+      "plan_md_lines": 45,
+      "loc_changed": 51
+    }
+  ],
+  "re_hunting": [
+    {
+      "target": "/home/user/agentTooling/self/features/gate-speed/NOTES.md",
+      "tool": "Read",
+      "plans": [
+        "01-review-opus",
+        "02-review-opus"
+      ]
+    }
+  ],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.sCRNu7/scratch/sigpipe.py",
+        "self/review-report.md",
+        "self/tests/hook_driver.py"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.BSZFkB/scratch/claim.py",
+        "/tmp/plan-capture.BSZFkB/scratch/claim2.py",
+        "/tmp/plan-capture.BSZFkB/scratch/family.tsv",
+        "/tmp/plan-capture.BSZFkB/scratch/gatecheck.sh",
+        "/tmp/plan-capture.BSZFkB/scratch/hook.py",
+        "/tmp/plan-capture.BSZFkB/scratch/setup.sh",
+        "/tmp/plan-capture.BSZFkB/scratch/setup2.sh",
+        "self/features/gate-speed/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.yYXiMH/scratch/copies.sh",
+        "/tmp/plan-capture.yYXiMH/scratch/hook.py",
+        "self/features/gate-speed/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-review-opus",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.yYXiMH/scratch/hook.py",
+      "earlier_plan": "02-audit-opus",
+      "later_plan": "02-audit-opus",
+      "overlap_chars": 42
+    },
+    {
+      "file": "/tmp/plan-capture.yYXiMH/scratch/hook.py",
+      "earlier_plan": "02-audit-opus",
+      "later_plan": "02-audit-opus",
+      "overlap_chars": 45
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio",
+    "plan 02-conformance-opus has 0 files_edited; excluded from churn ratio"
+  ],
+  "rounds_unpartitioned": [
+    {
+      "bucket": "build",
+      "reason": "the build is the implementer's transcript, priced as one figure, and this feature stamped no `checkpoint` event \u2014 nothing divides it by round, so all of it sits in round 1"
+    }
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

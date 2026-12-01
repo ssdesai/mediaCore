@@ -77,7 +77,8 @@
     ],
     "ask": [
       "Edit(**/hooks/**)",
-      "Edit(/hooks/**)"
+      "Edit(/hooks/**)",
+      "Edit(**/self/features/*/rulings.md)"
     ]
   },
   "sandbox": {

@@ -4,12 +4,28 @@ set -uo pipefail
 # Start a feature: feature-start.sh [--self] <slug> [--method direct|plans|hand]
 #   [--base <branch>] [--branch <name>] [--no-gate] [--pin] [--session <id>]
 #   [--orchestration <slug>] [--owner-brief <file>] [--open]
+# Or cut a branch for a backlog-only change: feature-start.sh [--self] <slug> --backlog
+#   [--branch claude/<slug>]
+#
+# `--backlog` (self/features/start-light-path, item 5) is the light path for a change to the
+# repo's BACKLOG file and nothing else (self/BACKLOG.md here, plans/BACKLOG.md in a consuming
+# repo). It cuts the branch exactly as a start does — the same slug pattern, the same
+# `--branch` rules and cloud refusals (a second feature, somebody's work, a dirty tree, a
+# stale checkout), the same worktree locally — and then stops: no setup hook, no gate, no
+# feature directory, no manifest, no review plan, no routing record and no start commit. It
+# refuses a slug that already has a feature record, and every flag that would write one
+# (`--method`, `--base`, `--pin`, `--session`, `--orchestration`, `--owner-brief`, `--open`).
+# Its way out is `feature-close.sh [--self] <slug> --backlog`, which opens the PR only for a
+# diff that touches the BACKLOG file alone (LIFECYCLE.md → "A backlog-only change").
 #
 # `--owner-brief <file>` copies the file — the repository owner's request, written before the
 # start — byte for byte into the feature directory as OWNER_BRIEF.md, so the `<slug>: start`
 # commit carries it and every review is judged against it (LIFECYCLE.md → "The owner's brief
 # and the conformance check"). A path that is not a readable, non-empty regular file is
-# refused before anything is written.
+# refused before anything is written, and so is a brief with no valid `## Scope` section
+# (owned / not owed / process, each naming items by id — conformance.py scope is the parser).
+# It is optional, except with `--orchestration`: an orchestrated start without it is refused
+# before anything is written, naming the flag.
 #
 # `--orchestration <slug>` records, in the fence's optional `orchestration` key, the
 # orchestration record (orchestration-start.sh) this feature belongs to — both profiles,
@@ -70,8 +86,16 @@ set -uo pipefail
 # `--branch` from the base or a detached HEAD, since a container holds one feature and its
 # session can route to no other (self/features/cloud-branch-window-from; its transcript's
 # lines before the branch existed carry the base's gitBranch, and the capture still
-# selects it — a session matches by any line's branch, and is selected by its start). Then no routing record is written and
-# nothing is pinned, and `from` is that session's FIRST transcript instant
+# selects it — a session matches by any line's branch, and is selected by its start). Then
+# no routing record is written, and `from` is that session's FIRST transcript instant.
+# In the cloud the start also PINS that session in the manifest's `sessions`, through
+# `manifest.py init --session` (self/features/start-light-path, item 1): a cloud implementer
+# whose transcript lines all carry `gitBranch: HEAD` matches no `branches` entry, and its
+# cost was lost once the container was archived. Only a session the start can show works
+# here is pinned — its transcript found and beginning in this checkout, no orchestration
+# record naming it (`coordinator_check.py --pinnable`); one coordinating from elsewhere
+# keeps the advisory below and no pin, so one owner per session still holds. Locally nothing
+# is pinned without `--pin`. `from` is that session's FIRST transcript instant
 # (`manifest.py session-start`), truncated to the millisecond — never later than the
 # session's first line, and the exact instant `set-window-from` accepts (issue #82;
 # self/features/session-start-precision) — so the capture's branch route —
@@ -121,11 +145,13 @@ set -uo pipefail
 #   6. runs the repo's gate inside it, with GATE_RESUME=1 (a re-run on the same tree skips
 #      the checks that already passed — design §8), and stops unless the verdict is green:
 #      a red base is the implementer's context spent on someone else's failures
-#      (`--no-gate` skips);
+#      (`--no-gate` skips). The gate's own lines are printed as it runs, each behind a
+#      `gate` label and the time since the gate began (`+MM:SS`), so a check running for
+#      half an hour reads as slow, not hung (self/features/start-light-path, item 7);
 #   7. writes the manifest from templates/plans/features/TEMPLATE.md with its fence
 #      filled (branches [S], base, the profile, `gate` — "green" when step 6 ran green,
 #      "skipped" under --no-gate or with no gate script, design §7 — `from` now in UTC
-#      with a Z, `to` null, and no pin),
+#      with a Z, `to` null, and no pin — but in the cloud the coordinator pinned, above),
 #      and a review-brief stub carrying @@TODO@@ that run-review.sh refuses to run until
 #      it is replaced — except under --method hand, which gets a brief complete for a
 #      hand build (its spec the manifest's opening paragraph) and no marker;
@@ -265,6 +291,8 @@ GATE_RECORD_SKIPPED="skipped"
 ROUTING_MODULE="analysis/routing.py"
 # The advisory naming a coordinator outside this checkout that no record claims
 COORDINATOR_CHECK_MODULE="analysis/coordinator_check.py"
+# Its question "may the start pin this session?" (its PINNABLE_ARG; the two move together)
+COORDINATOR_PINNABLE_ARG="--pinnable"
 ROUTING_RECORD_NAME="routing.json"
 # The consuming repo's cloud step (session-start.sh's REPO_CLOUD_SETUP_REL; the two move
 # together) and the flag that blocks until its background setup is done
@@ -272,6 +300,13 @@ ROUTING_RECORD_NAME="routing.json"
 # before the setup hook and the gate (see "Wait for the cloud setup" below).
 CLOUD_SETUP_LABEL="plans/cloud-setup.sh"
 CLOUD_SETUP_WAIT_FLAG="--wait"
+# The light path for a backlog-only change (header), and the close that matches it
+BACKLOG_FLAG="--backlog"
+CLOSE_SCRIPT_NAME="feature-close.sh"
+# The gate's progress lines (step 6): each line the gate prints, behind this label and the
+# time since the gate began, as minutes and seconds
+GATE_PROGRESS_LABEL="  gate      "
+SECONDS_PER_MINUTE=60
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The command as typed, for the "run it again" line a stale primary ends on.
@@ -286,6 +321,7 @@ if [[ "${1:-}" == "--self" ]]; then SELF_FLAG=(--self); shift; fi
 
 usage() {
   echo "usage: feature-start.sh [--self] <slug> [--method direct|plans|hand] [--base <branch>] [--branch <name>] [--no-gate] [--pin] [--session <id>] [--orchestration <slug>] [--owner-brief <file>] [--open]" >&2
+  echo "       feature-start.sh [--self] <slug> $BACKLOG_FLAG [--branch <name>]" >&2
   exit "$USAGE_RC"
 }
 # This run's start lock, once step 4 has written it; empty before that and after step 9.
@@ -306,6 +342,9 @@ refuse() {
 SLUG="${1:-}"; [[ -n "$SLUG" ]] || usage; shift
 METHOD="$DEFAULT_METHOD"; BASE="$DEFAULT_BASE"; RUN_GATE=1; PIN=0; SESSION_OPT=""; OPEN=0
 BRANCH_OPT=""
+# Whether --method or --base was given at all (the backlog path refuses each, even naming
+# its default); and the backlog path itself (header)
+METHOD_SET=0; BASE_SET=0; BACKLOG=0
 # The orchestration record this feature belongs to (`orchestration-start.sh`), written to the
 # fence's optional `orchestration` key. Only the slug's shape is checked: the record may
 # live in another repository.
@@ -318,8 +357,8 @@ while (( $# )); do
   # returns non-zero WITHOUT shifting, and there is no `set -e` here to stop on it, so a
   # truncated flag would spin this loop forever instead of printing the usage.
   case "$1" in
-    --method)  (( $# >= 2 )) || usage; METHOD="$2"; shift 2 ;;
-    --base)    (( $# >= 2 )) || usage; BASE="$2"; shift 2 ;;
+    --method)  (( $# >= 2 )) || usage; METHOD="$2"; METHOD_SET=1; shift 2 ;;
+    --base)    (( $# >= 2 )) || usage; BASE="$2"; BASE_SET=1; shift 2 ;;
     --branch)  (( $# >= 2 )) || usage; BRANCH_OPT="$2"; shift 2 ;;
     --no-gate) RUN_GATE=0; shift ;;
     --pin)     PIN=1; shift ;;
@@ -330,13 +369,37 @@ while (( $# )); do
     --orchestration) (( $# >= 2 )) || usage; ORCHESTRATION_OPT="$2"; shift 2 ;;
     --owner-brief) (( $# >= 2 )) || usage; OWNER_BRIEF_OPT="$2"; shift 2 ;;
     --open)    OPEN=1; shift ;;
+    "$BACKLOG_FLAG") BACKLOG=1; shift ;;
     *) usage ;;
   esac
 done
+# The backlog path writes no record (header), so every flag that shapes one is refused
+# rather than ignored: a flag that did nothing would read as a feature that was recorded.
+# `--no-gate` and `--no-pin` agree with it and pass.
+if (( BACKLOG )); then
+  backlog_conflicts=""
+  (( ! METHOD_SET )) || backlog_conflicts+=" --method"
+  (( ! BASE_SET )) || backlog_conflicts+=" --base"
+  (( ! PIN )) || backlog_conflicts+=" --pin"
+  [[ -z "$SESSION_OPT" ]] || backlog_conflicts+=" --session"
+  [[ -z "$ORCHESTRATION_OPT" ]] || backlog_conflicts+=" --orchestration"
+  [[ -z "$OWNER_BRIEF_OPT" ]] || backlog_conflicts+=" --owner-brief"
+  (( ! OPEN )) || backlog_conflicts+=" --open"
+  if [[ -n "$backlog_conflicts" ]]; then
+    refuse "$BACKLOG_FLAG writes no feature record, so it takes none of:$backlog_conflicts — drop them, or start an ordinary feature without $BACKLOG_FLAG"
+  fi
+fi
 [[ "$SLUG" =~ $SLUG_PATTERN ]] || refuse "slug '$SLUG' must match $SLUG_PATTERN — kebab-case, no slash, no prefix"
 case " $KNOWN_METHODS " in *" $METHOD "*) ;; *) refuse "--method must be one of: $KNOWN_METHODS" ;; esac
 if [[ -n "$ORCHESTRATION_OPT" && ! "$ORCHESTRATION_OPT" =~ $SLUG_PATTERN ]]; then
   refuse "--orchestration '$ORCHESTRATION_OPT' must match $SLUG_PATTERN — kebab-case, no slash, no prefix"
+fi
+# An orchestrated feature carries the owner's request from its start (header;
+# self/features/orchestration-classifier-gaps/): without it the review has no yardstick and the
+# conformance check never runs. Refused here, before anything is written. A start with no
+# --orchestration keeps the optional brief.
+if [[ -n "$ORCHESTRATION_OPT" && -z "$OWNER_BRIEF_OPT" ]]; then
+  refuse "--orchestration '$ORCHESTRATION_OPT' needs --owner-brief <file>: an orchestrated feature starts with the owner's request, written to a file before the start (templates/plans/ORCHESTRATOR_BRIEF.md's start line carries it; LIFECYCLE.md → \"The owner's brief and the conformance check\")"
 fi
 [[ -n "$BASE" ]] || usage
 # The owner brief is judged here, before the profile line and before anything is written: a
@@ -350,6 +413,15 @@ if [[ -n "$OWNER_BRIEF_OPT" ]]; then
     refuse "--owner-brief '$OWNER_BRIEF_OPT' is not readable"
   elif [[ -z "$(tr -d '[:space:]' < "$OWNER_BRIEF_OPT")" ]]; then
     refuse "--owner-brief '$OWNER_BRIEF_OPT' is empty — an owner brief with nothing in it would be a yardstick of nothing"
+  fi
+  # And it carries a valid Scope section (self/features/owner-brief-scope/): which of its
+  # items this feature owns, which it does not owe, and which are process. conformance.py is
+  # the one parser of it; any exit but 0 — no section, an item in no list or in two, an id
+  # the brief does not define, two items with one id — is refused here, with its reasons.
+  [[ -f "$SCRIPT_DIR/$CONFORMANCE_SCRIPT_NAME" ]] \
+    || refuse "--owner-brief needs $CONFORMANCE_SCRIPT_NAME beside this script to read the brief's Scope section with, and there is none"
+  if ! owner_brief_problems="$(python3 -B "$SCRIPT_DIR/$CONFORMANCE_SCRIPT_NAME" scope "$OWNER_BRIEF_OPT" 2>&1 >/dev/null)"; then
+    refuse "--owner-brief '$OWNER_BRIEF_OPT' has no valid '## Scope' section — $(tr '\n' ' ' <<<"$owner_brief_problems")— an owner brief says which of its items this feature owns, in three bullets naming them by id: '- **Owned:** 1, 2.', '- **Not owed:** 3.', '- **Process:** 4.' (LIFECYCLE.md → \"The owner's brief and the conformance check\")"
   fi
   OWNER_BRIEF_OPT="$(cd "$(dirname "$OWNER_BRIEF_OPT")" && pwd)/$(basename "$OWNER_BRIEF_OPT")"
 fi
@@ -368,6 +440,11 @@ if [[ "$(git -C "$PRIMARY" rev-parse --git-dir)" != "$(git -C "$PRIMARY" rev-par
   PRIMARY_TOP="$(dirname "$(git -C "$PRIMARY" rev-parse --path-format=absolute --git-common-dir)")"
   PRIMARY_REL_AT="${SCRIPT_DIR#"$PRIMARY"}"; PRIMARY_REL_AT="${PRIMARY_REL_AT#/}"   # "" or agentTooling
   refuse "this copy is inside a worktree ($PRIMARY); run the primary checkout's feature-start.sh — it is $PRIMARY_TOP${PRIMARY_REL_AT:+/$PRIMARY_REL_AT}/feature-start.sh"
+fi
+# A backlog start for a slug that already has a feature record is a mistake either way: that
+# feature closes through its own record, and the backlog close refuses a slug that has one.
+if (( BACKLOG )) && [[ -e "$REPO_DIR/$FEATURES_LABEL/$SLUG" ]]; then
+  refuse "$FEATURES_LABEL/$SLUG already exists — $BACKLOG_FLAG is for a change with no feature record; pick another slug"
 fi
 REL_REPO="${REPO_DIR#"$PRIMARY"}"; REL_REPO="${REL_REPO#/}"          # "" or agentTooling
 REL_AT="${SCRIPT_DIR#"$PRIMARY"}"; REL_AT="${REL_AT#/}"              # "" or agentTooling
@@ -815,6 +892,25 @@ else
   echo "  checkout  $WORKTREE — in the cloud the container is the worktree"
 fi
 
+# ── The backlog path ends here (header) ───────────────────────────────────────
+# The branch exists and nothing else is written: no hook, no gate, no feature directory, no
+# commit. The lock is removed — the start is complete, so it is no half-start, and a later
+# start of this slug may take the unmoved branch over (locally) or resume nothing (cloud).
+if (( BACKLOG )); then
+  rm -f "$START_LOCK"
+  START_LOCK=""
+  backlog_file="$(backlog_path_from_top)"
+  echo "  backlog   $FEATURE_BRANCH carries no feature record: edit $backlog_file and nothing else"
+  echo ""
+  echo "Next:"
+  echo "  1. Edit $backlog_file (only that file) and commit it on $FEATURE_BRANCH."
+  echo "  2. Run $CLOSE_SCRIPT_NAME ${SELF_FLAG[@]+"${SELF_FLAG[@]} "}$SLUG $BACKLOG_FLAG from ${WORKTREE} — it"
+  echo "     refuses a diff touching any other file, then pushes the branch and opens the PR."
+  echo "     No gate, no review round, no capture. A change to anything else is an ordinary"
+  echo "     feature: start one without $BACKLOG_FLAG."
+  exit 0
+fi
+
 # ── Wait for the cloud setup ──────────────────────────────────────────────────
 # In a cloud container session-start.sh runs the repo's plans/cloud-setup.sh at every
 # session start, and a repo whose setup is slow starts it in the background — so a start
@@ -868,10 +964,27 @@ fi
 # otherwise — --no-gate, or no gate script to run — so a feature started on an unverified
 # base says so in its record. The gate runs under GATE_RESUME (design §8): a re-run of a
 # refused start on the same tree skips the checks that already passed.
+# Its lines are printed as it runs (header, step 6): gate_progress <began> reads them and
+# prints each non-empty one behind GATE_PROGRESS_LABEL and the time since <began> ($SECONDS),
+# so a long check shows as the last line staying put with the clock on the next one, never as
+# silence (self/features/start-light-path, item 7: a 40-minute gate was killed at 28 as hung).
+gate_progress() {
+  local began="$1" line elapsed
+  while IFS= read -r line; do
+    [[ -n "${line//[[:space:]]/}" ]] || continue
+    line="${line#"${line%%[![:space:]]*}"}"   # the gate's own indent, under the label's
+    elapsed=$(( SECONDS - began ))
+    printf '%s+%02d:%02d  %s\n' "$GATE_PROGRESS_LABEL" $(( elapsed / SECONDS_PER_MINUTE )) $(( elapsed % SECONDS_PER_MINUTE )) "$line"
+  done
+}
 GATE_RECORD="$GATE_RECORD_SKIPPED"
 if (( RUN_GATE )); then
   if [[ -x "$WT_REPO_DIR/$GATE_SCRIPT_LABEL" ]]; then
-    if ! ( cd "$WT_REPO_DIR" && GATE_RESUME="$GATE_RESUME_ON" "$WT_REPO_DIR/$GATE_SCRIPT_LABEL" >/dev/null 2>&1 ); then
+    echo "  gate      $GATE_SCRIPT_LABEL running — each check is named as it starts and ends, with the time since the gate began"
+    gate_began=$SECONDS
+    ( cd "$WT_REPO_DIR" && GATE_RESUME="$GATE_RESUME_ON" "$WT_REPO_DIR/$GATE_SCRIPT_LABEL" 2>&1 ) | gate_progress "$gate_began"
+    gate_rc="${PIPESTATUS[0]}"
+    if (( gate_rc != 0 )); then
       refuse "$GATE_SCRIPT_LABEL reported its environment unusable; the worktree is left at $WORKTREE"
     fi
     verdict="$(awk '/^# VERDICT/{getline; print; exit}' "$WT_REPO_DIR/$GATE_REPORT_LABEL" 2>/dev/null)"
@@ -879,7 +992,8 @@ if (( RUN_GATE )); then
       refuse "the gate is not green on $START_POINT — verdict: '${verdict:-no report}'. Fix the base first, or pass --no-gate; the worktree is left at $WORKTREE"
     fi
     GATE_RECORD="$GATE_RECORD_GREEN"
-    echo "  gate      all checks passed"
+    gate_took=$(( SECONDS - gate_began ))
+    echo "  gate      all checks passed in $(( gate_took / SECONDS_PER_MINUTE ))m$(( gate_took % SECONDS_PER_MINUTE ))s"
   else
     echo "  gate      none ($GATE_SCRIPT_LABEL absent; recorded as $GATE_RECORD_SKIPPED) — pass --no-gate to silence this"
   fi
@@ -902,6 +1016,16 @@ if (( PIN )); then SESSION="$ROUTER_SESSION"; fi
 COORDINATOR=0
 if [[ -n "$LAUNCH_BRANCH" && "$LAUNCH_BRANCH" == "$FEATURE_BRANCH" ]]; then COORDINATOR=1; fi
 if profile_is_cloud; then COORDINATOR=1; fi
+# The cloud coordinator's pin (header; self/features/start-light-path, item 1): its own
+# session, when coordinator_check.py --pinnable shows it works in this checkout and no
+# orchestration record names it. It goes through manifest.py init --session below, the same
+# writer --pin uses; it is not --pin, so the start's lines say what it is.
+SELF_PINNED=0
+if (( ! PIN )) && profile_is_cloud && [[ -n "$ROUTER_SESSION" ]] \
+    && python3 -B "$WT_AT/$COORDINATOR_CHECK_MODULE" "$COORDINATOR_PINNABLE_ARG" "$ROUTER_SESSION" "$WORKTREE" >/dev/null 2>&1; then
+  SESSION="$ROUTER_SESSION"
+  SELF_PINNED=1
+fi
 # The window's `from`: the clock, unless this session is the coordinator — then its own
 # first transcript instant, since the capture's branch route selects a session by its
 # start and this one began before the feature existed (header; manifest.py
@@ -956,6 +1080,13 @@ elif ! python3 -B "$WT_AT/analysis/manifest.py" ${SELF_FLAG[@]+"${SELF_FLAG[@]}"
     ${orchestration_args[@]+"${orchestration_args[@]}"} \
     ${session_args[@]+"${session_args[@]}"} >/dev/null; then
   refuse "could not write the manifest; the worktree is left at $WORKTREE"
+fi
+# A resumed start keeps the manifest an earlier run wrote — one from before the cloud pin, or
+# whose run could not yet show the session works here — so the pin is added to it through
+# manifest.py pin-session, idempotent: a session already pinned stays pinned once.
+if (( RESUME && SELF_PINNED )); then
+  python3 -B "$WT_AT/analysis/manifest.py" ${SELF_FLAG[@]+"${SELF_FLAG[@]}"} "$SLUG" pin-session "$SESSION" >/dev/null \
+    || refuse "could not pin session $SESSION in the kept manifest; the worktree is left at $WORKTREE"
 fi
 mkdir -p "$FEATURE_DIR/review/incomplete"
 # The owner's request, byte for byte (`cp`, never through a model), into the directory the
@@ -1068,9 +1199,13 @@ echo "  review    ${REVIEW_BRIEF#"$WORKTREE"/}  ($REVIEW_NOTE)"
 #
 # **Nor for the coordinator** (header; design §3): a session launched on the feature's own
 # branch, and every cloud session — on its assigned branch or one it cut with --branch —
-# is claimed by that branch under LIFECYCLE.md rule 1, with no pin and nothing to route.
+# is claimed by that branch under LIFECYCLE.md rule 1, with nothing to route — and in the
+# cloud pinned besides when it works in this checkout (SELF_PINNED; header), so a transcript
+# whose every line says `gitBranch: HEAD` is still this feature's.
 if (( PIN )); then
   echo "  routing   none (--pin: session ${SESSION:-(none)} is this feature's, never also a router)"
+elif (( COORDINATOR && SELF_PINNED )); then
+  echo "  routing   none (this session runs in this checkout, and a container holds one feature: it is the feature's coordinator, pinned in the manifest's sessions as $SESSION so it is priced whatever branch its transcript records)"
 elif (( COORDINATOR )) && [[ "$LAUNCH_BRANCH" != "$FEATURE_BRANCH" ]]; then
   echo "  routing   none (this session cut $FEATURE_BRANCH from ${LAUNCH_BRANCH:-a detached HEAD}, and a container holds one feature: it is the feature's coordinator, claimed by that branch from its first instant with no pin)"
 elif (( COORDINATOR )); then
@@ -1150,8 +1285,13 @@ fi
 # branch $SLUG and needs no pin — and this session, which started the feature, stays a
 # router with no claim on it.
 if profile_is_cloud; then
-  echo "  2. Coordinate from this session: it is on $FEATURE_BRANCH, the feature's branch, so it is"
-  echo "     the coordinator, claimed by that branch with no pin."
+  if (( SELF_PINNED )); then
+    echo "  2. Coordinate from this session: it is the coordinator, pinned in the manifest's sessions,"
+    echo "     and on $FEATURE_BRANCH, the feature's branch."
+  else
+    echo "  2. Coordinate from this session: it is on $FEATURE_BRANCH, the feature's branch, so it is"
+    echo "     the coordinator, claimed by that branch with no pin."
+  fi
 elif (( OPEN )); then
   echo "  2. Coordinate in the session --open just launched, in $WORKTREE."
 else
@@ -1160,7 +1300,7 @@ else
   echo "     $OPEN_HOOK_LABEL for you:"
   echo "       $WORKTREE"
 fi
-if [[ -n "$SESSION" ]]; then
+if (( PIN )) && [[ -n "$SESSION" ]]; then
   echo "     --pin also pinned session $SESSION in the manifest, so a session in the primary"
   echo "     checkout is claimed too, and every delegate it spawns must be pinned in"
   echo "     \"subagents\" while its transcript exists."

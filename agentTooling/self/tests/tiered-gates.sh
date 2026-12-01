@@ -157,7 +157,7 @@ check "tier-1 fix: build resumed" '[[ -f "$F/auto/complete/06-y-haiku.md" ]]'
 check "level-verify ran with the level budget (6.00)" 'grep -q -- "--max-budget-usd 6.00.*THIS IS A LEVEL-VERIFY\|--max-budget-usd 6.00" <<<"$(grep "05-level-x" "$CALLS")"'
 check "level-verify prompt carried the tier-1 charge" 'grep -q "^tier1-charge:.*05-level-x" "$CALLS"'
 check "final verify prompt did NOT carry the tier-1 charge" '! grep -q "^tier1-charge:.*10-verify" "$CALLS"'
-check "final verify ran with the verify budget (3.00)" 'grep "10-verify" "$CALLS" | grep -q -- "--max-budget-usd 3.00"'
+check "final verify ran with the verify budget (3.00)" 'grep "10-verify" "$CALLS" | grep >/dev/null -- "--max-budget-usd 3.00"'
 
 # ── 2: tier 1 fails, tier 2 fixes it ────────────────────────────────────────
 reset_feature; queue_levelled_batch
@@ -165,8 +165,8 @@ out="$(cd "$AT" && CLAUDE_STUB_FIX_AT=tier2 ./run-batch.sh --self "$SLUG" 2>&1)"
 check "tier-2 fix: batch exits 0 (got $rc)" '[[ $rc -eq 0 ]]'
 check "tier-2 fix: escalation plan synthesized and completed" '[[ -f "$F/verify/complete/05-escalation-opus.md" && -f "$F/verify/complete/05-escalation-opus.usage.json" ]]'
 check "tier-2 fix: escalation brief names the manifest and the note" 'grep -q "self/features/tier/README.md" "$F/verify/complete/05-escalation-opus.md" && grep -q "escalations/05.md" "$F/verify/complete/05-escalation-opus.md"'
-check "escalation ran on opus with the escalation budget (8.00)" 'grep "05-escalation" "$CALLS" | grep -q -- "--model opus.*--max-budget-usd 8.00"'
-check "escalation prompt used the escalation preamble" 'grep "05-escalation" "$CALLS" | grep -q "ESCALATION plan"'
+check "escalation ran on opus with the escalation budget (8.00)" 'grep "05-escalation" "$CALLS" | grep >/dev/null -- "--model opus.*--max-budget-usd 8.00"'
+check "escalation prompt used the escalation preamble" 'grep "05-escalation" "$CALLS" | grep >/dev/null "ESCALATION plan"'
 check "tier-2 fix: reported green after tier 2" 'grep -q "green after tier 2" <<<"$out"'
 check "tier-2 fix: build resumed" '[[ -f "$F/auto/complete/06-y-haiku.md" ]]'
 

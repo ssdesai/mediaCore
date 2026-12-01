@@ -1,0 +1,60 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "28cb1f01-e9b5-4e0f-a7fc-df990a775287",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 24,
+  "duration_ms": 257459,
+  "total_cost_usd": 1.5390327999999998,
+  "usage": {
+    "input_tokens": 36,
+    "cache_creation_input_tokens": 99276,
+    "cache_read_input_tokens": 1602404,
+    "output_tokens": 21210
+  },
+  "model_usage": {
+    "claude-opus-5-5": {
+      "inputTokens": 36,
+      "outputTokens": 21210,
+      "cacheReadInputTokens": 1602404,
+      "cacheCreationInputTokens": 99276,
+      "webSearchRequests": 0,
+      "costUSD": 1.5390327999999998,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 8472,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 99276,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 14,
+    "Edit": 1,
+    "Read": 3,
+    "Write": 5
+  },
+  "files_edited": [
+    "/tmp/plan-capture.fqCuof/scratch/all.sh",
+    "/tmp/plan-capture.fqCuof/scratch/attack.sh",
+    "/tmp/plan-capture.fqCuof/scratch/conf.sh",
+    "/tmp/plan-capture.fqCuof/scratch/mk.sh",
+    "self/features/audit-stopping-rule/audit-report.md"
+  ],
+  "edit_count": 6,
+  "attempts": [
+    {
+      "session_id": "28cb1f01-e9b5-4e0f-a7fc-df990a775287",
+      "outcome": "complete",
+      "total_cost_usd": 1.5390327999999998,
+      "num_turns": 24,
+      "duration_ms": 257459
+    }
+  ]
+}

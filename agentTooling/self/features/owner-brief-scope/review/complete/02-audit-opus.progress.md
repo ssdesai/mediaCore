@@ -1,0 +1,14 @@
+write: /tmp/plan-capture.qQ3Dte/scratch/mk.sh
+write: /tmp/plan-capture.qQ3Dte/scratch/unit.sh
+write: /tmp/plan-capture.qQ3Dte/scratch/hook.sh
+edit: /tmp/plan-capture.qQ3Dte/scratch/hook.sh
+write: /tmp/plan-capture.qQ3Dte/scratch/attack.sh
+write: /tmp/plan-capture.qQ3Dte/scratch/shadow-re.py
+write: /tmp/plan-capture.qQ3Dte/scratch/stub-claude
+write: /tmp/plan-capture.qQ3Dte/scratch/stub-gh
+write: /tmp/plan-capture.qQ3Dte/scratch/all.sh
+edit: /tmp/plan-capture.qQ3Dte/scratch/attack.sh
+write: /tmp/plan-capture.qQ3Dte/scratch/wire.sh
+write: /tmp/plan-capture.qQ3Dte/scratch/scope.sh
+write: /tmp/plan-capture.qQ3Dte/scratch/decoy.sh
+write: /home/user/agentTooling/self/features/owner-brief-scope/audit-report.md

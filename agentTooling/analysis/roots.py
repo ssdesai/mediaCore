@@ -193,7 +193,7 @@ VENDORED_SELF_WRITE_REFUSAL = (
     + "/{slug}/: run the same command without --self (an agentTooling feature is listed there "
     "with repo=agentTooling)"
 )
-# A vendored record whose last fence cannot say who ran it: it lists a feature of the consuming
+# A vendored record whose fences cannot say who ran it: they list a feature of the consuming
 # repo AND one of agentTooling (an agentTooling cross-repo wave, or a consumer-run mixed wave
 # left in the vendored copy, byte for byte the same), or the consuming repo's name is
 # agentTooling's. Neither the `git mv` nor "agentTooling's own" is safe to state, so it names
@@ -207,13 +207,22 @@ AMBIGUOUS_RECORD_REFUSAL = (
     "under another slug. If this repo ran it before records moved, move it: "
     + shared_rules.LEGACY_RECORD_MOVE
 )
+# A vendored record whose fences cannot be read as a record's: no fence, a fence that does not
+# parse, or a `features` that is not a list of objects each with a string `repo`. Neither repo
+# can be shown to have run it, so a start of that slug is refused, naming the file
+# (self/features/orchestration-classifier-gaps/).
+UNCLASSIFIABLE_RECORD_REFUSAL = (
+    "the record `{slug}` at agentTooling/" + shared_rules.ORCHESTRATIONS_SELF_REL + "/{slug}/"
+    + shared_rules.RECORD_NAME + " cannot be classified: a ```json fence in it is missing, does "
+    "not parse, or has a `" + shared_rules.FEATURES_KEY + "` that is not a list of objects each "
+    "with a string `" + shared_rules.FEATURE_REPO_KEY + "`, so it cannot say which repo ran it. "
+    "Repair that file, or start the orchestration under another slug"
+)
 # What legacy_record_claim answers for a vendored record
 CLAIM_STRANDED = "stranded"
 CLAIM_AMBIGUOUS = "ambiguous"
 CLAIM_OWN = "own"
-# The features list a record's last fence carries, and a feature's repo key
-ORCH_FEATURES_KEY = shared_rules.FEATURES_KEY
-ORCH_FEATURE_REPO_KEY = shared_rules.FEATURE_REPO_KEY
+CLAIM_UNCLASSIFIABLE = "unclassifiable"
 # The shell's way into the classifier: `python3 roots.py stranded <slug>`
 CLI_STRANDED = "stranded"
 CLI_ARGC = 3
@@ -276,31 +285,41 @@ def orchestration_home_repo(self_mode):
 
 
 def legacy_record_claim(slug):
-    """Whose the legacy vendored record `slug` is, by its LAST fence's `features[].repo`, each
-    compared case-insensitively with the consuming repo's name (`orchestration_home_repo(False)`)
-    and agentTooling's (`orchestration_home_repo(True)`). The ONE classifier: every record tool,
-    `roots.py stranded` and orchestration-start.sh derive from it.
+    """Whose the legacy vendored record `slug` is, by the union of `features[].repo` over EVERY
+    fence of its README (`orchestrator_role.record_repo_keys`), each normalized as
+    `shared_rules.record_repo_key` does (last path segment, `.git` dropped, whitespace stripped,
+    case-folded) and compared with the consuming repo's name (`orchestration_home_repo(False)`)
+    and agentTooling's (`orchestration_home_repo(True)`), normalized the same way. The ONE
+    classifier: every record tool, `roots.py stranded` and orchestration-start.sh derive from
+    it. The permission hook does not ask this file (it is one an agent can edit):
+    `orchestrator_record_is_stranded` in hooks/allow-repo-commands.sh decides from the same
+    two shared functions in its own process, and self/tests/hook-editable-inputs.sh holds that
+    it approves no move this answers no to.
 
-    - `CLAIM_STRANDED`: it lists a consumer feature and no agentTooling one — the consumer's own,
-      moved with the `git mv`.
-    - `CLAIM_AMBIGUOUS`: it lists both (an agentTooling cross-repo wave such as
-      `tooling-wave-2026-11-17` reads exactly like a consumer-run mixed wave), or the consumer's
-      name is agentTooling's and it lists that name. No `git mv` is prescribed — moving an
-      agentTooling wave deletes shipped code from the consumer's `agentTooling/` — but a start of
-      the slug is refused all the same (self/features/pull-round-cleanups/).
+    - `CLAIM_STRANDED`: some fence lists a consumer feature and no fence an agentTooling one —
+      the consumer's own, moved with the `git mv`.
+    - `CLAIM_AMBIGUOUS`: it lists both, in one fence or across two (an agentTooling cross-repo
+      wave such as `tooling-wave-2026-11-17` reads exactly like a consumer-run mixed wave), or
+      the consumer's name is agentTooling's and it lists that name. No `git mv` is prescribed —
+      moving an agentTooling wave deletes shipped code from the consumer's `agentTooling/` — but
+      a start of the slug is refused all the same (self/features/pull-round-cleanups/).
+    - `CLAIM_UNCLASSIFIABLE`: the README exists but cannot be read, has no fence, or a fence is
+      not a record's (`record_repo_keys` is None). A start is refused, naming the file.
     - `CLAIM_OWN`: anything else — agentTooling's shipped records, a record with no consumer
-      feature, an unreadable fence or a `features` that is no list."""
-    from routing import parse_manifest
+      feature, a folder with no README."""
+    import orchestrator_role
+    readme = legacy_orchestrations_root() / slug / shared_rules.RECORD_NAME
+    if not readme.exists():
+        return CLAIM_OWN
     try:
-        record = parse_manifest(legacy_orchestrations_root() / slug / shared_rules.RECORD_NAME)
-    except (OSError, ValueError):
-        return CLAIM_OWN
-    features = record.get(ORCH_FEATURES_KEY) if isinstance(record, dict) else None
-    if not isinstance(features, list):
-        return CLAIM_OWN
-    repos = {str(f.get(ORCH_FEATURE_REPO_KEY, "")).lower() for f in features if isinstance(f, dict)}
-    home = orchestration_home_repo(False).lower()
-    tooling = orchestration_home_repo(True).lower()
+        text = readme.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return CLAIM_UNCLASSIFIABLE
+    repos = orchestrator_role.record_repo_keys(text)
+    if repos is None:
+        return CLAIM_UNCLASSIFIABLE
+    home = shared_rules.record_repo_key(orchestration_home_repo(False))
+    tooling = shared_rules.record_repo_key(orchestration_home_repo(True))
     if home not in repos:
         return CLAIM_OWN
     if home == tooling or tooling in repos:
@@ -317,7 +336,8 @@ def is_stranded_record(slug):
 def legacy_start_refusal(slug):
     """The refusal for a no-`--self` start of `slug` that has a legacy vendored record, or None:
     `LEGACY_RECORD_REFUSAL` (the `git mv`) when stranded, `AMBIGUOUS_RECORD_REFUSAL` when
-    ambiguous, None when agentTooling's own (the start goes on and writes the consumer's
+    ambiguous, `UNCLASSIFIABLE_RECORD_REFUSAL` (naming the file) when unclassifiable, None when
+    agentTooling's own (the start goes on and writes the consumer's
     `plans/orchestrations/<slug>/`) or when there is no such record."""
     if not (legacy_orchestrations_root() / slug).exists():
         return None
@@ -326,6 +346,8 @@ def legacy_start_refusal(slug):
         return LEGACY_RECORD_REFUSAL.format(slug=slug)
     if claim == CLAIM_AMBIGUOUS:
         return AMBIGUOUS_RECORD_REFUSAL.format(slug=slug)
+    if claim == CLAIM_UNCLASSIFIABLE:
+        return UNCLASSIFIABLE_RECORD_REFUSAL.format(slug=slug)
     return None
 
 

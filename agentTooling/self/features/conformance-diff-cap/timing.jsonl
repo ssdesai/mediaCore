@@ -1,0 +1,19 @@
+{"at":"2026-11-28T09:18:48Z","event":"pass_start","queue":"review","round":"1"}
+{"at":"2026-11-28T09:18:48Z","event":"plan_start","plan":"01-audit-opus","queue":"review","round":"1"}
+{"at":"2026-11-28T09:20:51Z","event":"plan_start","plan":"01-conformance-opus","queue":"review","round":"1"}
+{"at":"2026-11-28T09:20:59Z","event":"plan_end","plan":"01-audit-opus","queue":"review","rc":"0","round":"1"}
+{"at":"2026-11-28T09:20:59Z","event":"plan_start","plan":"01-review-opus","queue":"review","round":"1"}
+{"at":"2026-11-28T09:21:54Z","event":"plan_end","plan":"01-conformance-opus","queue":"review","rc":"0","round":"1"}
+{"at":"2026-11-28T09:21:54Z","event":"plan_end","plan":"01-review-opus","queue":"review","rc":"0","verdict":"clean","head":"3ce73040be360ac85aa2067a5b9abd3b3c6ece8f","round":"1"}
+{"at":"2026-11-28T09:21:55Z","event":"audit_end","plan":"01-audit-opus","verdict":"clean","head":"3ce73040be360ac85aa2067a5b9abd3b3c6ece8f","round":"1"}
+{"at":"2026-11-28T09:21:55Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"1"}
+{"at":"2026-11-28T09:22:53Z","event":"pass_start","queue":"review","round":"2"}
+{"at":"2026-11-28T09:22:53Z","event":"plan_start","plan":"02-audit-opus","queue":"review","round":"2"}
+{"at":"2026-11-28T09:23:32Z","event":"plan_start","plan":"02-conformance-opus","queue":"review","round":"2"}
+{"at":"2026-11-28T09:23:38Z","event":"plan_end","plan":"02-audit-opus","queue":"review","rc":"0","round":"2"}
+{"at":"2026-11-28T09:23:38Z","event":"plan_start","plan":"02-review-opus","queue":"review","round":"2"}
+{"at":"2026-11-28T09:24:20Z","event":"plan_end","plan":"02-conformance-opus","queue":"review","rc":"0","round":"2"}
+{"at":"2026-11-28T09:24:20Z","event":"plan_end","plan":"02-review-opus","queue":"review","rc":"0","verdict":"clean","head":"a35d4ec7849aca9cae41e5a528c2a7aae2b4f800","round":"2"}
+{"at":"2026-11-28T09:24:20Z","event":"audit_end","plan":"02-audit-opus","verdict":"clean","head":"a35d4ec7849aca9cae41e5a528c2a7aae2b4f800","round":"2"}
+{"at":"2026-11-28T09:24:20Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"2"}
+{"at":"2026-11-28T09:24:44Z","event":"pr_opened","rc":"0","url":"https://github.com/ssdesai/agentTooling/pull/189","round":"2"}

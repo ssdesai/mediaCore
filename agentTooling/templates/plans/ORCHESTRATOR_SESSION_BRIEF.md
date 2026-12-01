@@ -43,7 +43,13 @@ refusal verbatim and stop.
 One child session per feature, each created with `create_session` and the model named
 (opus unless the Features section says otherwise). Brief each from a filled copy of
 `plans/ORCHESTRATOR_BRIEF.md` (`templates/plans/ORCHESTRATOR_BRIEF.md` in
-agentTooling itself), with `--orchestration <slug>` in its start line. After each spawn:
+agentTooling itself), with `--orchestration <slug>` and `--owner-brief` in its start line (a
+start with the first and not the second is refused). Before you spawn two children that run at
+once, compare the files each brief names: where two share a file, sequence them (the second
+starts after the first merges) or write the shared interface into both briefs, identically,
+naming the feature that owns the edit. Carried-in items, or two kinds of acceptance, are a
+feature of their own (`<tooling>/ORCHESTRATION.md` → "Rules", `<tooling>/AGENT_PLANS.md` →
+"Splitting a feature"). After each spawn:
 
     python3 <tooling>/analysis/manifest.py [--self] --orchestration <slug> add-feature repo=<r> slug=<s> session=<id> branch=claude/<s>
 
@@ -66,7 +72,12 @@ read-only survey, a summary of the children's reports — opens with
 Check a child with `get_session` and `list_events`; arm one `send_later` a little past its
 expected end; never poll and never `sleep` (`<tooling>/ORCHESTRATION.md` → "Cloud
 sessions"). A child that is blocked says what it needs in its report; forward it to the
-repository owner and wait.
+repository owner and wait. Every hand-off to the owner — a PR ready to merge, an approval
+only the owner can give, a block only the owner can clear — is one block: the PR URL first,
+then the child's exact session URL (`https://claude.ai/code/<session id>`), then the exact
+text to type there; never only a PR number or a session title. The merge stays with the
+implementer, on the owner's word typed in its own session (or on GitHub with "Create a merge
+commit"): a child refuses a word relayed by another session, so never relay a merge.
 
 ## The end
 
@@ -96,3 +107,5 @@ together>
 ## Report, terse
 
 Each child's PR URL; the group report's total line; blockers and anything not done, and why.
+For each hand-off the owner owes, one block, PR first: the PR URL, the child's session URL
+(`https://claude.ai/code/<session id>`) and the exact text to type there.

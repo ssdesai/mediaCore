@@ -1,0 +1,14 @@
+write: /tmp/plan-capture.2vXnHZ/scratch/setup.sh
+write: /tmp/plan-capture.2vXnHZ/scratch/hook.sh
+write: /tmp/plan-capture.2vXnHZ/scratch/payload.py
+write: /tmp/plan-capture.2vXnHZ/scratch/decision.py
+edit: /tmp/plan-capture.2vXnHZ/scratch/hook.sh
+write: /tmp/plan-capture.2vXnHZ/scratch/decision.py
+write: /tmp/plan-capture.2vXnHZ/scratch/payload.py
+write: /tmp/plan-capture.2vXnHZ/scratch/mk_tsv.py
+write: /tmp/plan-capture.2vXnHZ/scratch/run_tsv.sh
+write: /tmp/plan-capture.2vXnHZ/scratch/plant.sh
+edit: /tmp/plan-capture.2vXnHZ/scratch/tamper/audit_superset.py
+write: /home/user/agenttooling/self/features/audit-bar/audit-report.md
+write: /tmp/plan-capture.2vXnHZ/scratch/base_render.sh
+edit: /home/user/agenttooling/self/features/audit-bar/audit-report.md

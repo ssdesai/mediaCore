@@ -186,7 +186,7 @@ u5_stderr="$(cat "$TMP/u5.stderr")"
 check "U5a. on $CLOUD_BRANCH, started as $SLUG: exit 0 (got $rc: $out)" '[[ $rc -eq 0 ]]'
 check "U5b. MARKER.txt pulled" '[[ -e "$CONSUMER/$PREFIX/MARKER.txt" ]]'
 check "U5c. the pull line names the branch and the slug" \
-  'grep -E "^  pull " <<<"$out" | grep -qF "$CLOUD_BRANCH" && grep -E "^  pull " <<<"$out" | grep -qF "$SLUG"'
+  'grep -E "^  pull " <<<"$out" | grep >/dev/null -F "$CLOUD_BRANCH" && grep -E "^  pull " <<<"$out" | grep >/dev/null -F "$SLUG"'
 check "U5d. the split line is the upstream head" 'grep -qE "^  split +$UPSTREAM_HEAD\$" <<<"$out"'
 check "U5e. the freshly pulled sync-plans.sh ran" 'grep -qF "$SYNC_STUB_LINE" <<<"$out"'
 check "U5f. still on $CLOUD_BRANCH, which moved; main unmoved" \
@@ -217,7 +217,7 @@ out="$(TMPDIR="$U6_TMPDIR" run_failing cloud "$AUTH_REMOTE")"; rc=$?
 check "U6a. cloud, unattached fetch: exit $REFUSED_RC (got $rc)" '[[ $rc -eq $REFUSED_RC ]]'
 check "U6b. git's own error is shown" 'grep -qF "$AUTH_ERROR" <<<"$out"'
 check "U6c. one remedy line, naming $AUTH_REPO and $ATTACH_TOOL" \
-  '[[ "$(grep -c "^$REMEDY_PREFIX" <<<"$out")" -eq 1 ]] && grep "^$REMEDY_PREFIX" <<<"$out" | grep -qF "attach $AUTH_REPO with the $ATTACH_TOOL tool"'
+  '[[ "$(grep -c "^$REMEDY_PREFIX" <<<"$out")" -eq 1 ]] && grep "^$REMEDY_PREFIX" <<<"$out" | grep >/dev/null -F "attach $AUTH_REPO with the $ATTACH_TOOL tool"'
 check "U6d. nothing pulled: HEAD unmoved" '[[ "$(git -C "$CONSUMER" rev-parse HEAD)" == "$HEAD_BEFORE" ]]'
 check "U6e. no $ERRLOG_GLOB left in TMPDIR on the failure path" \
   '[[ -z "$(find "$U6_TMPDIR" -name "$ERRLOG_GLOB")" ]]'

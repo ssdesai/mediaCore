@@ -101,6 +101,11 @@ ORCHESTRATOR_FEATURE_KEYS = shared_rules.ORCHESTRATOR_FEATURE_KEYS
 # reads every one (all_fences), so an appended fence cannot shadow the real one.
 FENCE_OPEN_RE = re.compile(r"^```json[ \t]*$")
 FENCE_CLOSE_RE = re.compile(r"^```[ \t]*$")
+# ... and the other way a record's fence is found, routing.parse_manifest's: the record
+# classifier (record_repo_keys) reads every fence by BOTH readings, so a fence one of them
+# misses cannot hide a repo from it
+RECORD_FENCE_RE = re.compile(r"```json\n(.*?)\n```", re.DOTALL)
+FEATURE_REPO_KEY = shared_rules.FEATURE_REPO_KEY
 # The local ledger of orchestrator sessions, under the checkout's git common directory.
 # orchestration-start.sh writes it (reading the name from shared_rules). One `<session> <slug>`
 # per line.
@@ -171,6 +176,34 @@ def fence_bodies_of_lines(lines):
         elif inside:
             buffer.append(line)
     return bodies
+
+
+def record_repo_keys(text):
+    """The repos a vendored record's text lists, as `shared_rules.record_repo_key`s: the union
+    of `features[].repo` over EVERY ```json fence, each found by RECORD_FENCE_RE and by the
+    line reading (`fence_bodies_of_lines`). None — the record cannot be classified — when it
+    has no fence, or any fence is not a JSON object whose `features` is a list of objects
+    each with a string `repo`. The one reading `analysis/roots.py`'s `legacy_record_claim` and
+    the hook's `orchestrator_record_is_stranded` both classify on
+    (self/features/orchestration-classifier-gaps/)."""
+    bodies = RECORD_FENCE_RE.findall(text) + fence_bodies_of_lines(text.splitlines())
+    if not bodies:
+        return None
+    keys = set()
+    for body in bodies:
+        try:
+            fence = json.loads(body)
+        except ValueError:
+            return None
+        features = fence.get(FEATURES_KEY) if isinstance(fence, dict) else None
+        if not isinstance(features, list) or not all(isinstance(entry, dict) for entry in features):
+            return None
+        for entry in features:
+            key = shared_rules.record_repo_key(entry.get(FEATURE_REPO_KEY))
+            if key is None:
+                return None
+            keys.add(key)
+    return keys
 
 
 def parse_fence(body):

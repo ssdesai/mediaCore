@@ -591,7 +591,7 @@ dry_rc=$?
 check "dry run exits 0" "(( $dry_rc == 0 ))"
 check "dry run names the branch" "grep -q 'branch:  *$EXPECTED_BRANCH' '$DRY_OUT'"
 check "dry run's repository is the consumer (the fixture names none)" "grep -q 'repo:  *$REPO\$' '$DRY_OUT'"
-check "dry run says the spec worktree comes from the consumer's own checkout" "grep 'spec worktree:' '$DRY_OUT' | grep -qF \"$CONSUMER_SPEC_LABEL\""
+check "dry run says the spec worktree comes from the consumer's own checkout" "grep 'spec worktree:' '$DRY_OUT' | grep >/dev/null -F \"$CONSUMER_SPEC_LABEL\""
 check "the smoke fixture has no repo block and no spec.url" \
   "jq -e 'has(\"repo\") | not' '$FIXTURE_DIR/fixture.json' >/dev/null && jq -e '.spec | has(\"url\") | not' '$FIXTURE_DIR/fixture.json' >/dev/null"
 check "dry run names the worktree it would create" "grep -q '$TREE' '$DRY_OUT'"
@@ -608,9 +608,9 @@ EFFORT_DRY_OUT="$WORK/dry-run-effort.txt"
 HARNESS_EFFORT="$EFFORT_LEVEL" "$RUN" "$EXPERIMENT_DIR" --consumer "$REPO" --dry-run > "$EFFORT_DRY_OUT" 2>&1
 check "dry run under HARNESS_EFFORT=$EFFORT_LEVEL exits 0" "(( $? == 0 ))"
 check "... shows --effort $EFFORT_LEVEL on the method line" \
-  "grep -E 'methods/.*/run\.sh' '$EFFORT_DRY_OUT' | grep -q -- '--effort $EFFORT_LEVEL'"
-check "... on the review line" "grep 'review preamble' '$EFFORT_DRY_OUT' | grep -q -- '--effort $EFFORT_LEVEL'"
-check "... and on the rework line" "grep 'rework preamble' '$EFFORT_DRY_OUT' | grep -q -- '--effort $EFFORT_LEVEL'"
+  "grep -E 'methods/.*/run\.sh' '$EFFORT_DRY_OUT' | grep >/dev/null -- '--effort $EFFORT_LEVEL'"
+check "... on the review line" "grep 'review preamble' '$EFFORT_DRY_OUT' | grep >/dev/null -- '--effort $EFFORT_LEVEL'"
+check "... and on the rework line" "grep 'rework preamble' '$EFFORT_DRY_OUT' | grep >/dev/null -- '--effort $EFFORT_LEVEL'"
 EFFORT_BAD_OUT="$WORK/dry-run-effort-bad.txt"
 HARNESS_EFFORT="$EFFORT_BAD_LEVEL" "$RUN" "$EXPERIMENT_DIR" --consumer "$REPO" --dry-run > "$EFFORT_BAD_OUT" 2>&1
 effort_bad_rc=$?
@@ -657,17 +657,17 @@ check "row: effort is null when HARNESS_EFFORT is unset" "jq -e '.effort == null
 check "row: model is the build model" "[[ \$(jq -r '.model' '$RESULTS') == '$BUILD_MODEL_NAME' ]]"
 check "row: review_model is the review model" "[[ \$(jq -r '.review_model' '$RESULTS') == '$REVIEW_MODEL_NAME' ]]"
 check "exactly one call carried --model $REVIEW_MODEL_NAME, and it is the review call (budget-capped)" \
-  "[[ \$(grep -c -- '--model $REVIEW_MODEL_NAME' '$MODEL_ARGV_LOG') -eq 1 ]] && grep -- '--model $REVIEW_MODEL_NAME' '$MODEL_ARGV_LOG' | grep -q -- '--max-budget-usd $REVIEW_BUDGET_DEFAULT'"
+  "[[ \$(grep -c -- '--model $REVIEW_MODEL_NAME' '$MODEL_ARGV_LOG') -eq 1 ]] && grep -- '--model $REVIEW_MODEL_NAME' '$MODEL_ARGV_LOG' | grep >/dev/null -- '--max-budget-usd $REVIEW_BUDGET_DEFAULT'"
 # The fake logs the harness's own stage calls (review, rework); the method's call is made by
 # its run.sh and is covered by the dry-run assertions in review-model.sh.
 check "the rework call carries --model $BUILD_MODEL_NAME (and its budget) and never the review model" \
-  "[[ \$(grep -c -- '--model $BUILD_MODEL_NAME' '$MODEL_ARGV_LOG') -ge 1 ]] && ! grep -- '--model $BUILD_MODEL_NAME' '$MODEL_ARGV_LOG' | grep -q '$REVIEW_MODEL_NAME'"
+  "[[ \$(grep -c -- '--model $BUILD_MODEL_NAME' '$MODEL_ARGV_LOG') -ge 1 ]] && ! grep -- '--model $BUILD_MODEL_NAME' '$MODEL_ARGV_LOG' | grep >/dev/null '$REVIEW_MODEL_NAME'"
 check "row: review_effort is the review effort, and effort stays null (HARNESS_EFFORT unset)" \
   "jq -e '.review_effort == \"$REVIEW_EFFORT_LEVEL\" and .effort == null' '$RESULTS' >/dev/null"
 check "exactly one call carried --effort $REVIEW_EFFORT_LEVEL, and it is the review call" \
-  "[[ \$(grep -c -- '--effort' '$MODEL_ARGV_LOG') -eq 1 ]] && grep -- '--effort $REVIEW_EFFORT_LEVEL' '$MODEL_ARGV_LOG' | grep -q -- '--model $REVIEW_MODEL_NAME'"
+  "[[ \$(grep -c -- '--effort' '$MODEL_ARGV_LOG') -eq 1 ]] && grep -- '--effort $REVIEW_EFFORT_LEVEL' '$MODEL_ARGV_LOG' | grep >/dev/null -- '--model $REVIEW_MODEL_NAME'"
 check "the rework call carries no --effort (HARNESS_EFFORT unset; rework is building)" \
-  "! grep -- '--model $BUILD_MODEL_NAME' '$MODEL_ARGV_LOG' | grep -q -- '--effort'"
+  "! grep -- '--model $BUILD_MODEL_NAME' '$MODEL_ARGV_LOG' | grep >/dev/null -- '--effort'"
 check "row: pr_url recorded" "[[ \$(jq -r '.pr_url' '$RESULTS') == '$FAKE_PR_URL' ]]"
 check "row: capture priced nothing (0)" "jq -e '.cost_green_usd == 0' '$RESULTS' >/dev/null"
 check "row: stale freeze on the branch was rebuilt, not reported" "jq -e '.cost_method_usd == 0' '$RESULTS' >/dev/null"
@@ -694,7 +694,7 @@ check "... it was added from the consumer (its common git dir is the consumer's)
   "[[ \$(git -C '$SPEC_TREE' rev-parse --path-format=absolute --git-common-dir) == '$REPO/.git' ]]"
 check "... detached at the fixture's spec commit, holding SPEC.md" \
   "[[ \$(git -C '$SPEC_TREE' rev-parse HEAD) == '$BASE_SHA' && -f '$SPEC_TREE/SPEC.md' ]]"
-check "... and the consumer lists it as a worktree" "git -C '$REPO' worktree list --porcelain | grep -qx 'worktree $SPEC_TREE'"
+check "... and the consumer lists it as a worktree" "git -C '$REPO' worktree list --porcelain | grep >/dev/null -x 'worktree $SPEC_TREE'"
 
 # ── 2b. --from capture: freezes postdating their windows are honoured ────────
 echo ""
@@ -753,7 +753,7 @@ check "--from rework row carries gate counts from the state file" \
 check "--from rework priced the orphaned open window into cost_lost_usd" \
   "sed -n 3p '$RESULTS' | jq -e 'has(\"cost_lost_usd\")' >/dev/null"
 check "--from rework noted the orphan as an intervention" \
-  "sed -n 3p '$RESULTS' | jq -r '.interventions[].what' | grep -q cost_lost_usd"
+  "sed -n 3p '$RESULTS' | jq -r '.interventions[].what' | grep >/dev/null cost_lost_usd"
 check "worktree kept (--no-cleanup)" "[[ -d '$TREE' ]]"
 check "branch kept (it is the cost record)" \
   "git -C '$REPO' show-ref --verify --quiet refs/heads/$EXPECTED_BRANCH"
@@ -1032,7 +1032,7 @@ ELSEWHERE_DRY="$WORK/elsewhere-dry"
 mkdir -p "$ELSEWHERE_DRY"
 HARNESS_REPO_ROOTS="$ELSEWHERE_DRY" "$RUN" "$REPO/plans/experiments/$EXT_SPEC_EXPERIMENT" --consumer "$REPO" --dry-run > "$WORK/dry-run-clone.txt" 2>&1
 check "a dry run of the external-spec fixture exits 0 and names the external spec repository" \
-  "(( $? == 0 )) && grep 'spec worktree:' '$WORK/dry-run-clone.txt' | grep -qF 'external spec repository $SPEC_REMOTE_URL'"
+  "(( $? == 0 )) && grep 'spec worktree:' '$WORK/dry-run-clone.txt' | grep >/dev/null -F 'external spec repository $SPEC_REMOTE_URL'"
 check "... resolves the spec to the clone it would otherwise make, without making it" \
   "grep -q 'git -C $ELSEWHERE_DRY/$SPEC_REPO_NAME worktree add --detach' '$WORK/dry-run-clone.txt' && [[ -z \"\$(ls -A '$ELSEWHERE_DRY')\" ]]"
 check "... while the fixture's own repository is still the consumer" "grep -q 'repo:  *$REPO\$' '$WORK/dry-run-clone.txt'"
@@ -1128,7 +1128,7 @@ check "pinned run exits 0" "(( $pin_rc == 0 ))"
 check "the worktree's agentTooling/ is a directory holding the pinned tree, not the symlink" \
   "[[ -d '$PIN_TREE/agentTooling' && ! -L '$PIN_TREE/agentTooling' && -f '$PIN_TREE/agentTooling/harness/lib.sh' ]]"
 check "the pin is one commit titled so it cannot be merged by accident" \
-  "git -C '$PIN_TREE' log --format=%s | grep -qF '$PIN_SUBJECT_PREFIX ${AT_HEAD:0:7}'"
+  "git -C '$PIN_TREE' log --format=%s | grep >/dev/null -F '$PIN_SUBJECT_PREFIX ${AT_HEAD:0:7}'"
 check "the pinned copy's sync ran (generated plans/README.md present)" "[[ -f '$PIN_TREE/plans/README.md' ]]"
 check "pinned row carries the arm and the agentTooling commit" \
   "[[ \$(jq -r '.arm' '$PIN_DIR/results.jsonl') == '$PIN_ARM' && \$(jq -r '.agent_tooling' '$PIN_DIR/results.jsonl') == '$AT_HEAD' ]]"
@@ -1354,7 +1354,7 @@ check "... the tree holds the restructure commit's marker file" "[[ -f '$BASE_AR
 check "... the branch descends from the arm's commit" \
   "git -C '$BASE_ARM_TREE' merge-base --is-ancestor '$BASE_ARM_NEW_SHA' HEAD"
 check "... no pin commit is on the branch" \
-  "! git -C '$REPO' log --format=%s '$BASE_ARM_NEW_SHA..$BASE_ARM_NEW_BRANCH' | grep -qF '$PIN_SUBJECT_PREFIX'"
+  "! git -C '$REPO' log --format=%s '$BASE_ARM_NEW_SHA..$BASE_ARM_NEW_BRANCH' | grep >/dev/null -F '$PIN_SUBJECT_PREFIX'"
 check "... agentTooling/ is still the base's symlink" "[[ -L '$BASE_ARM_TREE/agentTooling' ]]"
 check "... the row carries arm, arm_kind, base, an empty agent_tooling and the fixture" \
   "jq -e '.arm == \"$BASE_ARM_NEW\" and .arm_kind == \"base\" and .base == \"$BASE_ARM_NEW_SHA\" and .agent_tooling == \"\" and .fixture == \"$FIXTURE_NAME\"' '$BASE_ARM_DIR/results.jsonl' >/dev/null"
@@ -1634,16 +1634,16 @@ HARNESS_MODEL="$BUILD_MODEL_NAME" HARNESS_REVIEW_MODEL="$REVIEW_MODEL_NAME" \
   "$RUN" "$PROGRAM_EXP_DIR" --consumer "$REPO" --dry-run > "$WORK/program-dry-run-review-model.txt" 2>&1
 check "program dry run under HARNESS_REVIEW_MODEL exits 0" "(( $? == 0 ))"
 check "... the per-feature review line names the review model" \
-  "grep 'review preamble' '$WORK/program-dry-run-review-model.txt' | grep -q -- '--model $REVIEW_MODEL_NAME '"
+  "grep 'review preamble' '$WORK/program-dry-run-review-model.txt' | grep >/dev/null -- '--model $REVIEW_MODEL_NAME '"
 check "... and no other line does (orchestrator, implementers and rework keep the build model)" \
-  "[[ \$(grep -c -- '$REVIEW_MODEL_NAME' '$WORK/program-dry-run-review-model.txt') -eq 1 ]] && grep 'rework preamble' '$WORK/program-dry-run-review-model.txt' | grep -q -- '--model $BUILD_MODEL_NAME '"
+  "[[ \$(grep -c -- '$REVIEW_MODEL_NAME' '$WORK/program-dry-run-review-model.txt') -eq 1 ]] && grep 'rework preamble' '$WORK/program-dry-run-review-model.txt' | grep >/dev/null -- '--model $BUILD_MODEL_NAME '"
 HARNESS_EFFORT="$EFFORT_LEVEL" HARNESS_REVIEW_EFFORT="$REVIEW_EFFORT_LEVEL" \
   "$RUN" "$PROGRAM_EXP_DIR" --consumer "$REPO" --dry-run > "$WORK/program-dry-run-review-effort.txt" 2>&1
 check "program dry run under HARNESS_REVIEW_EFFORT exits 0" "(( $? == 0 ))"
 check "... the per-feature review line shows --effort $REVIEW_EFFORT_LEVEL and no other line does" \
-  "grep 'review preamble' '$WORK/program-dry-run-review-effort.txt' | grep -q -- '--effort $REVIEW_EFFORT_LEVEL' && [[ \$(grep -c -- '--effort $REVIEW_EFFORT_LEVEL' '$WORK/program-dry-run-review-effort.txt') -eq 1 ]]"
+  "grep 'review preamble' '$WORK/program-dry-run-review-effort.txt' | grep >/dev/null -- '--effort $REVIEW_EFFORT_LEVEL' && [[ \$(grep -c -- '--effort $REVIEW_EFFORT_LEVEL' '$WORK/program-dry-run-review-effort.txt') -eq 1 ]]"
 check "... rework keeps the build effort" \
-  "grep 'rework preamble' '$WORK/program-dry-run-review-effort.txt' | grep -q -- '--effort $EFFORT_LEVEL'"
+  "grep 'rework preamble' '$WORK/program-dry-run-review-effort.txt' | grep >/dev/null -- '--effort $EFFORT_LEVEL'"
 
 # ── 9b. An unpinned program is refused: its agentTooling/ is a symlink ─────────
 echo ""
@@ -1752,9 +1752,9 @@ check "feature 1's branch lacks feature 2's marker" \
 check "the program branch carries the briefs, committed" \
   "git -C '$REMOTE_URL' cat-file -e '$PROGRAM_BRANCH_ONE:plans/programs/$PROGRAM_SLUG_ONE/briefs/01-$PROGRAM_FIXTURE_ONE.md' && git -C '$REMOTE_URL' cat-file -e '$PROGRAM_BRANCH_ONE:plans/programs/$PROGRAM_SLUG_ONE/briefs/02-$PROGRAM_FIXTURE_TWO.md'"
 check "the pushed orchestration record names both features" \
-  "git -C '$REMOTE_URL' show '$PROGRAM_BRANCH_ONE:plans/orchestrations/$PROGRAM_SLUG_ONE/README.md' | grep -q '$PROGRAM_FEATURE_SLUG_A' && git -C '$REMOTE_URL' show '$PROGRAM_BRANCH_ONE:plans/orchestrations/$PROGRAM_SLUG_ONE/README.md' | grep -q '$PROGRAM_FEATURE_SLUG_B'"
+  "git -C '$REMOTE_URL' show '$PROGRAM_BRANCH_ONE:plans/orchestrations/$PROGRAM_SLUG_ONE/README.md' | grep >/dev/null '$PROGRAM_FEATURE_SLUG_A' && git -C '$REMOTE_URL' show '$PROGRAM_BRANCH_ONE:plans/orchestrations/$PROGRAM_SLUG_ONE/README.md' | grep >/dev/null '$PROGRAM_FEATURE_SLUG_B'"
 check "the pinned copy's pin commit is on the program branch" \
-  "git -C '$REPO' log --format=%s '$BASE_SHA..$PROGRAM_BRANCH_ONE' | grep -qF '$PIN_SUBJECT_PREFIX ${AT_HEAD:0:7}'"
+  "git -C '$REPO' log --format=%s '$BASE_SHA..$PROGRAM_BRANCH_ONE' | grep >/dev/null -F '$PIN_SUBJECT_PREFIX ${AT_HEAD:0:7}'"
 check "SCORECARD.md has a Programs section naming the program" \
   "grep -q '$PROGRAM_SCORECARD_HEADING' '$PROGRAM_EXP_DIR/SCORECARD.md' && grep -q '$PROGRAM_NAME' '$PROGRAM_EXP_DIR/SCORECARD.md'"
 check "the program worktree was removed" "[[ ! -d '$PROGRAM_TREE_ONE' ]]"
@@ -1871,9 +1871,9 @@ check "closed window: the run exits 0 (got $closed_window_rc) with a row that is
 check "closed window: no ERROR about the window; an informational line says it was left as written" \
   "! grep -q 'no open session_window' '$closed_window_out' && grep -q '$CLOSED_WINDOW_SLUG: the manifest has no open session window' '$closed_window_out'"
 check "closed window: no 'close the manifest session window' commit on the branch" \
-  "! git -C '$REPO' log --format=%s '$CLOSED_WINDOW_BRANCH' | grep -q 'close the manifest session window'"
+  "! git -C '$REPO' log --format=%s '$CLOSED_WINDOW_BRANCH' | grep >/dev/null 'close the manifest session window'"
 check "an open window is still closed and committed at PR-open (the harness-opened-PR cell)" \
-  "git -C '$REPO' log --format=%s '$HARNESS_PR_BRANCH' | grep -q 'close the manifest session window at PR-open'"
+  "git -C '$REPO' log --format=%s '$HARNESS_PR_BRANCH' | grep >/dev/null 'close the manifest session window at PR-open'"
 
 # ── 9c2c. Resuming a cell recorded method_failed only for want of a PR ──────────
 # The state of vinylCatalogue's exportStorePlansOpusMax2: the method built and pushed, the

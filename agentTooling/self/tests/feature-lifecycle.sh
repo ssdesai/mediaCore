@@ -113,8 +113,8 @@ set -uo pipefail
 #       `gh pr merge --auto`, asking for `--merge` and never `--squash` (both the prune
 #       and the post-merge capture decide "merged" by ancestry, which a squash never
 #       gives) and opens no PR of its own; unset, it exits 0 saying nothing was
-#       requested; self/pr.sh never calls it; and both copies read template-version 8, the
-#       body composed through conformance.py and refreshed through forge.sh pr-edit, which
+#       requested; self/pr.sh never calls it; and both copies read template-version 9, the
+#       body composed through an isolated conformance.py and refreshed through forge.sh pr-edit, which
 #       keeps the merge request (>= 4);
 #   P3. that merge request names the PR pr-find found and asks forge.sh per profile:
 #       under cloud exactly one PUT …/pulls/<n>/ccr/auto_merge with merge_method=merge and
@@ -228,6 +228,21 @@ set -uo pipefail
 #       `gh auth status` was called; a re-run finds the PR (pr-find) and opens no second
 #       one; and the same close on a checkout of the slug-named branch is refused, naming
 #       the manifest's branch, before any forge call;
+#   UO. (self/features/cloud-claim-moved-cwd) a close of a feature whose fence says profile
+#       "cloud", run by a session that began in the feature's checkout and that no copy of
+#       whose transcript is claimed (all `HEAD`, unpinned): refused before any forge call,
+#       naming `manifest.py --self <slug> pin-session <id>`, on capture_planning.py's own
+#       exit code (UOc), and --allow-unclaimed does not pass it (UOd); run by a session that
+#       began elsewhere it draws no such refusal (UOe); pinned but with a copy of its own
+#       transcript that cannot be read, it is refused naming that file, on exit 7, and
+#       --allow-unclaimed does not pass it (UOh); pinned, the close runs through,
+#       silent about it, and the capture selects it `pinned` (UOf, UOg);
+#   UU. (self/features/capture-unreadable-transcripts) a close of a feature whose fence says
+#       profile "local", whose claimed session has a second copy that is not UTF-8: refused
+#       before any forge call, naming the file, on the claim check's exit 8, and
+#       --allow-unclaimed does not pass it (UUa-c); so does any unreadable file in this repo's
+#       own project directory (UUe); with those gone it runs through, an unreadable delegate
+#       transcript in another repo's directory named in a WARN line only (UUd, UUf);
 #   CC. the capture on such a manifest: on the branch it names `branches[0]` as its mode
 #       and pushes it; after the merge, with both local branches gone, it finds
 #       `origin/<branches[0]>` as the merged ref;
@@ -254,18 +269,22 @@ mkdir -p "$AT/hooks" && cp "$HERE/hooks/shared_rules.py" "$AT/hooks/"  # roots.p
 # the role reader refuses a copy without its two modules (hook-silent-allow-sweep, item 7)
 for f in feature-start.sh feature-capture.sh feature-close.sh plan-runner-roots.sh plan-runner-lib.sh \
          run-plans.sh run-verify.sh run-review.sh run-batch.sh stamp-timing.sh forge.sh env-profile.sh \
-         hooks/orchestrator_role.py hooks/shared_rules.py; do
+         hooks/orchestrator_role.py hooks/shared_rules.py conformance.py; do
   cp "$HERE/$f" "$AT/$f" 2>/dev/null || true
 done
+# conformance.py is beside the close as it is in every real checkout: without it the close
+# cannot decide whether a PR waits for the owner and, failing closed, requests no merge
+# (X2, X6; self/tests/held-pr-no-merge-request.sh owns the hold itself).
 # The profile is forced, never inherited: a Claude Code cloud container sets
 # CLAUDE_CODE_REMOTE=true, and every start and merge request below pins the LOCAL layout
 # unless a phase says otherwise (P3, CB). self/tests/cloud-start.sh owns the cloud start.
 export AGENTTOOLING_PROFILE=local
 unset CLAUDE_CODE_REMOTE
 export RATES_LIVE_LOOKUP=off  # pricing.py never fetches LiteLLM here (self/tests/README.md)
-for f in pricing.py litellm_prices.py rates_history.json refresh_rates.py roots.py transcript.py capture_planning.py report.py manifest.py routing.py recover_attempts.py; do
+for f in pricing.py litellm_prices.py rates_history.json refresh_rates.py roots.py transcript.py capture_planning.py report.py manifest.py routing.py recover_attempts.py coordinator_check.py; do
   cp "$HERE/analysis/$f" "$AT/analysis/$f" 2>/dev/null || true
 done
+# capture_planning.py's --claim-check --own-session imports coordinator_check.py (UO).
 # capture_planning.py reads the brief header from ../hooks/brief_header.py (README.md).
 mkdir -p "$AT/hooks" && cp "$HERE/hooks/brief_header.py" "$AT/hooks/brief_header.py"
 # The fixture's template carries real prose above the real machine-readable part: this
@@ -739,7 +758,7 @@ check "S1s2. ... and nothing is written beside the corpus at self/routing/" '[[ 
 check "S1t. ... naming this slug in features_started, and the router's own id" \
   '[[ "$(pj "$S1_RECORD" "[f[\"slug\"] for f in d[\"features_started\"]]")" == *"'"'"'$SLUG'"'"'"* && "$(pj "$S1_RECORD" "d[\"session_id\"]")" == "$PIN" ]]'
 check "S1u. ... and it is part of the S: start commit" \
-  'git -C "$WT" show --name-only --format= HEAD | grep -qx "self/features/$SLUG/routing.json"'
+  'git -C "$WT" show --name-only --format= HEAD | grep >/dev/null -x "self/features/$SLUG/routing.json"'
 # The primary's own .claude/settings.json is TRACKED, so a start has nothing to generate
 # there: the regenerate-when-missing block is gone (self-cloud-bootstrap).
 check "S1v. the start wrote nothing under the primary's .claude/: no $LOCAL_SETTINGS_REL, nothing new" \
@@ -771,7 +790,10 @@ rmdir "$(wt_path lifecycle-occupied)"
 # start's fence has no such key.
 start lifecycle-orch --no-gate --orchestration "Bad/Slug" >/dev/null 2>&1; rc=$?
 check "S2g. --orchestration with a bad slug is refused, creating no branch or worktree (got $rc)" '[[ $rc -eq 1 && "$(branches)" == "$before" && ! -e "$(wt_path lifecycle-orch)" ]]'
-start lifecycle-orch --no-gate --orchestration grp-x >/dev/null 2>&1; rc=$?
+# An orchestrated start carries the owner's brief (self/features/orchestration-classifier-gaps/)
+ORCH_BRIEF="$TMP/orch-owner-brief.md"
+printf '# Request\n\n### 1. Do it\n\n## Scope\n\n- **Owned:** 1.\n- **Not owed:** none.\n- **Process:** none.\n' > "$ORCH_BRIEF"
+start lifecycle-orch --no-gate --orchestration grp-x --owner-brief "$ORCH_BRIEF" >/dev/null 2>&1; rc=$?
 ORCH_FD="$(wt_path lifecycle-orch)/self/features/lifecycle-orch"
 check "S2h. --orchestration grp-x lands in the committed manifest (got $rc)" '[[ $rc -eq 0 && "$(fence "$ORCH_FD/README.md" "d[\"orchestration\"]")" == "grp-x" ]]'
 check "S2i. a start without the flag writes no orchestration key" '[[ "$(fence "$FD/README.md" "\"orchestration\" in d")" == "False" ]]'
@@ -789,7 +811,7 @@ check "S3b. --session with --pin pins the id given" '[[ "$(fence "$(wt_path life
 check "S3a3. --pin writes no routing record for the pinned session" \
   '[[ ! -e "$(routing_record "$(wt_path lifecycle-pin)" lifecycle-pin)" && ! -e "$(routing_record "$(wt_path lifecycle-sess)" lifecycle-sess)" ]]'
 check "S3a4. ... and the S: start commit carries none" \
-  '! git -C "$(wt_path lifecycle-pin)" show --name-only --format= HEAD | grep -q "routing.json" && [[ "$(git -C "$(wt_path lifecycle-pin)" log -1 --format=%s)" == "lifecycle-pin: start" ]]'
+  '! git -C "$(wt_path lifecycle-pin)" show --name-only --format= HEAD | grep >/dev/null "routing.json" && [[ "$(git -C "$(wt_path lifecycle-pin)" log -1 --format=%s)" == "lifecycle-pin: start" ]]'
 start lifecycle-sess-nopin --session def-456 --no-gate >/dev/null 2>&1
 check "S3b2. --session without --pin pins nothing, and names the router's record" \
   '[[ "$(fence "$(wt_path lifecycle-sess-nopin)/self/features/lifecycle-sess-nopin/README.md" "d[\"sessions\"]")" == "[]" ]] && [[ "$(pj "$(routing_record "$(wt_path lifecycle-sess-nopin)" lifecycle-sess-nopin)" "d[\"session_id\"]")" == "def-456" ]]'
@@ -1032,7 +1054,7 @@ check "S6c. the feature directory is at agentTooling/self/features/<slug>/" \
   '[[ -f "$VENDOR_WT/agentTooling/self/features/$VENDOR_SLUG/README.md" ]]'
 check "S6d. the routing record is inside the prefixed feature directory" '[[ -f "$VENDOR_RECORD" ]]'
 check "S6e. ... and rides the S: start commit, which did not abort on its pathspec" \
-  '[[ "$(git -C "$VENDOR_WT" log -1 --format=%s)" == "$VENDOR_SLUG: start" ]] && git -C "$VENDOR_WT" show --name-only --format= HEAD | grep -qx "agentTooling/self/features/$VENDOR_SLUG/routing.json"'
+  '[[ "$(git -C "$VENDOR_WT" log -1 --format=%s)" == "$VENDOR_SLUG: start" ]] && git -C "$VENDOR_WT" show --name-only --format= HEAD | grep >/dev/null -x "agentTooling/self/features/$VENDOR_SLUG/routing.json"'
 check "S6f. the start named the prefixed record in its output" \
   'grep -q "agentTooling/self/features/$VENDOR_SLUG/routing.json" <<<"$vendor_out"'
 check "S6g. the worktree is clean and the consumer's primary untouched" \
@@ -1117,19 +1139,19 @@ check "C1g. the worktree is clean and still present" '[[ -d "$WT" && -z "$(git -
 check "C1h. the session launched in the worktree is claimed by branch, cwd recorded" \
   '[[ "$(pj "$PJ" "[(s[\"selected_by\"], s[\"cwd\"]) for s in d[\"sessions\"] if s[\"session_id\"]==\"$SESSION_W\"]")" == "[('"'"'branch'"'"', '"'"'$WT'"'"')]" ]]'
 check "C1i. the unclaimed delegate briefed for S is auto-claimed: the capture says so, claims it as pinned, and warns about it no more" \
-  'grep -q "auto-claim pinned delegate $AGENT_D" <<<"$out" && [[ "$(pj "$PJ" "[a[\"selected_by\"] for a in d[\"subagents\"] if a[\"agent_id\"]==\"$AGENT_D\"]")" == "['"'"'pinned'"'"']" ]] && ! grep "$AGENT_D" <<<"$out" | grep -q "warn"'
+  'grep -q "auto-claim pinned delegate $AGENT_D" <<<"$out" && [[ "$(pj "$PJ" "[a[\"selected_by\"] for a in d[\"subagents\"] if a[\"agent_id\"]==\"$AGENT_D\"]")" == "['"'"'pinned'"'"']" ]] && ! grep "$AGENT_D" <<<"$out" | grep >/dev/null "warn"'
 check "C1i1. ... and its pin, written by manifest.py, rides the cost commit to the remote's S" \
   '[[ "$(remote_fence "$SLUG" "d[\"subagents\"]")" == "['"'"'$AGENT_D'"'"']" ]]'
 check "C1i2. the ambiguous one is left, said so, and is the warning naming manifest.py pin-subagent with its id, not a hand edit" \
-  'grep "$AGENT_F" <<<"$out" | grep -q "ambiguous" && grep "$AGENT_F" <<<"$out" | grep "warn" | grep -q "manifest.py --self $SLUG pin-subagent $AGENT_F" && grep -q "\"subagents\"" <<<"$out"'
+  'grep "$AGENT_F" <<<"$out" | grep >/dev/null "ambiguous" && grep "$AGENT_F" <<<"$out" | grep "warn" | grep >/dev/null "manifest.py --self $SLUG pin-subagent $AGENT_F" && grep -q "\"subagents\"" <<<"$out"'
 # The warning is this FEATURE's: only a delegate whose brief names S is a pin S's manifest
 # is missing. The sibling briefed for S-two is somebody else's pin and is never warned
 # about here — it is named once, in the corpus-wide residue below (C3c2), where it is one
 # of the delegates nobody has claimed yet.
 check "C1j. ... and the one briefed for S-two is never warned about" \
-  '! grep "$AGENT_E" <<<"$out" | grep -q "warn"'
+  '! grep "$AGENT_E" <<<"$out" | grep >/dev/null "warn"'
 check "C1k. the router's routing record was refreshed from its transcript and rides the commit" \
-  'git -C "$WT" show --name-only --format= HEAD | grep -qx "self/features/$SLUG/routing.json" && [[ "$(pj "$S1_RECORD" "d[\"cost_usd\"] is not None")" == "True" ]]'
+  'git -C "$WT" show --name-only --format= HEAD | grep >/dev/null -x "self/features/$SLUG/routing.json" && [[ "$(pj "$S1_RECORD" "d[\"cost_usd\"] is not None")" == "True" ]]'
 
 # ── C3. the residue the retired sweep used to print ───────────────────────────
 # The corpus-wide leftovers, printed by the capture after its own report and before its
@@ -1180,7 +1202,7 @@ check "C2f. manifest.py pin-subagent pinned the warned-about delegate (got $rcpi
   '[[ $rcpin -eq 0 && "$outpin" == "subagents = [\"$AGENT_D\", \"$AGENT_F\"]" ]]'
 check "C2g. ... and the capture claims it as pinned, under the coordinator on main" \
   '[[ "$(pj "$PJ" "[(a[\"agent_id\"], a[\"selected_by\"], a[\"parent_session_id\"]) for a in d[\"subagents\"] if a[\"agent_id\"]==\"$AGENT_F\"]")" == "[('"'"'$AGENT_F'"'"', '"'"'pinned'"'"', '"'"'$SESSION_M'"'"')]" ]]'
-check "C2h. ... so it is no longer warned about" '! grep "$AGENT_F" <<<"$out" | grep -q "warn"'
+check "C2h. ... so it is no longer warned about" '! grep "$AGENT_F" <<<"$out" | grep >/dev/null "warn"'
 check "C2i. ... and the pin rode the cost commit to the remote's S" \
   '[[ "$(remote_fence "$SLUG" "d[\"subagents\"]")" == "['"'"'$AGENT_D'"'"', '"'"'$AGENT_F'"'"']" ]]'
 
@@ -1206,7 +1228,7 @@ out="$(review "$WT" "$SLUG")"; rc=$?
 check "V1a. a real brief runs clean (got $rc)" '[[ $rc -eq 0 && -e "$CLAUDE_CALLED_OUT" ]]'
 check "V1b. no branch was created — S is the head" '[[ "$(branches)" == "$before" ]] && ! git -C "$AT" show-ref --quiet "refs/heads/review/$SLUG"'
 check "V1c. the pass is committed as 'S: review round 1', carrying the pass's own fix" \
-  '[[ "$(git -C "$WT" log -1 --skip=1 --format=%s)" == "$SLUG: review round 1" ]] && git -C "$WT" show --name-only --format= HEAD~1 | grep -qx "fixed-by-review.txt"'
+  '[[ "$(git -C "$WT" log -1 --skip=1 --format=%s)" == "$SLUG: review round 1" ]] && git -C "$WT" show --name-only --format= HEAD~1 | grep >/dev/null -x "fixed-by-review.txt"'
 check "V1d. plan_end carries verdict=clean and head=the pass commit (got $(plan_end_field "$FD" "$V1_STEM" verdict) $(plan_end_field "$FD" "$V1_STEM" head))" \
   '[[ "$(plan_end_field "$FD" "$V1_STEM" verdict)" == "clean" && "$(plan_end_field "$FD" "$V1_STEM" head)" == "$(git -C "$WT" rev-parse HEAD~1)" ]]'
 check "V1e. ... and round 1 (got $(plan_end_field "$FD" "$V1_STEM" round))" \
@@ -1298,7 +1320,7 @@ out="$(review "$GWT" lifecycle-nogh)"; rc=$?
 check "T4a. the review pass exits 0 and made no forge call of its own (got $rc)" \
   '[[ $rc -eq 0 && -e "$CLAUDE_CALLED_OUT" ]] && [[ ! -s "$GH_LOG" ]]'
 check "T4b. the runner committed the pass itself, as round 1" \
-  '[[ "$(git -C "$GWT" log -1 --skip=1 --format=%s)" == "lifecycle-nogh: review round 1" ]] && git -C "$GWT" show --name-only --format= HEAD~1 | grep -qx "fixed-by-review.txt"'
+  '[[ "$(git -C "$GWT" log -1 --skip=1 --format=%s)" == "lifecycle-nogh: review round 1" ]] && git -C "$GWT" show --name-only --format= HEAD~1 | grep >/dev/null -x "fixed-by-review.txt"'
 : > "$GH_ARGV_LOG"
 outg="$(GH_API_RC=1 close "$GWT" lifecycle-nogh)"; rcg=$?
 check "T4c. the close over a forge that refused exits 0 (got $rcg)" '[[ $rcg -eq 0 ]]'
@@ -1347,7 +1369,7 @@ head_before="$(git -C "$BWT" rev-parse HEAD)"
 ); rc=$?
 check "P1f. with no forge adapter pr.sh exits non-zero (got $rc)" '[[ $rc -ne 0 ]]'
 check "P1g. ... having committed nothing and asked the forge nothing" \
-  '[[ "$(git -C "$BWT" rev-parse HEAD)" == "$head_before" && ! -s "$GH_ARGV_LOG" ]] && git -C "$BWT" status --porcelain | grep -q "dirty-noforge.txt"'
+  '[[ "$(git -C "$BWT" rev-parse HEAD)" == "$head_before" && ! -s "$GH_ARGV_LOG" ]] && git -C "$BWT" status --porcelain | grep >/dev/null "dirty-noforge.txt"'
 rm -f "$BWT/dirty-noforge.txt"
 
 # ── P2. PR_AUTO_MERGE lives behind --merge-request, and only there ────────────
@@ -1391,8 +1413,8 @@ check "P2c. --merge-request with PR_AUTO_MERGE unset exits 0, saying nothing was
   FEATURE_BASE=other PR_AUTO_MERGE=1 ./self/pr.sh --merge-request lifecycle-based >/dev/null 2>&1
 )
 check "P2d. self/pr.sh never calls it, even with PR_AUTO_MERGE=1" '! grep -qE "$AUTO_MERGE_CALL_RE" "$GH_LOG"'
-check "P2e. both copies carry template-version 8 — the body composed through conformance.py and refreshed through forge.sh pr-edit, at or past the 4 the close's merge request needs" \
-  '[[ "$(sed -n "s/^# template-version:[[:space:]]*\([0-9][0-9]*\).*/\1/p" "$HERE/templates/plans/pr.sh" | head -1)" == "8" ]] && [[ "$(sed -n "s/^# template-version:[[:space:]]*\([0-9][0-9]*\).*/\1/p" "$HERE/self/pr.sh" | head -1)" == "8" ]]'
+check "P2e. both copies carry template-version 9 — the body composed through an isolated conformance.py and refreshed through forge.sh pr-edit, at or past the 4 the close's merge request needs" \
+  '[[ "$(sed -n "s/^# template-version:[[:space:]]*\([0-9][0-9]*\).*/\1/p" "$HERE/templates/plans/pr.sh" | head -1)" == "9" ]] && [[ "$(sed -n "s/^# template-version:[[:space:]]*\([0-9][0-9]*\).*/\1/p" "$HERE/self/pr.sh" | head -1)" == "9" ]]'
 
 # ── P3. the merge request goes through forge.sh, which asks per profile ──────
 # (self/DESIGN-2026-10-05-cloud-execution.md §5.) Local: P2b2 above is `gh pr merge
@@ -1481,11 +1503,11 @@ check "V2b. plan_end carries verdict=escalated and round 1 (got $(plan_end_field
 check "V2c. the report is the rework brief at escalations/<stem>.md, byte for byte" \
   'cmp -s "$EWT/self/review-report.md" "$EFD/escalations/$ESTEM.md"'
 check "V2d. ... and it rides the pass commit, 'lifecycle-escalated: review round 1'" \
-  '[[ "$(git -C "$EWT" log -1 --skip=1 --format=%s)" == "lifecycle-escalated: review round 1" ]] && git -C "$EWT" show --name-only --format= HEAD~1 | grep -qx "self/features/lifecycle-escalated/escalations/$ESTEM.md"'
+  '[[ "$(git -C "$EWT" log -1 --skip=1 --format=%s)" == "lifecycle-escalated: review round 1" ]] && git -C "$EWT" show --name-only --format= HEAD~1 | grep >/dev/null -x "self/features/lifecycle-escalated/escalations/$ESTEM.md"'
 check "V2e. no PR, no capture, nothing pushed" \
   '! grep -q "pr create" "$GH_LOG" && [[ ! -e "$EFD/planning.json" ]] && ! git -C "$ORIGIN" show-ref --quiet "refs/heads/lifecycle-escalated"'
-check "V2f. the output names the brief's path and that a rework is a new round" \
-  'grep -q "escalations/$ESTEM.md" <<<"$oute" && grep -qi "next round" <<<"$oute" && grep -q "set-plans" <<<"$oute"'
+check "V2f. the output names the brief's path, that a rework is a new round, and that the pass adds the stem to plans[] itself (review-runner-resume)" \
+  'grep -q "escalations/$ESTEM.md" <<<"$oute" && grep -qi "next round" <<<"$oute" && grep -qF "adds its stem to plans[]" <<<"$oute" && ! grep -q "set-plans" <<<"$oute"'
 : > "$GH_LOG"
 oute2="$(close "$EWT" lifecycle-escalated)"; rce2=$?
 check "V2g. the close after an escalated round refuses, naming the brief (got $rce2)" \
@@ -1571,7 +1593,7 @@ check "X2b. pr create came before pr merge" \
 check "X2c. the cost records are committed on the branch and pushed" \
   '[[ "$(git -C "$XWT" log -1 --format=%s)" == "lifecycle-closed: cost records" ]] && [[ "$(git -C "$ORIGIN" rev-parse refs/heads/lifecycle-closed)" == "$(git -C "$XWT" rev-parse HEAD)" ]]'
 check "X2d. the pr_opened stamp carries the PR url and rides that commit" \
-  '[[ "$(last_event_field "$XFD" pr_opened url)" == *example.invalid* ]] && git -C "$XWT" show "HEAD:self/features/lifecycle-closed/timing.jsonl" | grep -q "pr_opened"'
+  '[[ "$(last_event_field "$XFD" pr_opened url)" == *example.invalid* ]] && git -C "$XWT" show "HEAD:self/features/lifecycle-closed/timing.jsonl" | grep >/dev/null "pr_opened"'
 check "X2e. the origin head at the pr merge call already carried the cost commit" \
   '[[ -s "$GH_MERGE_HEAD_OUT" ]] && [[ "$(cat "$GH_MERGE_HEAD_OUT")" == "$(git -C "$XWT" rev-parse HEAD)" ]]'
 check "X2f. exactly one merge request (got $(grep -cE "$AUTO_MERGE_CALL_RE" "$GH_LOG"))" \
@@ -1808,7 +1830,7 @@ mr_table="$(report_all | awk '/Routing overhead/{f=1} f')"
 check "MRf. the Routing table holds exactly one row for that router (got $(grep -c "| $MR_ROUTER |" <<<"$mr_table"))" \
   '[[ "$(grep -c "| $MR_ROUTER |" <<<"$mr_table")" == "1" ]]'
 check "MRg. ... naming both features it started — the later capture is the superset" \
-  'grep "| $MR_ROUTER |" <<<"$mr_table" | grep -q "$MR_A" && grep "| $MR_ROUTER |" <<<"$mr_table" | grep -q "$MR_B"'
+  'grep "| $MR_ROUTER |" <<<"$mr_table" | grep >/dev/null "$MR_A" && grep "| $MR_ROUTER |" <<<"$mr_table" | grep >/dev/null "$MR_B"'
 
 # ── T5. on the base branch itself the runner commits nothing ──────────────────
 # The complement of T4. The runner's own commit is gated on being on a branch that is not
@@ -1831,7 +1853,7 @@ check "T5a. a review run from the primary on main commits nothing" \
 check "T5b. ... saying it is on the feature's base and left the output uncommitted" \
   'grep -q "this feature.s base" <<<"$out"'
 check "T5c. ... leaving the work in progress uncommitted where it was" \
-  '[[ -f "$AT/scratch.txt" ]] && git -C "$AT" status --porcelain | grep -q "scratch.txt"'
+  '[[ -f "$AT/scratch.txt" ]] && git -C "$AT" status --porcelain | grep >/dev/null "scratch.txt"'
 check "T5d. ... and touching no forge and no capture" \
   '! grep -q "pr create" "$GH_LOG" && ! grep -q "=== capture" <<<"$out"'
 rm -f "$AT/scratch.txt"
@@ -2216,7 +2238,7 @@ check "A1e. ... and every other byte of that record is as it was" \
 check "A1f. ... its report was regenerated to render it" \
   '[[ -f "$ONE_REPORT" ]] && ! cmp -s "$TMP/one-report.before.json" "$ONE_REPORT"'
 check "A1g. ... and both ride the second feature's cost commit" \
-  '[[ "$(git -C "$WT_TWO" log -1 --format=%s)" == "$SLUG_TWO: cost records" ]] && git -C "$WT_TWO" show --name-only --format= HEAD | grep -qx "self/features/$SLUG_ONE/planning.json" && git -C "$WT_TWO" show --name-only --format= HEAD | grep -qx "self/features/$SLUG_ONE/report.json"'
+  '[[ "$(git -C "$WT_TWO" log -1 --format=%s)" == "$SLUG_TWO: cost records" ]] && git -C "$WT_TWO" show --name-only --format= HEAD | grep >/dev/null -x "self/features/$SLUG_ONE/planning.json" && git -C "$WT_TWO" show --name-only --format= HEAD | grep >/dev/null -x "self/features/$SLUG_ONE/report.json"'
 check "A1h. ... leaving the worktree clean" '[[ -z "$(git -C "$WT_TWO" status --porcelain)" ]]'
 check "A1i. the capture said which record it annotated" 'grep -q "annotate .*$SLUG_ONE" <<<"$out"'
 
@@ -2281,7 +2303,7 @@ outrb2="$(close "$RBWT" "$RB_SLUG")"; rcrb2=$?
 check "RBf. pinned, the same close exits 0 — the refusal was the missing pin and nothing else (got $rcrb2)" \
   '[[ $rcrb2 -eq 0 ]]'
 check "RBg. ... and the pin rides the cost-records commit" \
-  '[[ "$(git -C "$RBWT" log -1 --format=%s)" == "$RB_SLUG: cost records" ]] && git -C "$RBWT" show "HEAD:self/features/$RB_SLUG/README.md" | grep -q "$RB_ROUTER"'
+  '[[ "$(git -C "$RBWT" log -1 --format=%s)" == "$RB_SLUG: cost records" ]] && git -C "$RBWT" show "HEAD:self/features/$RB_SLUG/README.md" | grep >/dev/null "$RB_ROUTER"'
 
 # ── RP. the close refuses a feature README still matching its template ───────
 # The fixture's template carries real prose, so a README that went back to the template's
@@ -2357,8 +2379,8 @@ review "$CBWT" "$CB_SLUG" >/dev/null
 outcb="$(GH_BODY_OUT="$GH_BODY_FILE" AGENTTOOLING_PROFILE=cloud close "$CBWT" "$CB_SLUG")"; rccb=$?
 check "CBa. the close on the manifest's branch, not the slug's, exits 0 (got $rccb)" '[[ $rccb -eq 0 ]]'
 check "CBb. it opened the PR over REST, POST repos/$FORGE_REPO_PATH/pulls, head $CB_BRANCH, base main" \
-  'grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep -F "repos/$FORGE_REPO_PATH/pulls" | grep -F "head=$CB_BRANCH" | grep -qF "base=main"'
-check "CBc. ... titled with the slug" 'grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep -qF "title=$CB_SLUG"'
+  'grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep -F "repos/$FORGE_REPO_PATH/pulls" | grep -F "head=$CB_BRANCH" | grep >/dev/null -F "base=main"'
+check "CBc. ... titled with the slug" 'grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep >/dev/null -F "title=$CB_SLUG"'
 check "CBd. ... with the review's report as the body, read from the file the close wrote" \
   'grep -q "^$VERDICT_LINE_CLEAN" "$GH_BODY_FILE" 2>/dev/null && grep -q "the stub review.s body" "$GH_BODY_FILE"'
 check "CBe. pr_opened carries rc 0 and the PR url (got rc '$(last_event_field "$CBFD" pr_opened rc)' url '$(last_event_field "$CBFD" pr_opened url)')" \
@@ -2442,9 +2464,130 @@ outuc2="$(AGENTTOOLING_PROFILE=cloud close "$UCWT" "$UC_SLUG")"; rcuc2=$?
 check "UCc. with a delegate briefed for the feature the close runs through: the check counts it as claimed (got $rcuc2)" \
   '[[ $rcuc2 -eq 0 ]] && grep -q "auto-claim would pin delegate $UC_BRIEFED" <<<"$outuc2" && grep -q "the build is claimed" <<<"$outuc2"'
 check "UCd. ... the PR is opened and the capture pins it itself, the pin riding the cost commit pushed to $UC_BRANCH" \
-  'grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep -qF "head=$UC_BRANCH" && grep -q "auto-claim pinned delegate $UC_BRIEFED" <<<"$outuc2" && [[ "$(git -C "$UCWT" log -1 --format=%s)" == "$UC_SLUG: cost records" ]] && git -C "$ORIGIN" show "refs/heads/$UC_BRANCH:self/features/$UC_SLUG/README.md" | grep -q "$UC_BRIEFED"'
+  'grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep >/dev/null -F "head=$UC_BRANCH" && grep -q "auto-claim pinned delegate $UC_BRIEFED" <<<"$outuc2" && [[ "$(git -C "$UCWT" log -1 --format=%s)" == "$UC_SLUG: cost records" ]] && git -C "$ORIGIN" show "refs/heads/$UC_BRANCH:self/features/$UC_SLUG/README.md" | grep >/dev/null "$UC_BRIEFED"'
 check "UCe. ... and planning.json claims it as pinned, the headless one not at all" \
   '[[ "$(pj "$UCFD/planning.json" "sorted((a[\"agent_id\"], a[\"selected_by\"]) for a in d[\"subagents\"])")" == "[('"'"'$UC_BRIEFED'"'"', '"'"'pinned'"'"')]" ]]'
+
+# ── UO. the cloud close's own session, unclaimed ──────────────────────────────
+# self/features/cloud-claim-moved-cwd: the session running a cloud close began in the
+# feature's checkout — its implementer — but no copy of its transcript is claimed (every line
+# `gitBranch: HEAD`, and the start never pinned it: humanNetworkMap's pull-agenttooling-pr192
+# was started by a vendored copy older than the pin). The close refuses before its PR, naming
+# the one pin-session command, and --allow-unclaimed does not pass it; a session that began
+# elsewhere draws no such refusal; once pinned, the close runs through and the capture
+# selects it by that pin. The fence's profile is what makes the close ask (manifest.py get).
+# set_fence_string <manifest> <key> <value> — replace one string value in the fence.
+set_fence_string() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import json, re, sys
+path, key, value = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(path).read()
+match = list(re.finditer(r"```json\n(.*?)\n```", text, re.S))[-1]
+fence, n = re.subn(r'("%s"\s*:\s*)"[^"]*"' % key,
+                   lambda m: m.group(1) + json.dumps(value), match.group(1), count=1)
+assert n == 1, "no %r string in the fence of %s" % (key, path)
+open(path, "w").write(text[: match.start(1)] + fence + text[match.end(1):])
+PY
+}
+UO_SLUG="lifecycle-cloud-own"
+UO_BRANCH="claude/$UO_SLUG"
+UO_SID="uouououo-0000-0000-0000-000000000060"
+start_unrouted "$UO_SLUG" --no-gate >/dev/null
+UOWT="$(wt_path "$UO_SLUG")"
+UOFD="$UOWT/self/features/$UO_SLUG"
+UOSTEM="$(fence "$UOFD/README.md" "d[\"plans\"][0]")"
+git -C "$UOWT" checkout -q -b "$UO_BRANCH"
+set_fence_list "$UOFD/README.md" branches "[\"$UO_BRANCH\"]"
+set_fence_string "$UOFD/README.md" profile cloud
+printf '# review\n\nA real brief for %s. Hold the diff to the manifest.\n' "$UO_SLUG" \
+  > "$UOFD/review/incomplete/$UOSTEM.md"
+echo "the implementer's build" > "$UOWT/own-work.txt"
+git -C "$UOWT" add -A
+git -C "$UOWT" commit -q -m "$UO_SLUG: the build"
+review "$UOWT" "$UO_SLUG" >/dev/null
+fixture_session "$UOWT" "HEAD" "$UO_SID"
+uo_head_before="$(git -C "$UOWT" rev-parse HEAD)"
+: > "$GH_LOG"; : > "$GH_ARGV_LOG"
+outuo="$(CLAUDE_CODE_SESSION_ID="$UO_SID" close "$UOWT" "$UO_SLUG")"; rcuo=$?
+check "UOa. the cloud close run by its unclaimed implementer refuses, naming the session and the one pin-session command (got $rcuo)" \
+  '[[ $rcuo -ne 0 ]] && grep -qF "is '"'"'$UO_SLUG'"'"''"'"'s implementer" <<<"$outuo" && grep -qF "manifest.py --self $UO_SLUG pin-session $UO_SID" <<<"$outuo"'
+check "UOb. ... before any forge call, with nothing committed" \
+  '[[ ! -s "$GH_ARGV_LOG" && "$(git -C "$UOWT" rev-parse HEAD)" == "$uo_head_before" ]]'
+check "UOc. ... the stop is the claim check's own exit code, the same number in both scripts" \
+  '[[ "$(sed -n "s/^CLAIM_CHECK_OWN_UNCLAIMED_RC=//p" "$UOWT/feature-close.sh")" == "$(sed -n "s/^CLAIM_CHECK_OWN_UNCLAIMED_EXIT = //p" "$UOWT/analysis/capture_planning.py")" ]]'
+outuo2="$(CLAUDE_CODE_SESSION_ID="$UO_SID" close "$UOWT" "$UO_SLUG" --allow-unclaimed "not a reason")"; rcuo2=$?
+check "UOd. --allow-unclaimed does not pass it, and records no reason (got $rcuo2)" \
+  '[[ $rcuo2 -ne 0 ]] && grep -qF "pin-session $UO_SID" <<<"$outuo2" && [[ -z "$(fence "$UOFD/README.md" "d.get(\"allow_unclaimed\") or \"\"")" ]]'
+outuo3="$(CLAUDE_CODE_SESSION_ID="$UC_COORD" close "$UOWT" "$UO_SLUG")"
+check "UOe. a close run by a session that began outside the checkout draws no implementer refusal" \
+  '! grep -qF "s implementer" <<<"$outuo3"'
+HOME="$FAKE_HOME" python3 -B "$UOWT/analysis/manifest.py" --self "$UO_SLUG" pin-session "$UO_SID" >/dev/null
+# UOh: pinned — claimed — but a second copy of its transcript cannot be read (bytes that are
+# not UTF-8): the close refuses, naming the file, on its own exit code; --allow-unclaimed does
+# not pass it. The copy is then taken away, as the refusal says, and UOf runs as before.
+UO_BAD_DIR="$(project_dir "$TMP/uo-moved")"
+mkdir -p "$UO_BAD_DIR"
+printf '\xff\xfe not utf-8\n' > "$UO_BAD_DIR/$UO_SID.jsonl"
+: > "$GH_ARGV_LOG"
+outuo5="$(CLAUDE_CODE_SESSION_ID="$UO_SID" close "$UOWT" "$UO_SLUG" --allow-unclaimed "not a reason")"; rcuo5=$?
+check "UOh. pinned but with an unreadable copy of its own transcript, the close refuses naming the file, --allow-unclaimed or not, before any forge call (got $rcuo5)" \
+  '[[ $rcuo5 -ne 0 && ! -s "$GH_ARGV_LOG" ]] && grep -qF "$UO_BAD_DIR/$UO_SID.jsonl" <<<"$outuo5" && grep -qF "cannot be read" <<<"$outuo5" && [[ "$(sed -n "s/^CLAIM_CHECK_OWN_UNREADABLE_RC=//p" "$UOWT/feature-close.sh")" == "$(sed -n "s/^CLAIM_CHECK_OWN_UNREADABLE_EXIT = //p" "$UOWT/analysis/capture_planning.py")" ]]'
+rm -rf "$UO_BAD_DIR"
+: > "$GH_ARGV_LOG"
+outuo4="$(CLAUDE_CODE_SESSION_ID="$UO_SID" close "$UOWT" "$UO_SLUG")"; rcuo4=$?
+check "UOf. pinned, the same close runs through, silent about its own session (got $rcuo4)" \
+  '[[ $rcuo4 -eq 0 ]] && ! grep -qF "s implementer" <<<"$outuo4" && grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep >/dev/null -F "head=$UO_BRANCH"'
+check "UOg. ... and the capture selects the implementer by that pin" \
+  '[[ "$(pj "$UOFD/planning.json" "\",\".join(s[\"selected_by\"] for s in d[\"sessions\"] if s[\"session_id\"] == \"$UO_SID\")")" == pinned ]]'
+
+# ── UU. a non-cloud close over a claimed session's unreadable copy ────────────
+# self/features/capture-unreadable-transcripts, item 3: UOh's shape on a feature whose fence
+# says profile "local", where no --own-session is asked. The session is claimed by branch,
+# and a second copy of it under another project directory is not UTF-8. The close refuses,
+# naming the file, on the claim check's exit 8 — as a cloud close refuses on 7 — where it
+# once priced the readable copy and went on; --allow-unclaimed does not pass it. Taken away,
+# as the refusal says, the same close runs through.
+UU_SLUG="lifecycle-unreadable-copy"
+UU_SID="uuuuuuuu-0000-0000-0000-000000000061"
+start_unrouted "$UU_SLUG" --no-gate >/dev/null
+UUWT="$(wt_path "$UU_SLUG")"
+UUFD="$UUWT/self/features/$UU_SLUG"
+review_ready "$UU_SLUG" "$UU_SID"
+review "$UUWT" "$UU_SLUG" >/dev/null
+UU_BAD_DIR="$(project_dir "$TMP/uu-moved")"
+mkdir -p "$UU_BAD_DIR"
+printf '\xff\xfe not utf-8\n' > "$UU_BAD_DIR/$UU_SID.jsonl"
+uu_head_before="$(git -C "$UUWT" rev-parse HEAD)"
+: > "$GH_ARGV_LOG"
+outuu="$(close "$UUWT" "$UU_SLUG" --allow-unclaimed "not a reason")"; rcuu=$?
+check "UUa. a local close whose claimed session has an unreadable second copy refuses, naming the file, --allow-unclaimed or not (got $rcuu)" \
+  '[[ "$(fence "$UUFD/README.md" "d[\"profile\"]")" != cloud && $rcuu -ne 0 ]] && grep -qF "$UU_BAD_DIR/$UU_SID.jsonl" <<<"$outuu" && grep -qF "cannot be read" <<<"$outuu" && [[ -z "$(fence "$UUFD/README.md" "d.get(\"allow_unclaimed\") or \"\"")" ]]'
+check "UUb. ... before any forge call, with nothing committed" \
+  '[[ ! -s "$GH_ARGV_LOG" && "$(git -C "$UUWT" rev-parse HEAD)" == "$uu_head_before" ]]'
+check "UUc. ... the stop is the claim check's own exit code, the same number in both scripts" \
+  '[[ -n "$(sed -n "s/^CLAIM_CHECK_UNREADABLE_RC=//p" "$UUWT/feature-close.sh")" && "$(sed -n "s/^CLAIM_CHECK_UNREADABLE_RC=//p" "$UUWT/feature-close.sh")" == "$(sed -n "s/^CLAIM_CHECK_UNREADABLE_EXIT = //p" "$UUWT/analysis/capture_planning.py")" ]]'
+rm -rf "$UU_BAD_DIR"
+# Round 2: any unreadable file in this repo's own project directory refuses too, whosever it
+# is; one in another repo's directory, of a session and delegate this feature does not claim,
+# is a WARN line and the close goes on.
+UU_REPO_BAD="$(project_dir "$UUWT")/uuuuuuuu-0000-0000-0000-0000000000bd.jsonl"
+printf '\xff\xfe not utf-8\n' > "$UU_REPO_BAD"
+: > "$GH_ARGV_LOG"
+outuu3="$(close "$UUWT" "$UU_SLUG")"; rcuu3=$?
+check "UUe. an unreadable transcript of an unclaimed session in this repo's own project directory refuses as well, naming it (got $rcuu3)" \
+  '[[ $rcuu3 -ne 0 && ! -s "$GH_ARGV_LOG" ]] && grep -qF "$UU_REPO_BAD" <<<"$outuu3" && grep -qF "cannot be read" <<<"$outuu3"'
+rm -f "$UU_REPO_BAD"
+UU_FOREIGN_DIR="$(project_dir "$TMP/another-repo")"
+UU_FOREIGN_AGENT="$UU_FOREIGN_DIR/uuuuuuuu-0000-0000-0000-0000000000fe/subagents/agent-foreign.jsonl"
+mkdir -p "$(dirname "$UU_FOREIGN_AGENT")"
+printf '\xff\xfe not utf-8\n' > "$UU_FOREIGN_AGENT"
+: > "$GH_ARGV_LOG"
+outuu2="$(close "$UUWT" "$UU_SLUG")"; rcuu2=$?
+check "UUd. with the copy taken away, the same close runs through and opens its PR, though another repo holds an unreadable delegate transcript (got $rcuu2)" \
+  '[[ $rcuu2 -eq 0 ]] && grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep >/dev/null -F "head=$UU_SLUG"'
+check "UUf. ... naming that file in a WARN line" \
+  'grep -F "$UU_FOREIGN_AGENT" <<<"$outuu2" | grep >/dev/null "WARN: "'
+rm -rf "$UU_FOREIGN_DIR"
 
 # ── CD. a fence with no branches reads as the slug ────────────────────────────
 # Every manifest written before this feature names its slug in `branches`, and a fence
@@ -2514,7 +2657,7 @@ F_DIR="$FORGE_TMP/origin-1"
 outf="$("$F_DIR/forge.sh" pr-find forge/nothing-open)"; rcf=$?
 check "F2a. pr-find with no open PR exits 0 and prints nothing (got $rcf, '$outf')" '[[ $rcf -eq 0 && -z "$outf" ]]'
 check "F2b. ... asking for open pulls whose head is <owner>:<branch>" \
-  'grep "^api " "$GH_ARGV_LOG" | grep -F "repos/$F_OWNER_REPO/pulls" | grep -F "head=forge-owner:forge/nothing-open" | grep -qF "state=open"'
+  'grep "^api " "$GH_ARGV_LOG" | grep -F "repos/$F_OWNER_REPO/pulls" | grep -F "head=forge-owner:forge/nothing-open" | grep >/dev/null -F "state=open"'
 # A body that would do damage if anything on the way expanded it rather than reading it.
 F_BODY="$FORGE_TMP/body.md"
 F_INJECTED="$FORGE_TMP/injected"
@@ -2525,7 +2668,7 @@ outf="$(GH_BODY_OUT="$GH_BODY_FILE" "$F_DIR/forge.sh" pr-open forge/feature main
 check "F3a. pr-open exits 0 and prints exactly the new PR's url (got $rcf, '$outf')" \
   '[[ $rcf -eq 0 && "$outf" == "https://example.invalid/pr/1" ]]'
 check "F3b. ... having POSTed head, base and title to repos/$F_OWNER_REPO/pulls" \
-  'grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep -F "repos/$F_OWNER_REPO/pulls" | grep -F "head=forge/feature" | grep -F "base=main" | grep -qF "title=$F_TITLE"'
+  'grep -E "$REST_OPEN_CALL_RE" "$GH_ARGV_LOG" | grep -F "repos/$F_OWNER_REPO/pulls" | grep -F "head=forge/feature" | grep -F "base=main" | grep >/dev/null -F "title=$F_TITLE"'
 check "F3c. ... and the body file's bytes, nothing expanded" \
   '[[ "$(cat "$GH_BODY_FILE" 2>/dev/null)" == "$(cat "$F_BODY")" && ! -e "$F_INJECTED" ]]'
 outf="$("$F_DIR/forge.sh" pr-find forge/feature)"; rcf=$?

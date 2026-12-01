@@ -15,22 +15,26 @@ only.
   entry points. Its analysis answers one of three verdicts — ALLOW, **REWRITE** (it could
   not read the command and can name the rewrite) or **ASK** (it read the command and
   cannot vouch for it) — and prints nothing for the last, so the normal permission flow
-  runs over a command it has read. It emits `permissionDecision: "deny"` for three shapes
-  it reads and refuses outright — a command chaining `cd` or `pushd` with any other
-  command, with a reason naming the rewrite; a git command that moves a ref or rewrites
-  history, with a reason naming `LIFECYCLE.md` rule 2, `feature-start.sh` and
+  runs over a command it has read. Both sides read the line through `simple_line.py` and
+  take no reading of their own ("The contract"). It emits `permissionDecision: "deny"` for
+  two shapes it reads, on a line in the simple line, and refuses outright — a command
+  chaining `cd` or `pushd` with any other command, with a reason naming the rewrite; a git
+  command that moves a ref or rewrites history, behind an environment prefix or a wrapper
+  too, with a reason naming `LIFECYCLE.md` rule 2, `feature-start.sh` and
   `feature-close.sh` — `GIT_DENY_REASON` locally, the cloud reason in a cloud container,
   where the table's two cloud-only shapes are denied too, and a push to `main` in both
   profiles (`GIT_PUSH_PROTECTED_DENY_REASON` locally) ("The git shape, by profile") — and
   where a plain `git push [-u] origin <branch>` of the started feature's own branch, run
   from the project root with no global option and nothing else on the line, is the one
-  write it approves (`own_push_allowed`);
-  an assignment at command position whose own `$NAME` is used later on
-  the same line, with a reason saying to inline the literal — and for every REWRITE, whose
+  write it approves (`own_push_allowed`) — for a line outside the simple line that names
+  git, denied whole by a deny that does not decay, its reason saying what put the line
+  outside and how to write it inside (`outside_grammar_git_reason`) — and for every REWRITE, whose
   reason is the rewrite: a heredoc into an interpreter, code as a string, a pipe into one,
   a program or a path decided at run time, a one-line compound, a line that does not
   tokenize (which names the quote instead), a `$NAME` the shell expands, a `~`, a brace
-  group the expansion refuses, a `..` path component, a bare or relative `cd`, a line
+  group the expansion refuses, a shape outside the simple line on a line that would be
+  approved without it (a comment, a simple brace group, a bracket pattern, an unquoted
+  backslash, a lone `&`, a stray `;`, `**`, a word starting with `=`), a `..` path component, a bare or relative `cd`, a line
   break outside a quote or a heredoc, a sequence mixing approved reads with a command
   only the human can judge, a `sleep` anywhere on the line (nobody polls: run the
   command in the background and wait for its notification — `ORCHESTRATION.md`; the
@@ -41,13 +45,23 @@ only.
   deny reads `policy.py`'s constants and nothing of its own, and the profile from
   `env_profile.py`, imported in-process (guarded: a missing module reads as local); it
   spells neither profile variable itself, and `self/profile-confinement.sh` keeps it that
-  way. Depends on `git` on `PATH` only for the cloud path (a missing or failing `git`
-  there leaves today's answer), and on the manifest fence's `branches[0]` under
+  way. Depends on `git` on `PATH` for the cloud path (a missing or failing `git`
+  there leaves today's answer) and for the config listing every approved git command is
+  held to (a missing or failing `git` there approves nothing), and on the manifest fence's `branches[0]` under
   `<features dir>/<slug>/README.md` to name a started feature.
   After `OPAQUE_REWRITE_ATTEMPTS` opaque commands in one session it emits
   `permissionDecision: "ask"` instead, keyed on the payload's `session_id` and `agent_id`
   through a state file under `$TMPDIR`; under `AGENTTOOLING_HEADLESS` it prints nothing
-  there. `AGENTTOOLING_SCRATCH` names the one directory outside the root it approves a
+  there. A line that is not approved and names an editable input (a feature's
+  `rulings.md`, a file under this directory, the vendored `analysis/roots.py`, a git
+  directory's `config`, `config.worktree` or `hooks/`) is answered `ask`, and `deny` under
+  `AGENTTOOLING_HEADLESS`; every approved git command is approved only against an effective
+  config whose keys are all on the hook's allowlist (two `git config --list -z` probes where
+  the command runs); and the orchestrator's record move is decided from the record's fences
+  in-process ("Editable inputs", below). The rulings file's name and the two features
+  directories restate `../plan-runner-roots.sh`'s `OWNER_RULINGS_NAME` and `FEATURES_LABEL`s,
+  and `ORCHESTRATOR_TOOLING_REPO` restates `../analysis/roots.py`'s `SELF_CORPUS_IDENTITY`;
+  `self/tests/hook-editable-inputs.sh` holds both. `AGENTTOOLING_SCRATCH` names the one directory outside the root it approves a
   script from. Every approval rule is a refusal and the default is to
   refuse: a token it does not understand makes the whole command fall through to the prompt.
 - `policy.py` — the git policy as **data**, and the one file both scripts above and below
@@ -166,6 +180,15 @@ only.
   `FENCE_CLOSE_RE` (line by line, not the data readers' regexes: the two accept different
   inputs, `self/features/shared-hook-rules/NOTES.md` ruling 17), `IMPLEMENTER_BRIEF`,
   `REASON_TEMPLATE`. It imports `shared_rules` **unguarded** (the two ship as one directory).
+  **The record classifier's fence reading** lives here too
+  (`self/features/orchestration-classifier-gaps/`): `record_repo_keys(text)` is the union of
+  `features[].repo` over EVERY ```` ```json ```` fence of a record's text, each found both by
+  `RECORD_FENCE_RE` (routing.parse_manifest's reading) and by the line reading, each name
+  `shared_rules.record_repo_key`; None — the record cannot be classified — for no fence, or a
+  fence that is not a JSON object whose `features` (`FEATURES_KEY`) is a list of objects each
+  with a string `repo` (`FEATURE_REPO_KEY`, bound to `shared_rules`). Its two readers,
+  `../analysis/roots.py`'s `legacy_record_claim` and the hook's `orchestrator_record_is_stranded`
+  (G9), classify on it alone, so they cannot read a record two ways.
   Two readers: the hook **imports** it as a sibling, guarded like `env_profile.py` (a missing
   module — or a missing or broken `shared_rules.py`, whose import fails inside it — leaves the
   rule silent); `../plan-runner-roots.sh` **runs** it (`orchestrator_record_for_session`,
@@ -188,7 +211,14 @@ only.
   `ROOTS_CLI_GO_AHEAD` (`ok`: the one line `../analysis/roots.py start-refusal` and
   `self-write` print on the go-ahead, bound there as `CLI_GO_AHEAD`; `../orchestration-start.sh`
   goes on only on exit 0 with exactly that line, so an emptied or stubbed `roots.py` refuses,
-  `self/features/orchestrator-move-length-cap/`). Readers:
+  `self/features/orchestrator-move-length-cap/`), and `REPO_URL_SEPARATORS` (`/`, `:`) /
+  `REPO_URL_SUFFIX` (bound to `GIT_ENTRY`, `.git`). Two functions, string work only
+  (`self/features/orchestration-classifier-gaps/`): `repo_display_name(identity)` — a repo's
+  name from an origin url or a path, its last segment without `.git`, the one definition
+  `../analysis/capture_planning.py`'s `repo_display_name` returns — and
+  `record_repo_key(repo)` — what the record classifier compares a `features[].repo` and a
+  home name by: `repo_display_name` of it, whitespace stripped, case-folded; None for a value
+  that is no string. Readers:
   `orchestrator_role.py` (imports it, unguarded; so a hooks/ without it leaves the role rule
   silent through the hook's own guarded import, exactly as one without `orchestrator_role.py`
   does, and every other answer is unchanged); `../analysis/roots.py` (appends this directory
@@ -197,8 +227,9 @@ only.
   `coordinator_check.py` and `orchestration_capture.py` take it from `roots`);
   `wire-settings.py` (imports it unguarded: it spells the records `ask` rule from the consumer
   root and the retired legacy-records ask it removes from the self root, and a copy that
-  cannot read them must stop, not write a settings file that asks for less); `allow-repo-commands.sh` (guarded, for `ORCHESTRATOR_SLUG_RE` only: with no module the
-  pattern matches nothing, so an orchestrator's record tool is handed to the human);
+  cannot read them must stop, not write a settings file that asks for less); `allow-repo-commands.sh` (guarded, for `ORCHESTRATOR_SLUG_RE` and the G9 record
+  decision's `record_repo_key`: with no module the pattern matches nothing, so an
+  orchestrator's record tool is handed to the human, and no record move is approved);
   `../orchestration-start.sh` runs the CLI `python3 -B hooks/shared_rules.py NAME [NAME ...]`
   — one value per line in the order asked, a tuple space-joined; exit 0, or exit 2 with nothing
   on stdout for an unknown name or none — and **refuses, naming the module, when it cannot
@@ -207,6 +238,57 @@ only.
   than this one hold it with the same meaning; the pairs left on purpose are listed in
   `self/features/shared-hook-rules/NOTES.md`. On the gate's `py_compile hooks` line; driven by
   `self/tests/shared-rules.sh`.
+- `simple_line.py` — the **reader of the simple line**, the one small shell language the
+  hook is to read (`../self/DESIGN-2026-11-19-hook-allowlist.md` §1; built by
+  `../self/features/hook-simple-reader/`). **The hook's approval reads through it**
+  (`../self/features/hook-allowlist-approval/`): `command_allowed` in
+  `allow-repo-commands.sh` imports it and approves a line only from what it returned ("What
+  is approved silently", below). **So do its denies** (`../self/features/hook-allowlist-deny/`):
+  `read_line` is the one call, and the chained-`cd` deny, the git table, the
+  unreadable-ledger build-script judge and the orchestrator allowlist judge the commands
+  it returns. The import is guarded like the hook's others: with the file missing or
+  unreadable every line is outside the grammar, so the hook approves nothing, denies a
+  line that names git, and runs no orchestrator command. `simple_line(text)` returns the line's commands, or `None` when
+  the line is outside the grammar; `refusal(text)` returns the condition that put it outside
+  (one of `CONDITIONS`, each a named constant: `DOLLAR`, `COMMENT`, `REDIRECT_FORM`,
+  `OPEN_QUOTE`, `EQUALS_START`, `PATTERN_PLACE`, `RESERVED_WORD`, `HEREDOC_FORM`, … — the
+  reasons the hook's grammar rewrites and its outside-grammar git deny name), or `None`;
+  `refusal_at(text)` returns `(condition, index)`, the index of the character the reader
+  stopped at (everything before it was read), which is how the hook's reason names the
+  word. What it returns:
+  `Command { env, words, redirects }`, one per command in line order;
+  `Assignment { name, value }` for an environment prefix `NAME=value`, the value a literal;
+  `Word { value, wild, heredoc, raw, end }` — `value` the literal the shell passes, `wild` the
+  indexes into `value` of each unquoted `*` and `?` (the only patterns the grammar has),
+  `heredoc` true for the canonical heredoc word, whose `value` is its body with the trailing
+  line breaks removed, `raw` the word as the line wrote it, quotes included (the approval
+  asks it two things only: was a brace word wholly single-quoted, was `/dev/null` written
+  bare; the orchestrator allowlist a third, whether a double-quoted piece holds a
+  backslash), `end` the index in the text just past the word (the orchestrator allowlist
+  holds the heredoc word's `end` to the line's length);
+  `Redirect { operator, target, end }`, `target` a `Word`, or `None` for `2>&1`, `end` the
+  index just past the redirect — its target's end, or the `2>&1`'s own (the allowlist takes
+  a redirect only where that index is a blank or the end of the line).
+  The reader admits characters instead of refusing them — outside quotes a letter, a digit,
+  `_ - . / : @ % + , =`, `*`, `?`, and `~` or `^` directly after a letter, a digit or one of
+  the two — so whatever no rule names is outside. Beyond the design's words it refuses five
+  shapes a shell found reads differently (`../self/features/hook-simple-reader/NOTES.md`):
+  a first word `-` or `noglob` (zsh precommand modifiers), a first word with a bare `=`
+  that is no `NAME=` (`a+=b` is an assignment in both shells, `1=b` in zsh), an `=` that
+  opens a word after empty quotes (`''=ls` runs `ls` in zsh), a redirect before the
+  command's first word (the grammar's own shape), and an unquoted `=` in an assignment's
+  value (zsh expands `=name` at its start and after each `:`: `V==ls p0` gives
+  `V=/usr/bin/ls`). A pattern character in an assignment's
+  value is a literal, as in both shells. Constants: `MAX_LINE_CHARS` (20,000, which the hook's
+  `ORCHESTRATOR_MAX_LINE_CHARS` is read from), the character sets (`BARE_CHARS`,
+  `PATTERN_CHARS`, `SUFFIX_CHARS`, `DQ_REFUSED`, `DQ_ESCAPABLE`), `SEPARATORS`,
+  `REDIRECT_RE`, `NOT_FIRST_WORDS` (bash's and zsh's reserved words, the declaration
+  commands, the two modifiers). Stdlib only (`collections`, `re`); imports nothing of the
+  hook's, runs nothing at import, and reads no file and no environment variable, so the
+  same text gives the same answer everywhere. What it does **not** know: the session's
+  aliases, functions and shell options, and whether a heredoc body is data under bash 3.2
+  (design §2). On the gate's `py_compile hooks` line; held against bash and zsh themselves
+  by `self/tests/hook-grammar-differential.sh`.
 - `brief_header.py` — the **brief header**, written once (`../self/features/delegate-cost-claims/`;
   the format is specified in `../analysis/README.md` → "The brief header"): the first
   non-empty line of every delegate brief is `feature: <repo>/<slug>` or `feature: none —
@@ -240,7 +322,11 @@ only.
   "${CLAUDE_PROJECT_DIR}/session-start.sh" || "${CLAUDE_PROJECT_DIR}/session-start.sh"
   --self`), the `Edit` and `Bash`
   deny rules, the `hooks/` **ask** rule (and, for a consuming repo, the
-  orchestration-records one) and the OS **`sandbox` block** (below, "The
+  orchestration-records one), the **ask** rule on a feature's `rulings.md` in both layouts
+  (`RULINGS_ASK_RULES`, `SELF_RULINGS_ASK_RULES`; "The deny rules" → `Edit`, below — the
+  file name and the two features directories restate `../plan-runner-roots.sh`'s
+  `OWNER_RULINGS_NAME` and `FEATURES_LABEL`s, held together by
+  `self/tests/owner-brief-scope.sh` W1) and the OS **`sandbox` block** (below, "The
   sandbox block": `SANDBOX_ENABLED` — off today — `SANDBOX_OWNED_SETTINGS`,
   `SANDBOX_DENY_READ`, `SANDBOX_ALLOWED_DOMAINS`) in `<dir>/.claude/settings.json`, and removes
   any `policy.retired_bash_deny_rules()` it finds there, and any SessionStart hook whose
@@ -288,7 +374,92 @@ nothing. So the hook answers a `cd X && cmd` chain with a deny whose reason is t
 not with an approval, and approves the rewritten, unchained commands without turning the
 fence off.
 
-## The three outcomes
+## The contract
+
+What this hook guarantees is the table below and nothing else on this page. Each row names
+the gate test that holds it, and `../self/tests/hook-readme-contract.sh` reads the table
+and fails when a "Held by" cell names a test file or a table that does not exist. A
+sentence elsewhere here that says what the hook does is a description of the code as it
+stands; a guarantee is a row of this table. (In a "Held by" cell a name in backticks is a
+test file under `../self/tests/` or a table one of the cell's files assigns, and nothing
+else is written in backticks there.)
+
+The hook reads a Bash line through one reader, `simple_line.py`: the **simple line**, a
+small shell language that bash and zsh read alike (words, single and double quotes, `*`
+and `?`, `&&` `||` `;` `|`, the plain redirects, and the heredoc word `"$(cat <<'EOF' …
+EOF⏎)"`; `../self/DESIGN-2026-11-19-hook-allowlist.md` §1). A line is **in the grammar**
+when the reader returns its commands, and **outside** it otherwise; nothing here takes a
+second reading of a line the reader refused.
+
+| # | Guarantee | Held by |
+|---|---|---|
+| G1 | A line outside the grammar is never approved silently | `hook-grammar-differential.sh` check 3; `allow-repo-commands.sh` `OUTSIDE_GRAMMAR_NOT_APPROVED`, one row per condition the reader refuses a line for |
+| G2 | A line in the grammar is read as bash, and zsh where installed, runs it: the same commands, words and redirect targets | `hook-grammar-differential.sh` checks 1 and 2, per shell |
+| G3 | A line is approved only when the system bash parses it; no bash, a timeout or any output approves nothing | `hook-cloud-profile.sh` H20 |
+| G4 | An approved line's every command is an allowlisted read confined to the root, or the cloud's own-branch push alone | `allow-repo-commands.sh` `ALLOW`, `PROMPT`, `ENTRY_*`, `RUNNER_*`, `SWEEP_*`, `PLANTED_GITDIR_CASES`; `hook-cloud-profile.sh` for the push |
+| G5 | In the grammar, a chained cd and a git command the table lists are denied, behind an environment prefix or a wrapper too | `allow-repo-commands.sh` `DENY`, `GIT_DENY`, `GIT_GRAMMAR_DENY`, `GIT_PUSH_MAIN_DENY`, `GIT_GLOBAL_OPTION_CASES`; `hook-grammar-differential.sh` check 4 |
+| G6 | Outside the grammar, a line that names git is denied, and the deny does not decay | `allow-repo-commands.sh` `GIT_OUTSIDE_GRAMMAR_DENY`; `hook-escalation.sh` 10d; `hook-grammar-differential.sh` check 4 |
+| G7 | An orchestrator session runs only its allowlist | `hook-orchestrator-role.sh`, its tables as they are |
+| G8 | A line that is not approved and names an editable input — a feature's `rulings.md`, anything under the hook's own `hooks/` directory, the vendored `analysis/roots.py`, a git directory's `config`, `config.worktree` or `hooks/`, or the directory that holds one — written out as a word, a redirect's target or a piece of either, is answered `ask`, and `deny` under a headless runner: never silence, in every session and on every repeat. The answer only tightens: a line the hook sends back for a rewrite is still that `deny`, on each attempt the rewrite deny holds for, and gets this answer where it would have decayed. A git command's words are read from the directory its `-C` options leave it in | `hook-editable-inputs.sh` `PROTECTED_WRITES`, `LOCATED_WRITES`, `REWRITE_SHAPES`, `PROTECTED_READS`, `PROTECTED_UNTOUCHED` |
+| G9 | An orchestrator's move of its record is decided in the hook's own process, from the record's fences: nothing the vendored `analysis/` holds or answers approves one | `hook-editable-inputs.sh` `CLASSIFIERS`, `NOT_STRANDED`, `CLASSIFIER_AGREES`; `hook-orchestrator-role.sh` H28 |
+| G10 | A git command is approved only when every key of the effective config it runs against is on the hook's allowlist, with a value the allowlist takes; a config listing that fails or does not parse approves nothing | `hook-editable-inputs.sh` `SOURCES`, `BAD_KEYS`, `COMMON_KEYS`, `CLOUD_KEYS`; `hook-cloud-profile.sh` Q11 for the push |
+
+**Best-effort, with no guarantee.** The hook's denies are early feedback in front of the
+forge's branch protection and `permissions.deny`'s prefix rules, which bind in every
+permission mode. Each item below is a prompt when it is missed, never an approval:
+
+- A git command run without its name on the line is not denied: `$CMD push --force`,
+  `eval`, a script, an alias, a name `xargs` reads from a pipe, a name built from an
+  ANSI-C quote (`gi$'t' push --force origin x`).
+- A spelling git accepts and the table does not list is not denied. Two are read (an
+  abbreviated long option, `push --force-w`; a short flag inside a cluster on `checkout`
+  and `switch`, `checkout -qb x`); a git alias, and whatever git adds next, are not.
+- On a checkout whose orchestrator ledger cannot be read, a build script whose name is
+  made at run time is not seen: `awk 'BEGIN{system("./run-pl" "ans.sh")}'` is in the
+  grammar and prompts.
+- Every rewrite reason for a line outside the grammar ("Sent back with a rewrite" in
+  `CONVENTIONS.md`, and "The rewritable shapes" and "A file authored through the shell"
+  below) is a raw-text test that names a fix. A shape one of them misses is a prompt.
+- The session's aliases, functions and shell options (`alias ls=…`, `setopt
+  extendedglob`, `shopt -s nocaseglob`) are not seen: an approved `ls` is whatever `ls` is
+  in that shell.
+- What an approved program does with its arguments is the program lists' business.
+- A shell other than bash and zsh with their default options is not covered: the hook is
+  not told which shell runs the command, and the grammar is chosen for those two.
+- That a heredoc body is data under a bash before 4.0 is not confirmed, which is why a line
+  holding the heredoc word is never approvable.
+- An editable input the line does not write out is not seen by G8 ("Editable inputs",
+  below): a path built at run time (a variable or a substitution for any part of it, a
+  name `xargs` reads from a pipe, a brace group the expansion refuses); a program that
+  writes the file without being told its name (a script run by name, a scratch script,
+  `tar x`, `unzip`, `patch`, `git apply <patch>`, `git stash pop`, `git checkout <ref>` or
+  `git merge` with no path); a directory more than one level above the file (`cp -r
+  <tree> self/features`, `rsync <tree>/ .`); a git directory that is not named `.git` (a
+  bare one, a `--separate-git-dir`); whatever comes after the first
+  `PROTECTED_MAX_PIECES` pieces of a line; and, outside the grammar, what a pattern matches
+  past its first `PROTECTED_MAX_MATCHES` paths (in the grammar such a pattern is not
+  vouched for, and the line is asked about); and a relative path behind a `git -C <dir>`
+  that is not a command of the line but text inside one (`bash -c 'git -C <dir> restore
+  rulings.md'`: the pieces of a quoted string are read from the payload's cwd; a git
+  command of the line itself is read from where it runs, and a line outside the grammar
+  that names git is denied whole). Each keeps the verdict it had: a prompt, or a rewrite.
+- A git command that writes the config itself (`git config`, `git remote add`, `git branch
+  -u`) is not G8's: it is the prompt any write is, and what it wrote is judged by G10 at
+  the next git command.
+- Under `bypassPermissions`, whether G8's `ask` reaches a human is Claude Code's to say;
+  only the headless `deny` binds in every mode. Nor does G8 stop the `git commit` that
+  records a change to one of those files.
+- G10 judges the config's keys, and a few values. It does not judge the files a key names
+  (`core.excludesFile`, `core.attributesFile`, `blame.ignoreRevsFile`), the programs the
+  environment names (`GIT_EXTERNAL_DIFF`, `GIT_PAGER`, a `GIT_TRACE*` target), a
+  submodule's own config, which `git status` reads from inside the submodule, the hooks in
+  a git directory's `hooks/` (the own-branch push looks for its two), or a config changed
+  between the hook's listing and the command.
+- G9 takes the consuming repo's name from its origin url, or its directory's name with no
+  origin, as `analysis/` does: a record listing only a third repository's features is
+  stranded to a checkout whose origin is renamed to match.
+
+### The three outcomes
 
 The approval analysis answers a **verdict**, not a bool
 (`../self/DESIGN-2026-09-18-hook-rewrite-or-ask.md` §1). Before that, "I could not read
@@ -303,7 +474,7 @@ an approval for each and the model learned from neither.
 
 Precedence on a line: any REWRITE member makes the line REWRITE — the human is never
 handed a line no reader here could split — else any ASK member makes it ASK, else ALLOW.
-The three shape denies below run first and are unchanged.
+The shape denies below run first.
 
 **ALLOW is `command_allowed`'s answer and nothing else.** The verdict layer sits on top
 of that oracle rather than replacing it, and is reached only once it has declined, so it
@@ -314,391 +485,57 @@ the `UNANALYSABLE` refusal in favour of the per-shape tests: `ls\nls`, `cat ../a
 `git diff main...HEAD` would all be approved. That tuple therefore stays exactly where it
 was, and what the design replaced is its *judgement*, not its refusal.
 
-**No `ask` decision is ever emitted for the ASK class**, only for the escalation. An
-explicit `ask` would override the `permissions.allow` rules a human wrote, and the prompt
-already shows a command this hook has read.
+**No `ask` decision is emitted for the ASK class**, only for the escalation, with one
+exception. An explicit `ask` would override the `permissions.allow` rules a human wrote, and
+the prompt already shows a command this hook has read. The exception is a line that names
+an editable input (G8; "Editable inputs", below): there the override is the point, since
+the mode that would answer in the human's place is what the rule is for.
+
+### The deny side
+
+The deny side takes no reading of its own (design §3). `main()` reads the line once,
+through `simple_line`, and answers in this order:
+
+1. **An orchestrator session runs only its allowlist** ("The orchestrator role" below).
+2. **In the grammar, the shape denies are exact.** The chained `cd` and the git table
+   ("The git shape") judge the reader's commands, the words bash runs, and so does the
+   build-script deny of a checkout whose ledger cannot be read. An environment prefix is
+   read past, and every word that is `git` starts a git command for the table whatever
+   program leads it.
+3. **Outside the grammar, a line that names git is denied whole.** "Names git" is
+   `names_git`: the word `git` in the raw text with its quote and backslash characters and
+   its line continuations deleted (`g""it`, `g\it`). The reason says what put the line
+   outside (the reader's own name for the condition, and the word it stopped at) and how to
+   write it inside: single quotes, the heredoc word for a message, one line with no
+   comment, a substitution run first and its output written in. It names nothing of the
+   lifecycle, which is for a ref-moving command the hook has read. The deny does not count
+   toward the escalation and does not clear it. A read-only git command outside the grammar
+   is denied with the rest: the rule reads no spelling the shell joins from quotes,
+   backslashes or continuations (`g""it`, `g\it`, `gi\⏎t` all name git); a name built from
+   an ANSI-C quote or a substitution (`gi$'t'`, `gi$(true)t`) takes rule 4.
+4. **Outside the grammar, anything else gets the verdict layer**: the authoring, opaque
+   and rewritable shapes below, raw-text tests that name a rewrite, and otherwise nothing
+   printed. On a checkout whose ledger cannot be read such a line is refused outright.
+
+What changes verdict when a line is rewritten into the grammar is the point of rule 4: `cd
+/tmp && cat $HOME/x` is sent back for its `$HOME` (a deny that decays), and once the
+literal is inlined the chain is denied as a chain (one that does not).
 
 ### The chained `cd`
 
-A `cd` or `pushd` at command position alongside any other command, where commands are
-separated by `&&`, `||`, `;`, `|`, `&`, a line break, or a `(` subshell. The reason tells
-the model to run `cd <absolute path>` as its own call, or to name every path absolutely.
+A `cd` or `pushd` as the first word of a command, on a line in the grammar that holds any
+other command: the commands of a line are what `&&`, `||`, `;` and `|` separate. The reason
+tells the model to run `cd <absolute path>` as its own call, or to name every path
+absolutely. An environment prefix is read past (`X=1 cd /tmp && ls` is a chain).
 
-A `$(…)` command substitution is its own scope, quoted or not: nothing inside it counts
-as a command of the outer line, and the word after its `)` is read where the `$(` left
-off. A `cd` in there moves no path the outer command resolves — `x=$(cd dir && pwd)` is
-the usual way to make a path absolute — so `x=$(cd dir && pwd)` and
-`x="$(cd dir && pwd)"` are both left alone, while `x=$(pwd) && cd dir` is still a chain.
-
-The check runs before, and independently of, the approval analysis, and it needs neither
-`CLAUDE_PROJECT_DIR` nor `cwd`: the shape is wrong wherever it runs. It deliberately does
-not deny a standalone `cd`; `cd` as an argument (`echo cd`, `find . -name cd`) or inside
-quotes; a redirect target; a comment or a heredoc body (neither is a command and neither is
-read — but what FOLLOWS a body is, `ls;<<EOF cat⏎x⏎EOF⏎cd /tmp && ls` being a chain; see
-"Where a heredoc's body ends" below); a heredoc whose body cannot be placed; any command
-`never_judged` holds back; or a command that does not tokenize (an unbalanced quote). Those
-fall through to the approval analysis.
-
-**Where a heredoc's body ends (`heredoc_body_span`).** One function says where a body
-ends, and every reader asks it (hook-audit-gaps, B1 and F1). Bash ends a heredoc at the
-first line holding the delimiter and nothing else (`<<-` strips leading tabs from that line
-first); `EOF)` is body text to the main parser. With an **unquoted** delimiter it first
-joins each body line that ends in a line continuation — an odd run of backslashes — to the
-next one, and only then looks for that line: `EO\⏎F`, `E\⏎O\⏎F`, `EOF\⏎` and an empty line,
-and `⇥EO\⏎F` under `<<-` each END the body, and `x\⏎EOF` does not; with a quoted delimiter
-it joins nothing. Until round 3 the span compared the lines as written, and each of those
-hid the commands after it (`self/features/hook-audit-gaps/escalations/02-audit-opus.md`,
-R2-1); the caller now says which runs of backslashes join (`joins`: `HEREDOC_JOIN_NEVER`
-for a quoted delimiter, `HEREDOC_JOIN_ODD` for an unquoted one, `HEREDOC_JOIN_BACKTICK`
-below). Inside a `$(…)`, moreover, bash 5.2 ends a heredoc
-at a **run-on line** — a body line that begins with the delimiter and goes on — whenever a
-`)` follows on that line, and runs the rest of it: `EOF)` and `EOF;…)`, and just as much
-`EOF )`, `EOF⇥)`, `EOFS)`, `EOF x)`, `EOFxyz ; true)` and `EOF'q')` (round 1 took only an
-operator character after the delimiter for a run-on, and each of the others hid a command:
-`self/features/hook-audit-gaps/escalations/01-audit-opus.md`, E1). Inside a backtick
-substitution the body ends at the closing backtick, whatever its line holds. With no
-terminator line at all bash runs to the end of the input. So the span is
-placed only at a line that is the delimiter alone; a line that begins with the delimiter
-and goes on — what follows it is not asked — or, after a backtick, a line holding a
-backtick, or no terminator, leaves the body **unplaced** for a caller that
-says nothing more: the whole-argument readers (`heredoc_argument_at`, used by the
-orchestrator allowlist and the build-script judge) then do not take the text as a message at
-all, so the orchestrator allowlist denies it with the role reason and the build-script
-judge reads it as text. Such a line is the plain body line it looks like only to the main
-parser — a heredoc with no substitution before it.
-
-**What the deny side reads (`judged_texts`).** `comment_and_heredoc_free` walks the line
-once and returns it with its comments and placed bodies removed — the operator and its
-delimiter word stay — so a command after a body is read whichever way the operator is
-spelled (`true;<<EOF cat`, `&<<`, `|<<`, `&&<<`, `(<<`, a plain `cat <<EOF`, which was a
-prompt before hook-audit-gaps). `command_words` — the git, assignment and build-script
-denies — reads every text `judged_texts` returns, and a deny is owed when ANY of them holds
-one; `chains_chdir` reads the first walk alone and judges nothing it cannot place.
-
-**One rule decides what the walk may hide** (round 2;
-`self/features/hook-audit-gaps/NOTES.md`, coordinator ruling 7):
-wherever a stretch of text would be hidden from the deny side — a comment, a heredoc body,
-a deleted continuation — and bash could read it differently, BOTH readings are judged and
-the line is denied if either holds a deny. Text is hidden only where the reading is
-certain. Round 1 emulated bash more finely at each such place instead, and each emulation
-had an edge (E1, E2, E3 of its audit); this rule has costs, listed below, and no edges of
-that kind. The walk reads a heredoc, a comment and a continuation so:
-
-- **Outside a substitution, `EOF)` is body.** A heredoc with no substitution opener (`$(`,
-  `<(`, `>(`, a backtick) anywhere before its operator is the main parser's, and is placed
-  at its terminator line. After one, a run-on line is read EVERY way — not placed; as body
-  text (an older bash); and as the end of the body, the rest of the line a command (bash
-  5.2), at the first run-on line and at each later one in turn, since the body ends at the
-  first one a `)` follows on (`EOFS⏎EOF git push …)` ends at the second); and, after a
-  backtick, at the line's backtick — so
-  `echo $(cat <<EOF⏎it's⏎EOF) ; git push --force origin x⏎EOF` is denied whatever the body
-  holds, and so is the audit's B1 shape with a `"` in its message. A body with more than
-  `MAX_RUN_ON_LINES` run-on lines is not read finely (below).
-- **No body is placed where bash may not read one there.** A `<<` after an arithmetic opener
-  (`((`, `$[`), inside a subscript (`a[1<<2]=5`) or inside `${…}` may be a shift; a
-  delimiter holding a backtick, `$(`, `$"`, `$'` or a carriage return is one bash reads
-  differently (`<<EOF\r` ends at a line `EOF\r`); and a substitution that opens between the
-  operator and the end of its line is read through before any body (`cat <<EOF $(echo
-  a⏎cmd⏎EOF⏎)` runs `cmd`). When no reading places a body, the line is read with only its
-  comments removed, its body lines as commands: a deny may then fire on text bash would have
-  taken for a body, which is the cost of never hiding one (`cat <<EOF | tee "$(mktemp)"` has
-  its body read that way).
-- **A whole-argument `"$(cat <<'EOF' … EOF⏎)"`** with a quoted delimiter and nothing
-  substituted before it is one word whatever quotes its body holds (it stands as `""`), so
-  the command after a commit message holding an odd `"` is read. An unquoted delimiter is
-  not stood in: its body expands. A head that is NOT stood in — an unquoted delimiter, a
-  `)"` that does not follow the terminator, a substitution before it — is read twice
-  (round 3): as the one quoted word the plain reading takes it for, and **opened**, its `"`
-  and the next `"` dropped, so that its heredoc is placed like any other and what follows
-  the body is read as commands. `echo "$(cat <<EOF⏎EO\⏎F⏎git push --force origin y⏎EOF⏎)"`
-  is denied that way (`escalations/02-review-opus.md`, the third reproduction: its twin
-  without the continuation was a prompt too), and so are the run-on line inside `"$(cat
-  <<'EOF'⏎x⏎EOF git push --force origin x)"` and the command after an unquoted delimiter's
-  body holding an odd `"`. Any other `"$(…)"` is still one quoted word.
-- **A line continuation is deleted where bash deletes it, BEFORE the walk tests what it is
-  looking at** — from the line itself, outside single and ANSI-C quotes, and never inside a
-  comment, which the walk has left behind by then. So `git pu\⏎sh --force origin x` is the
-  push it is, the line after `ls # x \⏎` is a command, `a \⏎#b` holds a comment and `a\⏎#b`
-  none — and no test reads as two pieces a construct bash has already joined. Round 2
-  deleted a continuation as the walk passed it, and every test that looked ahead or behind
-  still read the raw line (`escalations/02-audit-opus.md`, R2-2: `cat <\⏎(cat <<EOF⏎x⏎EOF )
-  ; git push -f origin y⏎EOF⏎)` reached no deny). Now a split operator (`<\⏎<EOF`, `<<\⏎<`),
-  delimiter (`<<\⏎EOF`, `<<E\⏎OF`, `<<"E\⏎OF"`, `<<'EOF'\⏎`: `heredoc_delimiter` reads it
-  joined, and says whether it was quoted), substitution opener (`<\⏎(`, `$\⏎(`, `>\⏎(`),
-  arithmetic opener or subscript before a `<<` (`(\⏎(`, `$\⏎[`, `a[1\⏎<<2]`), `$\⏎{`, `$\⏎'`
-  and whole-argument head or tail (`"$\⏎(cat <<'EOF'⏎`, `⏎\⏎)"`) is the one bash reads. The
-  raw-text tests beside the walk follow: the heredoc operator and the git word past a cap
-  are looked for with every continuation deleted, and so are the unreadable-ledger
-  refusal's markers (`unreadable_ledger_refuses`: `$\⏎(` and `<\⏎<` are `$(` and `<<`).
-  Inside backticks bash deletes a continuation from the substitution's text before it
-  reads the quotes there, and halves each run of backslashes as it does: there one is
-  deleted inside single quotes too, and `\\⏎` is one for the substitution's own parser
-  (`BACKTICK_ESCAPE_CYCLE`). A last backslash that escapes nothing is dropped: bash runs
-  the command without it, and the lexer would refuse the line with it.
-- **A body's own continuations are read every way that is in doubt** (`joins`). Bash's
-  reading comes first (`HEREDOC_JOINS_PARSER`): an unquoted delimiter's body joined, a
-  quoted one's as written. On a line that holds a heredoc and a continuation two more
-  follow: `HEREDOC_JOINS_BACKTICK` — after a backtick the walk cannot tell whether the
-  heredoc is inside the substitution, where a quoted delimiter's body is joined too and
-  `\\⏎` joins an unquoted one's — and `HEREDOC_JOINS_AS_WRITTEN`, which joins nothing: how
-  every body was read before round 3, kept so that a line denied that way is still denied.
-- **A `#` is dropped for certain only where bash is certain to start a comment**: after an
-  unescaped blank or operator (`a\ #b` and `a\r#b` are one word), outside `${…}` — where
-  only a `${` nests, so `${x:-{}` ends at its first `}` — and with none of `(`, `[`, `{` or a
-  backtick in the text kept before it. Past one of those the walk cannot tell: `a=(x)#b` and
-  `$(x)#b` are one word though `(ls)#b` holds a comment, a `#` after a blank is text inside
-  `$((…))` and a subscript, and a quote nested in `"$(…)"` or in quoted backticks turns the
-  walk's quote state over. So each such `#` is **in doubt** and is read both ways, on its
-  own — dropped, and kept as the commands it may be — in every combination. A line with
-  more than `MAX_COMMENT_DOUBTS` of them is not read finely (below). Inside backticks a
-  comment runs only to the closing backtick. `$'…'` is walked as the ANSI-C quote it is, so
-  a `$'` in a comment opens nothing — after an odd run of `$` only: `$$` is the PID, so
-  `$$'a\'` is a plain quote, and the git deny's readings leave that PID out, so that
-  `never_judged` (below) does not hold back a line bash runs
-  (`echo $$'a\' ; git push --force origin y #'`).
-- **Past a cap the line is not read finely.** With more comments in doubt than
-  `MAX_COMMENT_DOUBTS`, or more run-on lines in a body than `MAX_RUN_ON_LINES`, a line that
-  names git anywhere is judged as a git command that cannot be read (`GIT_UNREADABLE_ARGS`:
-  denied, never passed on); any other line is not read at all, which is a run to the
-  build-script judge (the unreadable-ledger path) and no deny to the rest.
-- **A built reading that does not tokenize is never dropped** (round 4;
-  `self/features/hook-audit-gaps/escalations/03-audit-opus.md`, R3-1). When the walk has
-  BUILT a reading — a comment dropped, a body placed, a whole-argument heredoc stood in or
-  opened, a continuation deleted — and that reading's quotes then never close, no reader
-  can lex it, and until round 4 it was dropped without a word: in `echo "$(cat
-  <<'EOF'⏎x⏎EOF )" ; git push -f origin y⏎EOF⏎)"` bash ends the body at the run-on line,
-  closes the quote, runs the push and only then meets the odd `"`. The walk now hands such
-  a line back as a `TornReading`, `torn_reading` is the one test of it, and `judged_texts`
-  asks it of every reading: a line that names git anywhere is judged as a git command that
-  cannot be read, as past a cap, and any other takes the does-not-tokenize deny
-  (`does_not_tokenize` asks `tears_a_reading`) — a chained `cd` or an own assignment bash
-  runs there sits in a reading nothing here can lex. This is the one exception to "a line
-  that does not tokenize is not judged" wherever this file says it — of the git deny
-  ("The git shape" below) and of the seventh opaque shape ("The rewritable shapes"), whose
-  heredoc and `#` guards do not excuse a torn reading. Not a built reading: a line the walk
-  changed nothing on (a plain open quote, the opaque check's as before); a comment in doubt
-  kept as TEXT (the reading that drops it is the one asked); bodies read as commands
-  because none could be placed; and a dropped `$$` with nothing else (`grep $$'\'#' f`
-  stays `never_judged`'s).
-- **The opened head is matched as bash reads it** (round 4; R3-2). `"$( cat <<EOF`,
-  `"$(⇥cat⇥<<EOF`, a line break after the `$(`, `"$(cat<<EOF` and a line continuation
-  between any two of its characters are the head `"$(cat <<EOF` is
-  (`HEREDOC_OPENED_HEAD_RE`, over `CONTINUATIONS_PATTERN`): `judged_texts` respells each
-  one that way for the opened reading. Text before the `$(` (`"x$(cat <<EOF`) and a
-  command that is not a bare `cat` are not this head, and stay one quoted word.
-- **A head with any other delimiter is not read for a message at all** (round 5;
-  `self/features/hook-audit-gaps/escalations/04-audit-opus.md`, R4-1). The stand-in and the
-  opened reading both take the delimiter `HEREDOC_ARGUMENT_HEAD_RE` reads: a bare or fully
-  quoted identifier. Bash takes more — a partly quoted word (`E'O'F`, `E"O"F`, `''EOF`), a
-  backslash-quoted one (`\EOF`, `E\OF`), an empty one (`''`, `""`: the body ends at the
-  first empty line) and one that is no identifier (`E-F`, `123`, `'E O F'`, `'E)F'`) — and
-  with any of those the head was neither stood in nor opened: one quoted word, whatever
-  bash ran after its `)"` (`echo "$(cat <<E'O'F⏎x"⏎EOF⏎)" ; git push -f origin y` was a
-  prompt, as was its run-on twin). The delimiter word is not parsed. `unread_head` takes
-  what follows the `<<` crudely (`HEREDOC_HEAD_WORD_RE`: the `-` and blanks, then everything
-  up to the next blank or operator character) and asks whether that is the plain word; when
-  it is not — in any spelling of the head, in any reading `judged_texts` takes — the reading
-  is noted as torn, which is the git deny for a line that names git and the
-  does-not-tokenize deny for any other. A commit message or PR body is never written under
-  such a delimiter, and one under `'EOF'`, `"EOF"`, `EOF`, `-EOF` or `-'EOF'` is read
-  exactly as before. Not this head: a herestring (`"$(cat <<<x)"`); a head a reading has
-  dropped — in a comment, in a placed or stood-in body, so a message that NAMES such a
-  head is a body like any other; and what the opened reading leaves as well — text before
-  the `$(`, a command word other than a bare `cat`. A plain delimiter with a command
-  after it on the head's own line (`"$(cat <<EOF | tr a b`) is read as it was.
-
-**What the both-readings rule over-denies.** Each of these is a deny for a line on which
-bash runs no denied command; the rule never errs the other way:
-
-- A comment bash does start, past an opener, that holds a separator and then a denied
-  command: `(ls) # then; git push --force origin y`, `(ls)#b; git push --force origin y`.
-  With no opener before it the comment is certain and hides its text as before
-  (`ls src # then; git push --force origin y` is a prompt).
-- Inside a substitution, a body line that begins with the delimiter and does NOT go on to a
-  `)`: bash keeps reading the body, and the hook also reads what follows as commands
-  (`echo "$(cat <<'EOF'⏎x⏎EOF notes⏎)" ; git push --force origin x ; echo "⏎EOF⏎)"`). For
-  an orchestrator, a commit message or PR body with a line that begins with its own
-  delimiter word is refused with the role reason: pick another delimiter.
-- A line past one of the two caps that names git, whatever it would have run — and, on the
-  unreadable-ledger path, any line past one.
-- A quoted brace sequence past `MAX_BRACE_WORDS` in an ordinary git argument — `git commit
-  -m "ids {1..1000}"` — is denied as a git command that cannot be read: the deny's
-  `brace_words` expands a quoted word too, by design (more words to judge, never fewer). A
-  heredoc commit message is not affected, since its body is stood in before that.
-- On the unreadable-ledger path, a comment in doubt that names a build script after a
-  command word (`(cd x) # then ./run-plans.sh`) is a run.
-- Round 3's. A body line bash joins to the one before it, then a line that is the
-  delimiter alone, then a denied command: `cat <<EOF⏎x\⏎EOF⏎git push -f origin y⏎EOF`
-  (bash's body runs to the last line; the reading that joins nothing ends it at the first
-  `EOF`, as round 2 did). After a backtick anywhere earlier on the line, a quoted
-  delimiter's body with a terminator joined across a continuation (``echo `date` ; cat
-  <<'EOF'⏎EO\⏎F⏎git push -f origin y⏎EOF``), read as a backtick substitution's text is.
-  And a whole-argument heredoc that is not stood in, read opened: what follows its body
-  up to the next `"` is read as commands, so text bash keeps inside the quotes is too
-  (`echo "$(cat <<EOF⏎x⏎EOF⏎) ; git push -f origin y"`), and so is the rest of a body
-  after a line that begins with its own delimiter word (`"$(cat <<EOF⏎x⏎EOF notes⏎git
-  push -f origin y⏎EOF⏎)"`). NOT one: the quoted-delimiter twin of a joined terminator,
-  `cat <<'EOF'⏎EO\⏎F⏎git push -f origin y⏎EOF` — bash joins nothing there, the hook reads
-  it so, and it stays a prompt, as does an escaped backslash before the line break
-  (`EO\\⏎F`).
-- Round 4's: a built reading whose quotes the WALK cannot pair, on a line bash reads
-  whole — denied as a git command that cannot be read when the line names git, with the
-  does-not-tokenize deny (which decays to an ask) when it does not. After a heredoc, a
-  quote nested in a later `"$(…)"` with an odd quote of the other kind inside it (`cat
-  <<EOF⏎x⏎EOF⏎echo "$(grep "don't" f)"`: the plain reading ends the outer `"` at the
-  inner one). A message or PR body holding a line that begins with its own delimiter word
-  and an odd quote anywhere after it (`git commit -m "$(cat <<'EOF'⏎EOF notes⏎it's
-  fine⏎EOF⏎)"`: the reading that ends the body at that line reads `it's fine` as
-  commands) — pick another delimiter, as an orchestrator already must. Round 3's
-  as-written and backtick readings of a body, when what they read as commands holds an
-  odd quote (`cat <<EOF⏎a \⏎EOF⏎it's⏎EOF`). And the opened head's new spellings, which
-  cost what round 3's opened reading costs. A line that is broken for bash as well — a
-  quote really left open after a comment, a body or a continuation — moved from a prompt
-  to a deny too, at no cost. NOT one: the usual `"$(cat <<'EOF'⏎…⏎EOF⏎)"` message or body,
-  whatever apostrophes, quotes and backticks it holds, an unquoted delimiter's body
-  holding an odd `"`, and a comment after a `)` holding an apostrophe (`(ls) # it's`).
-- Round 5's: every line that holds a whole-argument head whose delimiter is no bare or
-  fully quoted identifier, whatever follows it. `echo "$(cat <<E-F⏎x⏎E-F⏎)"` runs nothing
-  denied and takes the does-not-tokenize deny (which decays to an ask, and whose reason
-  names an open quote this line does not have); a line that names git takes the git deny —
-  so a message under a backslash-quoted delimiter, `git commit -m "$(cat <<\EOF⏎msg⏎EOF⏎)"`,
-  a prompt before, is refused: write `'EOF'`. `unread_head` looks at each reading's text
-  and not at its quotes, so the head's TEXT inside single quotes on a line that names git
-  is refused too (`git log --grep '"$(cat <<' -1`, `git commit -m 'about "$(cat <<123'`;
-  a `grep` for it is still approved, as the read it is), and so is a message under an
-  UNQUOTED delimiter whose body names such a head in a reading that leaves the body in
-  (`git commit -m "$(cat <<EOF⏎the head "$(cat <<E'O'F⏎EOF⏎)"`). NOT one: the
-  same message under `'EOF'`, a herestring, and a plain delimiter with a pipe after it.
-- Round 6's, as round 7 narrowed it: every line that names git, that no reading judges
-  and that bash itself refuses (`bash -n`), whatever bash ran of it. A read before the open
-  quote (`git status⏎echo '#`: bash runs the read, then stops at the quote). A commit
-  message or PR body whose terminator and closing quote were both dropped (`git commit -m
-  "$(cat <<'EOF'⏎msg`: bash runs nothing; a prompt before) — close it. A heredoc that is
-  never terminated, with an odd quote in what follows it, on a line that names git (`git
-  status ; cat <<EOF⏎it's`: bash reads the rest as the body, and warns — a warning is a
-  refusal). A git word that is only text inside the open quote (`echo 'git push`), or
-  inside what zsh reads as one ANSI-C quote and bash as an open one (`echo $$'a\' ; git
-  push -f origin y '`). One line with a quote left open after an ANSI-C one (`git push -f
-  origin y; echo $'\'' "`: bash runs nothing of it; a prompt before). Each is broken or
-  unfinished for bash too, and each is told about the lifecycle rather than about the quote
-  it needs to close; the ones with neither a `<<` nor a `#` were the does-not-tokenize deny
-  before, which decays, and are this one now, which does not. One kind is NOT broken where
-  it runs: a line no reading judges that parses only under an option or a shell the check
-  does not have — an extglob pattern beside an ANSI-C quote (`git add !(x) $'it\'s'`,
-  after `shopt -s extglob` on the line or in the session), zsh-only syntax. NOT one:
-  anything bash parses — the usual message and PR body, an apostrophe in a comment or in a
-  placed body, a `$'…'` that escapes a quote (`git commit -m $'it\'s'`), a quoted
-  substitution whose inner quotes hold an odd quote (`git commit -m "$(echo "it's")"`:
-  the does-not-tokenize deny it was before round 6, or the prompt when its text holds a
-  `#`) — and any line that names no git.
-
-**A line that names git and that no reading tokenizes is a git command that cannot be
-read — when bash refuses it too** (rounds 6 and 7;
-`self/features/hook-audit-gaps/escalations/05-audit-opus.md`, B1, and `06-audit-opus.md`,
-B1). Bash runs every complete line before the one it cannot parse, so in `git push -f
-origin y⏎echo '#` — and with `echo "$(cat <<EOF`, `echo '<<`, or a PR body whose terminator
-was dropped as the last line — it ran the push and then met the parse error. The walk had
-built nothing, so this was no torn reading; the git deny does not judge a line it cannot
-lex; and the opaque check excused the line for the `<<` or the `#` in its raw text, inside
-the open quote or not: a plain prompt. `judged_texts` now asks, once every reading is
-taken, whether any of them is JUDGED — `chain_tokens` lexes it and `never_judged` does not
-hold it back for an ANSI-C quote, the test `command_words` makes of each. When none is and
-the line names git, bash is asked whether the line parses (`bash_refuses`, below), and
-when it does not the answer is the one a torn reading and a line past a cap get
-(`GIT_UNREADABLE_ARGS`: the git deny, which does not decay), whatever `<<` or `#` the line
-holds. That covers the body no reading places whose text holds an odd quote (`git push -f
-origin y⏎cat <<EOF⏎echo '`) as well. It widens round 4's exception ("A built reading that
-does not tokenize is never dropped", above) from a built reading to any reading, and it is
-what holds wherever this file says that a line that does not tokenize is not judged, is
-refused whole, or is the opaque check's: under "The git shape", and for the seventh opaque
-shape. Those sentences describe a line that names NO git, or one bash parses, which keeps
-the verdict it had — the does-not-tokenize deny, or the prompt its heredoc and `#` guards
-leave (`ls⏎echo '#`).
-
-Round 6 decided what bash parses by guessing, and was wrong both ways. It excused every
-reading `never_judged` holds back, so one `$'\''` anywhere switched the deny off on a line
-bash cannot parse either (`git push -f origin y⏎echo $'\'' "`, and with `echo $'\'' '`,
-which shlex even lexes: its audit, B1); and it denied what shlex refuses and bash runs (`git
-commit -m "$(echo "it's")"`: its review). Round 7 asks bash. **`bash_refuses`** runs `bash
---norc --noprofile -n` with the line on stdin and counts anything but exit 0 with no
-output as a refusal:
-
-- **Nothing in the line is executed.** `-n` reads commands and runs none — no command, no
-  `$(…)`, backtick or `<(…)` in a word, a heredoc body or an expansion, no redirect, trap,
-  alias or function, and a `set +n` on the line is itself not run (tried on bash 5.2;
-  `self/tests/hook-cloud-profile.sh` H20 keeps a canary). The line is never an argument
-  (`-c`) or a file it names, stdin closes after it, no startup file is read, and the
-  environment is `PATH=/usr/bin:/bin` alone, so no `BASH_ENV`, `ENV`, `SHELLOPTS` or
-  exported function of the session reaches it and the bash found is the system's.
-- **It fails closed.** No bash there, a timeout (`BASH_SYNTAX_TIMEOUT_SECONDS`), a NUL, a
-  non-zero exit and ANY output count as refused: a heredoc that is never terminated exits
-  0 with a warning, and bash ran what stood before it.
-- **Its answer only adds this deny.** Bash is asked last, about a line that names git and
-  that no reading judges — a line the hook reads costs no subprocess — and "refused" turns
-  that line's verdict into the git deny; "parsed" leaves the verdict the line had before
-  anything was asked. No approval and no other deny reads the answer.
-- **It is not the shell the command runs in.** Claude Code hands the line to `eval` in the
-  session's shell, which parses and runs it a command at a time, as bash reads stdin — but
-  with the session's aliases and `shopt`s, in whatever bash or zsh that is. A line that
-  parses only there is denied (the over-deny above); a line that fails part-way only there
-  keeps its prompt, as does everything bash parses and no reader here follows.
-
-What still reaches a prompt rather than a deny, as before this feature: a line that names
-git, that no reader here judges and that bash PARSES — valid bash behind a quoted
-substitution with an odd inner quote, or behind an ANSI-C quote that escapes one (`git
-push -f origin y⏎echo "$(echo "it's #")"`, `git push -f origin y⏎echo $'\''`; without a
-`#` or a `<<` in its text the first kind is the does-not-tokenize deny, which decays); a
-line that names no git, does not tokenize and holds a `<<` or a `#` anywhere in its raw
-text (`cd /tmp && ls⏎echo '#`: `does_not_tokenize`'s two guards excuse it, so the
-chained-`cd` rewrite it would have been told about is lost — never a git deny); a line
-that names git of which ONE reading tokenizes, though not the one bash makes — a comment
-in doubt kept as text, whose apostrophe pairs with a later odd quote, beside a body no
-reading places (`(ls) # it's⏎git push -f origin y⏎cat <<EOF⏎echo '`: bash is not asked
-about a line a reading judges);
-a `$(…)` in the
-body of a heredoc with an unquoted delimiter, which bash runs and no reader here follows;
-a command INSIDE a quoted substitution that is no whole-argument heredoc's, which the plain
-reading takes for one quoted word (`echo "$(true; cat <<EOF⏎x⏎EOF⏎git push --force origin
-x⏎)"`); and a `$'…'` that escapes a quote (`never_judged`, below)
-(`self/BACKLOG.md`, hook-audit-gaps).
-
-`never_judged` is the one guard every deny and rewrite below keeps, for the two places
-the readers here would not read a line as the shell does:
-
-- **An unquoted `#`** in text no walk has read: a comment, or a literal inside a word
-  (`cat a#<<EOF`). The rewrites keep this guard whole, and so does the chained-`cd` deny for
-  a `#` inside a word (`cd x && ls a#b` gets no rewrite; a comment it judges around).
-  `command_words` — the git, assignment and build-script denies — reads the walk's text, so
-  an apostrophe in a comment hides nothing: `git push origin main # '` is the push it is
-  (hook-audit-gaps, A — the audit's two options were to strip the comment or to never let an
-  unlexable line lose a deny; stripping reads the line as bash does and costs no extra
-  denies). A `#` still in that text is the literal bash reads (`a#b`, `$#`, `${x#y}`), and
-  the line is judged with it: `git push --force origin x a#b` is denied (phase 3; before it
-  any `#` inside a word left the whole line unjudged, a prompt). A `#` inside
-  single or double quotes or behind a backslash is a literal and is
-  no guard, so `cd <root>; grep -n '^#' f` is denied like `grep -n '^x' f` — before
-  `hook-hash-chained-cd` any `#` at all skipped the check. A line whose quotes never close
-  outside its comments is read raw.
-- **A `$'…'` that escapes a quote** (`$'it\'s'`), `#` or no `#`. That is ANSI-C quoting:
-  the backslash makes the quote a character, and shlex — which every reader here lexes
-  with — ends the quote at it. Judged anyway, `ls $'\'' # '; cd x` had its comment read
-  as quoted and a `cd` the shell never runs denied, and `echo $'\''` was told to close a
-  quote that is closed. Any `$` before the quote counts, because the shells disagree:
-  bash reads `$$'…'` as the PID and a plain quote, zsh as a `$` and an ANSI-C one. A
-  `$'…'` with no escaped quote ends where a plain quote does and is judged as one.
-
-The cost is a real chain that carries such a quote: `cd x && grep $'it\'s' f` gets no
-rewrite and reaches the ordinary flow, like a chain with a `#` inside a word. (A chain with
-a trailing comment is denied since hook-audit-gaps, A: `cd x && ls # note` was unjudged
-before it.) It is never approved (below). The guard is a model of shell quoting, so it is checked against the
-shells: `self/tests/hook-quote-oracle.sh` puts every short string over `' " \ $ # space a`
-to bash, and to zsh where installed, and fails if the guard lets through a line either
-reads a comment or an unquoted `#` in, or holds one back without one of the two reasons
-above.
+The check needs neither `CLAUDE_PROJECT_DIR` nor `cwd`: the shape is wrong wherever it
+runs. It does not deny a standalone `cd`, nor `cd` as an argument (`echo cd`, `find . -name
+cd`). A chain outside the grammar (a subshell, a `$(…)`, a line break, a comment, a `$NAME`
+beside it) is not read: it takes rule 3 or rule 4 above, and is never approved.
 
 **The approval analysis never approves a chained `cd` either.** `command_allowed`
 approves a `cd` only as the whole command; one sharing the line with anything else is
-refused, so a chain the deny cannot judge reaches the ordinary flow rather than an
+refused, so a chain outside the grammar reaches the ordinary flow rather than an
 `allow`. An `allow` there bought nothing: Claude Code re-checks every path a
 hook-approved command reads against the reads fence, which cannot follow a `cd`, and
 stopped for the human anyway — with no rewrite told to the model. The analysis
@@ -707,11 +544,23 @@ therefore threads no directory from one member to the next.
 In a consuming repo the deny also reaches the runners' Bash-enabled executors (verify,
 review). That is intended: they are held to the same convention.
 
+The readers this section used to describe (`judged_texts`, `never_judged`, `command_words`,
+`brace_words`, the torn-reading and `bash -n` denies) were deleted by `hook-allowlist-deny`.
+Their history is in the features' notes: `../self/features/hook-audit-gaps/NOTES.md`,
+`../self/features/hook-hash-chained-cd/` and
+`../self/features/hook-allowlist-deny/NOTES.md`.
+
 ### The git shape
 
-A git command that moves a ref, rewrites history or throws work away, **wherever it sits
-on the line** — after a `&&`, `;`, `|` or `&`, inside a `(…)` subshell or a `$(…)`
-substitution, behind `-C <path>`, `--git-dir=…` or `-c k=v`. The reason names
+A git command that moves a ref, rewrites history or throws work away, on a line in the
+grammar, **wherever it sits among the line's commands and whatever leads it** — after a
+`&&`, `||`, `;` or `|`, behind `-C <path>`, `--git-dir=…` or `-c k=v`, behind an
+environment prefix (`X=1 git push --force origin x`) or a wrapper (`env git …`, `command
+git …`, `sudo git …`, `xargs git …`): every word that is `git` starts a git command for
+the table, and the cost is `echo git push --force origin x`, denied. A line outside the
+grammar that names git (a `(…)` subshell, a `$(…)`, `!`, `time`, `{ …; }`, a comment, a
+brace word) is denied whole by the rule above it ("The deny side"), with a reason of its
+own. The reason here names
 `LIFECYCLE.md` → "The three rules", rule 2, and **both ends of the sanctioned route**:
 `feature-start.sh` is the way in — it makes the branch and the worktree, is run from the
 primary checkout by the human or by the session itself (with the command spelled out, and
@@ -750,32 +599,30 @@ listing flag is not a positional), `git branch --list 'feat*'` (after `--list` o
 positional is a pattern to filter by, not a name to create — the mutating flags are
 judged first, so `git branch --list --delete old` is still denied),
 `git worktree list`, `git stash list`, `git stash show`, a plain `git push`,
-`git checkout -- <file>`, `git reset <file>`. Nor is anything the analysis cannot read,
-for the same reason the `cd` deny leaves those alone: a heredoc body, a comment, a line
-`never_judged` holds back (a `$'…'` escaping a quote — a `#` inside a word is no longer one
-for this deny: "What the deny side reads" above), or a `git …` that is an argument rather
-than a command (`echo 'git rebase'`). A line that does not tokenize is no longer one of
-them: no reader can judge it, so it is refused whole, as a git command that cannot be read
-(round 6: "A line that names git and that no reading tokenizes", above).
-A word carrying a brace is expanded as bash expands it (`brace_words`, the deny's own
-expansion: nested groups and `{a..c}` sequences, in bash's order — the approval analysis's
-`expanded_argv` reads simple groups and refuses the rest, which a deny cannot afford) and the
-expansion is judged, so `git branch -D old {a,b}`, `git branch {-a,new}`, `git worktree
-{add,list} x` (the last two were prompts before F2), `git push --forc{e,{x,y}} origin z` and
-`git reset --har{d..d}` are denied. The word comes from the lexer with its quoting gone, so
-a quoted group is expanded too (more words to judge, never fewer), and a word that expands
-to nothing is kept as written. A git command whose braces expand past `MAX_BRACE_WORDS`
-cannot be read and is denied as one that mutates (`GIT_UNREADABLE_ARGS`) rather than passed
-on (hook-audit-gaps, F2: the skip let a delete through to a prompt; phase 3: a nested group
-or a sequence was "judged as written", which was the way round it, and past the cap only
-the brace rewrite fired, which decays to an ask).
+`git checkout -- <file>`, `git reset <file>`. Nor is a `git …` that is an argument rather
+than a word (`echo 'git rebase'`, `grep -rn 'git stash' src`): a quoted phrase is one word,
+and it is not `git`.
 
-Known and not denied — each a prompt, never an allow, and recorded in `self/BACKLOG.md`
-under hook-audit-gaps rather than closed there: a long option abbreviated as git accepts it
-(`push --force-w`, `reset --har`); a short-flag cluster on a subcommand other than `push`
-(`checkout -qb x`); a `+<refspec>` push that names no protected branch (pinned as a prompt
-by `self/tests/hook-cloud-profile.sh`); and git behind an environment prefix, a wrapper or a
-keyword (`X=1 git …`, `env git …`, `! git …`, `{ git …; }`).
+Two spellings git accepts and the table does not list are read as git reads them. A long
+option abbreviated to any prefix of at least `GIT_LONG_PREFIX_MIN` characters (`abbreviates`:
+`push --force-w`, `push --forc`, `reset --har`, `branch --del`) is the option; git takes a
+prefix only when it is unique, which is not known here, so an ambiguous one git would
+refuse is denied with the rest. A short flag inside a cluster on `checkout` and `switch`
+(`bundles_short_flag`: `checkout -qb x`, `switch -qc x`) is the flag, as `-fu` is a force
+on `push`.
+
+A git command whose location is a pattern cannot be read: a `-C`, `--git-dir` or
+`--work-tree` value holding an unquoted `*` or `?`, or a subcommand word that is one
+(`git_location_is_pattern`). Which directory git runs in is then whatever the pattern
+matches, so the command is denied as one that mutates (`GIT_UNREADABLE_ARGS`) in both
+profiles, `git -C se?f status` included. A bracket or an extglob in the same place is
+outside the grammar, and the line is denied whole. A quoted pattern is a literal and keeps
+its prompt.
+
+Known and not denied, each a prompt and never an allow ("The contract", best-effort): a
+git alias, a spelling git adds that the table does not list, and a `+<refspec>` push that
+names no protected branch (pinned as a prompt by `self/tests/hook-cloud-profile.sh`; its
+owner ruling is pending in `self/BACKLOG.md`).
 
 The check runs after the `cd` deny and before the approval analysis, and like the `cd`
 deny it needs neither `CLAUDE_PROJECT_DIR` nor `cwd`.
@@ -888,7 +735,8 @@ first):
   remote prompts as before; a force push is denied before this is reached. `git -C <root>
   push …` therefore prompts, as `hook-cloud-profile.sh` T pins;
 - the profile is `cloud` (`profile_is_cloud()`); the profile is read after the words, so a
-  non-push command, and any push locally, runs no git;
+  non-push command, and any push locally, runs no git but the config listing of an approved
+  read (G10);
 - the payload's `cwd`, realpath'd, **is the project root**: a push from a subdirectory of
   the root prompts (Q7);
 - git uses **the root checkout's own git directory**. The hook finds that checkout by
@@ -907,7 +755,9 @@ first):
   each give another pair and prompt. A root that is a subdirectory of its checkout (the
   vendored `agentTooling/`, or a `--self` run) and a linked worktree keep the approval
   (`hook-cloud-profile.sh` Q7);
-- the **effective config**, read once with `git config --list -z` in the root (every scope:
+- the **effective config** holds no key outside the hook's allowlist for a push
+  (`config_allows`, G10; "Editable inputs", below), and, as before that allowlist, read
+  with `git config --list -z` in the root (every scope:
   system, global, the repo's `.git/config`, `config.worktree`, includes, and the command-line
   scope the environment's `GIT_CONFIG_*` build), holds none of these keys
   (`OWN_PUSH_PRESENT_KEYS`, `OWN_PUSH_PRESENT_KEY_RES`; present at all means a prompt):
@@ -979,54 +829,33 @@ only write the approval side ever vouches for. A line chaining it with a command
 hook does not approve is still the "mixes reads with one write" rewrite
 (`self/tests/hook-cloud-profile.sh` T and Q).
 
-A redirect's file descriptor is never read as a refspec: the deny side's tokens
-(`chain_tokens`, which `command_words` and `chains_chdir` both read) drop a word of digits
-that ends directly on a `<` or `>` (`2>&1`, `2>/dev/null`; `2 >&1`, spaced, keeps its `2`
-as bash does). Before, `git push -u origin <current> 2>&1 | tail -3` read as a push of
-`<current>` and of a branch named `2`, and the cloud refused a feature branch's first push
-while the same push without the redirect prompted (`self/features/ablation-harness-fixes/`).
-Every other redirect word is out of the push's words too, for the same reason: `command_words`
-takes a redirect operator and its target out of the words of every command (`>out`, `> out`,
-`>>log`, `&>x`, `<in`, `2>/dev/null`, `2>&1`, in any position), so `push_reading` — and
-`push_goes_elsewhere`, `push_reaches_protected` and every other git rule — reads only the
-real arguments, and `git push origin main 2>&1` and `git push origin other > log` are still
-refused. A digit is that descriptor only as a whole unquoted ASCII word no bigger than a C int
-(`is_bare_descriptor`, `MAX_DESCRIPTOR`): `'1'>x`, `\1>x`, `١>x` and `99999999999>x` are
-arguments, so `git -C '1'>/dev/null push origin main` is read as the push it is; `{fd}>x` is
-a descriptor too. A quoted or escaped operator character is masked before the lexer sees it
-(`mask_quoted_punctuation`), and a word of nothing but such characters (`';'`, `"|"`, `\;`)
-comes back from `chain_tokens` as a `QuotedWord`, an argument on both sides: the deny side
-reads `git push -o ';' origin HEAD:main` as the push it is, and `command_allowed` refuses a
-line holding one (`quoted_separator_word`) rather than judge what follows as a command of its
-own; `'\(' ` as a grep pattern is no operator and stays approved. A punctuation run is read
-as bash reads it (`punctuation_pieces`: `;>x` is a separator and a redirect)
-(`self/features/orchestration-record-fixes/NOTES.md` → round 3, F1, F2, F4–F6).
+A redirect is never read as a refspec: the git rules read the words of the reader's
+commands, and a redirect (`2>&1`, `>out`, `2>/dev/null`, `<in`, in any position) is no
+word of its command. `git push -u origin <current> 2>&1 | tail -3` is a push of
+`<current>` alone, and `git push origin main 2>&1` and `git push origin other > log` are
+still refused. A quoted digit or operator is the literal argument it is: `git push -o ';'
+origin HEAD:main` is read as the push it is, and `grep ';' README.md` is approved. A
+descriptor the grammar does not hold (`3>x`, `{fd}>x`) puts the line outside it.
 
-**The fail-closed rule.** `command_words` has one plain reading: every operator ends a command,
-a paren included, and a quoted word is one word (`"$(…)"` among them). It does not follow shell
-grammar into substitutions, `case` arms or heredoc bodies. Instead, a line holding a git word
-and a `$(…)`, a backtick, a `<(`/`>(`, a `<<` (heredoc or herestring) or the word `case` —
-anywhere, quoted or not — is never approved (`fails_closed`, in `command_allowed`), and the
-deny side refuses what the plain reading finds: `echo $(git push origin main)` and
-`echo $(case x in x) git push origin main;; esac)` are denied, while
-`echo "$(git push origin main)"` and `git push -o >(cat) origin HEAD:main` prompt, as they did
-before this feature. The outcome is a prompt, not a rewrite deny, so
-`git commit -m "$(cat <<'EOF' … EOF)"` keeps working. (A push names its branch as a literal,
-`git push -u origin <branch>`: `git push -u origin "$(git branch --show-current)"` is this
-prompt locally and, in the cloud, the push deny, which reads the words and cannot check a
-substitution against `branches[0]`.) A heredoc never switches the
-deny off: only an unquoted `<<` operator is one (`'<<'`, `\<\<` and a `<<<` herestring are
-not), its own line is read, and only its body is left out, as bash ends it
-(`heredoc_body_span`, "Where a heredoc's body ends" above); the commands after the body are
-read (`judged_texts`, "What the deny side reads"). On a checkout whose orchestrator ledger cannot be read, the
-build-script deny — the one deny every session there gets — is coarser still: a raw command
-holding a `$(`, a backtick, `<(`/`>(`, a `<<`, `$'…'`, `$"…"` or `${…}` is refused outright,
-before any reading, with `UNREADABLE_LEDGER_REASON` (repair `.git` or the ledger, or drop the
-substitution or heredoc; `unreadable_ledger_refuses` in `build_script_denial`). A finer reading
-on that path is out of scope by design: each one met a new spelling
-(`self/features/orchestration-record-fixes/NOTES.md`, rounds 12–13). The plain reading keeps a word with a substitution inside it whole
-for `assigned_names` and `invokes_build_script` (`X="$(pwd)"; cat $X/f`,
-`"./run-$(echo plans).sh"`). A redirect that writes a file is a write: that push prompts, it is
+**Outside the grammar nothing is read finely.** A line holding a `$(…)`, a backtick, a
+`<(`/`>(`, a `<<` that is not the heredoc word, or a `case` is outside the simple line. It is
+never approved, and when it names git it is denied whole: `echo $(git push origin main)`,
+`echo "$(git push origin main)"` and `git push -o >(cat) origin HEAD:main` alike, where the
+last two were prompts before `hook-allowlist-deny`. `git commit -m "$(cat <<'EOF' … EOF⏎)"`
+keeps working because the heredoc word is in the grammar: the reader returns the message
+as one word, and the commit is judged like any commit. (A push names its branch as a
+literal, `git push -u origin <branch>`: `git push -u origin "$(git branch
+--show-current)"` is outside the grammar and denied in both profiles, with the reason
+saying to run the substitution first and write its output in.) On a checkout whose
+orchestrator ledger cannot be read, the build-script deny — the one deny every session
+there gets — is coarser still: a line outside the grammar, and a raw command holding a
+`$(`, a backtick, `<(`/`>(`, a `<<`, `$'…'`, `$"…"` or `${…}` (the heredoc word among them),
+is refused outright, before any reading, with `UNREADABLE_LEDGER_REASON` (repair `.git` or
+the ledger, or write the command as plain literal words; `unreadable_ledger_refuses` in
+`build_script_denial`). A line in the grammar is read for a build script on the reader's
+commands (`invokes_build_script`). A finer reading on that path is out of scope by design:
+each one met a new spelling
+(`self/features/orchestration-record-fixes/NOTES.md`, rounds 12–13). A redirect that writes a file is a write: that push prompts, it is
 not denied (`self/tests/hook-cloud-profile.sh` T; `self/features/orchestration-record-fixes/NOTES.md`
 → round 9).
 
@@ -1053,7 +882,9 @@ What the hook needs from the repository — the checkout's root and branch (one
 argument is a commit (up to two more), the started feature (a `git grep`) — is asked only
 on the cloud path of a git command that could be denied: a switch, a checkout or a push,
 or an already-denied shape whose reason needs the branch. Never locally, never for a read
-(`self/tests/hook-cloud-profile.sh` X1–X3, under a logging `git`). `<dir>` is the payload's
+(`self/tests/hook-cloud-profile.sh` X1–X3, under a logging `git`). The one git a read runs,
+in every profile, is its config listing: two `git config --list -z` probes before a
+read-only git is approved ("Editable inputs", below; G10). `<dir>` is the payload's
 `cwd` (else `CLAUDE_PROJECT_DIR`), moved by each `-C <path>` among git's global options.
 Every probe is bounded (`GIT_PROBE_TIMEOUT_SECONDS`) and any failure — no repo, no git, a
 timeout, a detached HEAD for a push — leaves the cloud-only shapes silent: today's answer,
@@ -1107,34 +938,24 @@ all approves as before: git reads no repository config then. **No git runs for t
 check** — asking git would read the planted config — so the "never for a read" above
 holds. Any failure prompts. A location value (`-C`, `--git-dir`, `--work-tree`) that bash
 would expand as a pattern — a `*`, `?` or `[`, or an extglob group, anywhere in it
-(`location_is_pattern`) — prompts too: `git -C plans/e?il status` named no directory to the
-walk while bash ran git in `plans/evil` (`self/features/hook-silent-allow-sweep/`, item 1). Out of scope, each in `self/BACKLOG.md`: a writable real
+(`location_is_pattern`) — is never approved: `git -C plans/e?il status` named no directory to the
+walk while bash ran git in `plans/evil` (`self/features/hook-silent-allow-sweep/`, item 1).
+Since `hook-allowlist-deny` the unquoted ones do not reach this check: a `*` or `?` is
+denied by the git shape ("A git command whose location is a pattern", above) and a bracket
+or an extglob group puts the line outside the grammar. A quoted one, a literal, prompts here. Out of scope, each in `self/BACKLOG.md`: a writable real
 `.git/config` and git variables in the hook's own environment (`GIT_DIR` there moves every
 read past this check).
 
 ### The run-time-value shape
 
-An **assignment at command position** whose own `$NAME` or `${NAME}` appears later on the
-same line: `X=/p; cat $X/f`, `export X=/p && ls $X`. This is the generalisation of the
-chained `cd` — what blocks the reads fence is a path decided at run time, not several
-commands on a line — narrowed to the one case where the literal is provably still in hand
-two words earlier, so the correction is a substitution rather than a rewrite. The reason
-says to inline it: every path a literal, one command per call.
-
-A command whose words are *all* assignments is an assignment command; one with anything
-else after them is an **environment prefix** (`X=1 make`), which decides nothing the shell
-re-reads on the same line, and is not denied. Nor is an assignment nobody dereferences
-(`X=/p`), a `$NAME` with no assignment on the line (`cat $HOME/f`), a `$` the shell will
-not act on (`echo '$X'`, a backslash-escaped one), or a `$(…)` substitution, which is not
-a variable use. The guards the git deny keeps hold here too, through the same
-`command_words`: a comment and a heredoc's body are not read, and a line `never_judged`
-holds back (a `$'…'` escaping a quote) or a line that will not tokenize is never judged.
-
-**There is no prefix-rule twin for this one**, unlike the git deny. A
-`permissions.deny` entry is a command *prefix*, and this is a relation between two tokens
-anywhere on the line; no prefix rule can express it, so nothing of it is in `policy.py`
-and the hook is the whole of the enforcement. `allow-repo-commands.sh` says so beside the
-constants.
+An assignment whose own `$NAME` is used later on the line (`X=/p; cat $X/f`, `export X=/p
+&& ls $X`) had a shape deny of its own until `hook-allowlist-deny`. It went with the
+readers it used: such a line is outside the grammar for its `$X`, and the variable rewrite
+("The rewritable shapes" below, `VAR_USE_REWRITE_REASON`) gives the same advice, to inline
+the literal. What changed is the kind of deny: the rewrite counts toward the escalation
+and decays to an `ask`, where the shape deny did not (design §7, decision 2). An
+**environment prefix** (`X=1 make`) is in the grammar and is not denied; it is read past
+by the shape denies and never approved.
 
 ### The rewritable shapes
 
@@ -1162,24 +983,22 @@ tool and run it by name; or use the Read/Grep tool instead of a one-liner; or in
 literal you already have.
 
 **The seventh is the plainest, and has a reason of its own.** A line that does not
-tokenize at all — a quote left open (`cat 'x`, `ls 'src`), or a word shlex
-refuses — is a line no reader here can even split into words, so none of the six checks
-above, none of the three shape denies and no part of the approval analysis ever judged
+tokenize at all — a quote left open (`cat 'x`, `ls 'src`) — is a line no reader here can even split into words, so none of the six checks
+above, no shape deny and no part of the approval analysis ever judged
 it: it printed nothing and cost the human an approval. `does_not_tokenize` denies it with
 `UNREADABLE_DENY_REASON`, which names the quote and says to close it, because "write the
 script to the scratchpad" is not the fix for an apostrophe. It counts toward the
-escalation like the other six. A line that names git is this shape only when bash parses
-it (`git commit -m "$(echo "it's")"`, which shlex refuses); one bash refuses as well (`git
-rebase 'main`) is a git command that cannot be read, the git deny, which does not decay
-("A line that names git and that no reading tokenizes", above). The heredoc and `#` guards hold here too, looked for in
-the raw text since a line that will not lex cannot be asked where its quotes are: a body
-line and a comment are data, so `cat <<'EOF' … don't … EOF` and `ls src # don't` still
-prompt. `opaque_deny_reason` is the tri-state the three answers meet in — the six shapes'
+escalation like the other six. The test is the reader's own: the line is this shape when
+`simple_line` stopped at a quote left open, and at nothing it refuses earlier, so a `#`, a
+`<<` or a `$'…'` before the quote is what the line is sent back or prompted for instead
+(`cat <<'EOF' … don't … EOF` and `ls src # don't` are not this shape). A line that names
+git is never this shape: outside the grammar it is denied whole, by a deny that does not
+decay ("The deny side", above). `opaque_deny_reason` is the tri-state the three answers meet in — the six shapes'
 reason, the quote's, or `None` for a command the analysis can read.
 
 **Exempt.** A heredoc feeding `cat` is a literal string, not code — `git commit -m
 "$(cat <<'EOF' … EOF)"` is the shape Claude Code itself uses for a commit message (its body
-ends only at a line holding the delimiter alone, with the `)"` after it: `heredoc_body_span`;
+ends only at a line holding the delimiter alone, with the `)"` after it, as `simple_line` reads the heredoc word;
 `EOF)` is body text, so a body whose line begins `EOF)` is not this shape), and
 the operator's owner is read out of the substitution it sits in, so `git` is not mistaken
 for the program being fed. A `$(…)` that is a *whole* argument decides a value rather
@@ -1217,12 +1036,14 @@ through to the human's prompt, and reset the escalation counter on the way. The 
 lines are after that break, so they stay unjudged and the `git commit -m "$(cat <<'EOF' …
 EOF)"` exemption is untouched.
 
-**The check runs last**, after the three shape denies and after the approval analysis has
+**The check runs last**, after the shape denies and after the approval analysis has
 declined to approve. A command this hook understands well enough to allow is readable by
-construction, so `ls src # list it` keeps its approval instead of collecting a deny for
-its comment; and a command it refuses for what it *does* — `rm -rf src`, `curl …`, `cat
+construction; and a command it refuses for what it *does* — `rm -rf src`, `curl …`, `cat
 /etc/passwd` — is *refused*, not *opaque*, and still prints nothing. That is the whole
 distinction: opacity is about what the command hides, never about whether it was allowed.
+(`ls src # list it` was approved until 2026-11-24; a comment is now outside the line the
+approval reads, and that line is sent back to drop it: "Eight shapes outside the simple
+line", below.)
 
 **Seven more shapes joined them on 2026-09-18**, judged after the seven above and by the
 same test for membership: the analysis could not read the command, and there is a rewrite
@@ -1251,6 +1072,41 @@ the rule takes noise out of the prompt, it does not multiply prompts. A **pipeli
 one command, judged by its members and never split: `./run-review.sh --self x 2>&1 | tail
 -25` is ASK for the runner it starts with, and a pipe into an interpreter is still the
 deny it always was. A `&` is a job, not a sequence, and is not eligible either.
+
+**Eight shapes outside the simple line joined them on 2026-11-24**
+(`../self/features/hook-allowlist-approval/`, `../self/DESIGN-2026-11-19-hook-allowlist.md`
+§1, "What is approved today and falls outside"). The approval now reads a line through
+`simple_line.py` alone, and these are the shapes that reader refuses which the old reader
+approved. Each is judged **first among the rewrites, straight after the approval declines**
+(`grammar_rewrite_lines`), and by one test: the line, with the shape rewritten the way the
+reason says, is one `command_allowed` approves. So the reason is only ever given where
+following it ends in an approval, and a line the hook would not approve anyway (`rm -rf x
+# note`, `curl {a,b}`) keeps the verdict it had. The repair is mechanical, runs at most
+`GRAMMAR_REPAIR_MAX_STEPS` (8) times on one line, and the repaired text is never approved
+and never run: it only decides whether to speak. A line carrying several shapes gets one
+line per shape.
+
+| Shape (the reader's condition) | Example | Reason names |
+|---|---|---|
+| a comment (`COMMENT` at the start of a word) | `ls src # list it` | drop the comment (the Bash call's `description` carries the note) |
+| a `#` inside a word (`COMMENT` elsewhere) | `git log -3 a#b` | single-quote the word, or drop what was meant as a comment |
+| a simple brace group (`BRACE`) | `ls {src,tests}` | the expansion, written out: `src tests` |
+| a bracket pattern (`BRACKET`) | `cat [R]EADME.md` | name the file, or use `*` / `?` |
+| a backslash outside quotes (`UNQUOTED_BACKSLASH`) | `echo a \> b`, `ls a\ b` | single-quote the word |
+| a lone `&` (`AMPERSAND`) | `ls src &` | the Bash tool's `run_in_background`, one command per call |
+| a separator with no command on one side (`EMPTY_COMMAND`) | `ls src;`, `cd <root>/src;` | drop the separator |
+| `**` (`DOUBLE_STAR`) | `ls src/**` | `find <dir> -name '<pattern>'`, or one `*` |
+| a word starting with `=` (`EQUALS_START`) | `cat =python3` | quote it, or write the path |
+
+Three limits keep the rule to lines it would approve. **A comment is
+repaired only when its text is plain** (`GRAMMAR_COMMENT_PLAIN_CHARS`: letters, digits,
+blanks and a little punctuation), so `ls # && cd /x` is not told to drop its comment. **A
+brace word is judged both ways**, as its expansion and as the literal it would be
+single-quoted, as the old approval judged it. And a line that names git never gets here:
+outside the grammar it is denied whole ("The deny side"), so `git status # it's` and `git
+stash {list,show}`, prompts before `hook-allowlist-deny`, are that deny. **Only a simple group is repaired**: a brace the
+expansion refuses is the older row above, unchanged. An adjacent pair of separators (`ls
+;; ls`, `ls ||| cat`) is not an empty command the repair drops, and prompts.
 
 **Not rewritable, and therefore ASK.** A `..` in a token that is not a path
 (`git diff main...HEAD` carries no `..` component); a CR or a NUL; an environment prefix
@@ -1311,13 +1167,13 @@ what is left. It is a narrowing of ASK and never touches ALLOW — every case it
 printed nothing, or was the opaque deny, before it — and like every REWRITE it counts
 toward `OPAQUE_REWRITE_ATTEMPTS`.
 
-**The same two guards the three shape denies keep hold over all seven**: a line carrying a
-heredoc, or one `never_judged` holds back — a `#` outside quotes anywhere (any `#` on a
-line whose quotes never close), a `$'…'` escaping a quote —
-is judged on the shapes above alone. A heredoc's body lines
-and the text after a `#` are data, not a command line, so `cat <<'EOF' … cd x … EOF` is a
-file being written and not a relative `cd`, and `ls src # X=/p; cat $X` is a comment and
-not a variable the shell will expand. A deny must not fire on a guess about a body.
+**A line carrying a heredoc is judged on the shapes above alone.** A heredoc's body lines
+are data, not a command line, so `cat <<'EOF' … cd x … EOF` is a file being written and
+not a relative `cd`. The guard is the raw text's (`HEREDOC_OPERATOR in command`), since a
+line with a heredoc that is not the heredoc word is outside the grammar and nothing has
+placed its body. No other raw-text guard is kept: a comment is no longer set aside, so `ls
+src # X=/p; cat $X` is sent back for its `$X` (or, where it would otherwise be approved,
+for its comment), where it used to prompt.
 
 **And the reader every one of them depends on tracks both quotes.** `unquoted_index`
 carried single-quote state only, so a `'` inside `"…"` opened a span it thought was
@@ -1333,7 +1189,7 @@ A deny must not demand the same rewrite forever. The hook counts opaque commands
 caller: the first `OPAQUE_REWRITE_ATTEMPTS` (2) are denied with the rewrite reason, and
 the next returns `permissionDecision: "ask"` with a reason saying the command is still
 unreadable after two rewrites and is the human's call. **Any command the analysis can
-read resets the count** — approved, merely refused, or denied for one of the three older
+read resets the count** — approved, merely refused, or denied by one of the
 shapes alike — because each of those is the model demonstrating it can write something
 this hook reads.
 
@@ -1380,9 +1236,9 @@ site (`RUNNER.md` → "The executor's environment"):
 
 ### What is approved silently
 
-A command is approved only when **every** subcommand (split on `&&`, `||`, `;`, `|`, `&`)
-passes, against a cwd that starts at the payload's `cwd` and moves with each `cd` (a
-chained `cd` only reaches this analysis when § What it denies declined to judge it):
+A command is approved only when the one reader places it in the simple line ("How a line
+is read", at the end of this section) and **every** command it returned (the line split on
+`&&`, `||`, `;`, `|`) passes, against the payload's `cwd`:
 
 - `cd` — one argument, absolute, resolving inside the root through symlinks.
 - Every argument that is a path must resolve inside the root: absolute ones through
@@ -1509,29 +1365,53 @@ This does **not** widen `python3`. The interpreter is approved only in front of
 `-m py_compile` or one of those scripts, and every file argument is checked against the
 root like any other path.
 
-Refused outright, before any of that: `..` anywhere; a line break or NUL; a token
-beginning with `~`; and, outside single quotes or a backslash, any of `< > $ \`` —
-(each of these refusals is a REWRITE or an ASK above, never an approval; the refusal
-itself is untouched, and only what is said about it changed) —
-redirection, substitution. The harmless `2>&1`, `>/dev/null`, `2>/dev/null` and
-`&>/dev/null` are stripped first. Unbalanced quotes refuse. A leftover punctuation token
-that is not a recognised separator (`|&`, `;;`, `(`, `>&`) refuses.
+**How a line is read** (`../self/features/hook-allowlist-approval/`, 2026-11-24;
+`../self/DESIGN-2026-11-19-hook-allowlist.md` §1 and §2). `command_allowed` hands the line
+to `simple_line.py` and judges **only what the reader returned**: the commands, each a
+list of words with their literal values. No `shlex`, no walk over the raw text, no
+stripping of redirects by pattern: the three planted-link approvals the design opens with
+(`cat 'a >/dev/null b'`, `cat dir/[^i]*`, a double-quoted backslash-backtick path) each
+came from a second reader disagreeing with the first, and there is now one. A line outside
+the grammar is never approved. On the reader's commands the approval then asks, in order:
 
-Brace lists (`ls {src,tests}`, `cat src/{a,b}.py`) are expanded, not refused, when they
-are simple. Every raw word of the command — split as bash splits it, quotes and
-backslashes kept — that contains a brace must either be wholly single-quoted (bash reads
-the brace literally) or carry no quote or backslash at all and consist only of simple
-groups: `{` + comma-separated alternatives, at least one comma, no brace, whitespace,
-quote, `$` or backtick inside, + `}`. The groups are removed in one pass and any brace
-left over refuses, which is what refuses nesting (`{a,{b,c}}`), a comma-less `{a}`, and
-`{}`. `..` is already refused, which covers sequence expressions (`{a..c}`). Each
-subcommand is then checked twice with the same cwd: as its **literal** tokens, which keeps
-a single-quoted `'{-a,-v}'` from approving `git branch`, and as its **expanded** words
-(left to right, cartesian, as bash does), which checks every path and flag bash will
-really see — so `cat {src/a.py,/etc/passwd}` and `sort -{r,o}x` refuse, and `cd {a,b}`
-refuses for having two arguments. A token expanding to more than `MAX_BRACE_WORDS` (256)
-words refuses, and an expanded word beginning with `~` refuses, since bash expands the
-tilde after the braces.
+1. **The approvable tier** (`approvable`). No environment prefix. No heredoc word. No
+   `..`, line break or NUL in any word, quoted or not. The only redirects are `2>&1` and
+   an output redirect (`>`, `>>`, `1>`, `2>`, `&>` and their appends) to `/dev/null`
+   written bare. Every pattern (`*`, `?` outside quotes) confined: `pattern_confined`
+   lists what the word can match from the cwd, component by component, hidden names
+   included and an absolute pattern too, and each match must resolve inside the root; a
+   pattern matching more than `MAX_PATTERN_MATCHES` (4096) paths approves nothing. A name
+   is matched as text and as bytes, so a `?` is confined whether the shell counts
+   characters or bytes.
+2. **Refusals the old reader made that the tier does not name**, kept so that the
+   change only narrows: an empty word (`''`); a word whose value starts with `~`, however
+   quoted; and a brace in a word that is not wholly single-quoted (`grep '{a,b}' f` is
+   read; `grep "{a,b}" f` prompts, as before).
+3. **The per-command rules, unchanged** (`subcommand_allowed`), over each command's
+   values: the tables above, the path checks, the older over-approximating check of a
+   word that holds a glob character even inside quotes (so `ls '*'` still prompts). A
+   `cd` or a `git push` is approved only as the whole line.
+4. **One more refusal kept** (`literal_braces_allowed`): a command holding a
+   single-quoted brace word must also pass with that word's group expanded, as the old
+   reader judged it, so `cat '{a,/etc/passwd}'` prompts as it did. The pass only refuses.
+5. **bash** (`bash_refuses`, which no deny asks any more): the line is put to `bash -n`,
+   and no bash, a timeout or any output withdraws the approval. A reader that admitted a
+   line bash cannot parse costs a prompt, never an approval. The orchestrator's
+   record-move approval asks the same question before its ALLOW.
+
+**What that changed.** Three kinds of line the old reader refused whole are read as the
+literals they are, and approved when the per-command rules pass them: a `<` or `>` inside
+double quotes (`grep "a<b" f`), a quoted operator word (`grep ';' f`, `ls '>' out`), and a
+line the fail-closed rule refused for holding `case`, `<<` or `$(` as text (`git log --grep
+case -1`, `grep -n '<<' src/a.py`, `echo '$(x)'`; the rule went with the deny side's readers,
+`hook-allowlist-deny`).
+Everything else only narrowed: the shapes of "Eight shapes outside the simple line" above
+are sent back where they were approved, and `ls src &`, `ls src;` and `cat =python3` with
+them. **Brace lists are no longer expanded** by the approval; `ls {src,tests}` is sent back
+with its expansion written out, and the denies still expand a brace word before judging a
+git command ("The git shape"). `self/tests/hook-grammar-differential.sh` check 3 holds the
+tier from outside: every line the hook's `main()` approves, over the grammar's corpus, must
+pass a second, independent statement of it.
 
 ### The orchestrator role
 
@@ -1563,23 +1443,31 @@ not about the shape of a command:
   |---|---|---|
   | readers | `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `rg`, `find`, `sed -n '<N>p'` / `'<N>,<M>p'`, `stat`, `du`, `jq`, `diff`, `sort`, `uniq`, `cut`, `tr`, `date`, `pwd`, `echo`, `printf` over literal paths | `rg --pre`/`--hostname-bin`/`-z`/`--search-zip`; `find -exec`/`-execdir`/`-ok`/`-okdir`/`-delete`/`-fprint*`/`-fls`; `jq -f`/`--from-file`; `sort -o`/`--output`/`--compress-program`; `printf -v` in any spelling (a subscripted name is evaluated arithmetically, which runs a substitution; round 4); `uniq` with more than one operand (words after `--` counted, and the bare `-` is one); `date -s`/`--set`, or any `date` operand that is not a `+FORMAT` (`MMDDhhmm` sets the clock); `tail -f`/`-F`/`--follow`/`--pid`; `diff -l`/`--paginate` |
   | git reads | `status`, `log`, `diff`, `show`, `rev-parse`, `ls-files`; exactly `branch --show-current`, `remote -v`, `worktree list`, `fetch origin <branch>` | any global option before the subcommand (`-c`, `-C`, `--git-dir`, …) or `NAME=` prefix; `--ext-diff`, `--textconv`, `--output`, `--open-files-in-pager`, `--upload-pack`, `--receive-pack`, `--exec`, `--run`, `--show-signature` by any unique prefix, `-O` in a short cluster, a `%G` format; every other subcommand (`git grep` included) |
-  | git writes | `add <files>` — each an existing regular file, no symlink, no leading `:`, no glob character, no `.git` component; `commit -m "<literal>"` or `-m "$(cat <<'EOF' … EOF)"`; `push -u origin <branch>`, the branch's name written out — the push rules below still apply; `mv <tooling>/self/orchestrations/<slug> plans/orchestrations/<slug>` — the move `shared_rules.LEGACY_RECORD_REFUSAL` names, of the session's OWN record (`orchestrator_record_move`): a vendored copy, run from the consuming repo's root, the source the directory holding the record that names the session (the record's path as the role lookup returned it, no symlink on it), the destination not yet there and its parents no symlink; and, read at judgment time (`orchestrator_stranded_own_record`, `../self/features/orchestrator-record-move-guard/`: the role lookup's slug can come from the ledger alone, which reads no record), the source's `README.md` a regular file, no symlink, naming this session as an orchestrator (`orchestrator_role.names_role`, the payload's `session_id` threaded through), and the record stranded — the consuming repo's own, not agentTooling's shipped one nor an ambiguous one — by `analysis/roots.py`'s `legacy_record_claim`, asked through `<python> -B -E -s <tooling>/analysis/roots.py stranded <slug>` (exit 0; the hook imports nothing from `analysis/`; a missing or symlinked classifier, another exit, a timeout of `ORCHESTRATOR_MOVE_CLASSIFIER_TIMEOUT_SECONDS` or any failure is no approval); alone on the line, or after exactly `mkdir -p plans/orchestrations && ` (`shared_rules.LEGACY_RECORD_MKDIR`: the printed remedy, since git tracks no empty directory), it is APPROVED outright (`ORCHESTRATOR_MOVE_REASON`, `../self/features/orchestration-start-branch-v2/`) | options on `add`/`commit`/`push`/`mv`; any other `mv` — another record, another file or destination, a third word, another cwd, a standalone checkout's records, a symlinked `plans` or `plans/orchestrations`, a record README that is a symlink, a folder whose README is missing or names another session, a record that is not stranded; the move itself on any line that is not it alone or behind that one lead (piped, doubled, chained with a read: `orchestrator_git_allowed` denies every `git mv` it is handed, `own-push-transport-keys`'s orchestrator addendum); any other `mkdir`, or that one joined by anything but `&&`; a `<branch>` (push or fetch) outside `^[A-Za-z0-9][A-Za-z0-9._/-]*$` or holding `..` — no `+`, `:`, glob or refspec; an unquoted heredoc delimiter, text after its terminator, a delimiter line inside its body |
+  | git writes | `add <files>` — each an existing regular file, no symlink, no leading `:`, no glob character, no `.git` component; `commit -m "<literal>"` or `-m "$(cat <<'EOF' … EOF)"`; `push -u origin <branch>`, the branch's name written out — the push rules below still apply; `mv <tooling>/self/orchestrations/<slug> plans/orchestrations/<slug>` — the move `shared_rules.LEGACY_RECORD_REFUSAL` names, of the session's OWN record (`orchestrator_record_move`): a vendored copy, run from the consuming repo's root, the source the directory holding the record that names the session (the record's path as the role lookup returned it, no symlink on it), the destination not yet there and its parents no symlink; and, read at judgment time (`orchestrator_stranded_own_record`, `../self/features/orchestrator-record-move-guard/`: the role lookup's slug can come from the ledger alone, which reads no record), the source's `README.md` a regular file, no symlink, naming this session as an orchestrator (`orchestrator_role.names_role`, the payload's `session_id` threaded through), and the record stranded — the consuming repo's own, not agentTooling's shipped one nor an ambiguous one — decided in the hook's own process from the record's fences (`orchestrator_record_is_stranded`, G9, `../self/features/hook-editable-inputs/`: `analysis/roots.py`'s `legacy_record_claim` rule, through the same shared functions (`orchestrator_role.record_repo_keys`, `shared_rules.record_repo_key`; `../self/features/orchestration-classifier-gaps/`) — the union of every fence's repos, each name normalized, lists the consuming repo and not agentTooling, no fence fails to parse as a record, and the consuming repo's name is not agentTooling's; the vendored `analysis/roots.py` is no longer run, so an edited one approves nothing, though it must still be a regular file and no symlink, as when it was run; any read that fails is no approval); alone on the line, or after exactly `mkdir -p plans/orchestrations && ` (`shared_rules.LEGACY_RECORD_MKDIR`: the printed remedy, since git tracks no empty directory), it is APPROVED outright (`ORCHESTRATOR_MOVE_REASON`, `../self/features/orchestration-start-branch-v2/`) | options on `add`/`commit`/`push`/`mv`; any other `mv` — another record, another file or destination, a third word, another cwd, a standalone checkout's records, a symlinked `plans` or `plans/orchestrations`, a record README that is a symlink, a folder whose README is missing or names another session, a record that is not stranded; the move itself on any line that is not it alone or behind that one lead (piped, doubled, chained with a read: `orchestrator_git_allowed` denies every `git mv` it is handed, `own-push-transport-keys`'s orchestrator addendum); any other `mkdir`, or that one joined by anything but `&&`; a `<branch>` (push or fetch) outside `^[A-Za-z0-9][A-Za-z0-9._/-]*$` or holding `..` — no `+`, `:`, glob or refspec; an unquoted heredoc delimiter, text after its terminator, a delimiter line inside its body |
   | gh | `pr create --title … --body …` (literal or the quoted heredoc), `pr view`, `pr list`, `pr checks` | every other `gh` command; `--web`, `--watch`, `-R`/`--repo` |
   | entry points | THIS checkout's own `orchestration-start.sh` and `orchestration-capture.sh` (spelled `./…` relative to the cwd), `python3 [-B] <its analysis/manifest.py> [--self] --orchestration <slug> get|set-window-to <one operand>` or `add-feature|set-feature <operands…>`, `<its analysis/report.py> [--self] --orchestration <slug> [--checkout <value>]…` (`--self` only as the first argument, `ORCHESTRATOR_SELF_FLAG`: agentTooling's own records, `../self/features/orchestration-records-in-repo/`), `<its analysis/capture_planning.py>` in the plain session's exact listing shape (`capture_listing_shape`, above) | a word that is itself a symlink, or a script that does not resolve (`realpath` against the cwd) to the hook's own tooling directory — a planted `analysis/report.py` at a consuming repo's root or in a records folder; `orchestration-start.sh --session`; a report slug that is not a slug, `--self` without `--orchestration` or anywhere but first, `--all`; any word starting `-` after the manifest scope's slug or as a `--checkout` value — a repeated `--orchestration`, `--orchestration=…` (`../self/features/python-entry-exact/`); a `--` word, a repeat, an abbreviation or any unlisted option to capture_planning.py |
 
-  Every word must be a plain literal: single quotes are literal, double quotes may hold no
-  `$`, backtick or backslash, and outside quotes a word holds no `$`, backtick, glob, brace,
-  backslash, `<`, `>`, `(`, `)`, `&`, `#`, starts with no `~` or `!`, and no command starts
-  with a `NAME=` assignment; the only redirects are `2>&1` and `> /dev/null`. The
-  expansions the tokenizer reads — a quoted-delimiter heredoc substitution as the commit
-  message or PR title/body, and `"$(git branch --show-current)"` in the pushed branch's
-  place (admitted here, but no documented push: the push rules judge the words, so the
-  cloud refuses that spelling as a push of another ref, and the push to write is `git push
-  -u origin <branch>` with the name written out, `../CONVENTIONS.md` → "Approved silently")
-  — are recognised by
-  the tokenizer itself, only where an unquoted `"` begins a fresh word and the closing `)"`
-  ends it (security audit round 3, R1: a search of the raw line was blind to quoting, so one
-  could hide inside single quotes or be glued to a word) — and the heredoc's body ends only at
+  The line is read by `simple_line` (`orchestrator_read`; design §3, rule 1), with the
+  allowlist's narrower conditions applied to what the reader returns. Every word must be a
+  plain literal: single quotes are literal, double quotes may hold no `$`, backtick or
+  backslash, and outside quotes a word holds nothing the grammar refuses (no `$`, backtick,
+  brace, bracket, backslash, `(`, `)`, `&`, `#`, `!`, no non-ASCII character) and no pattern
+  (`*`, `?`); no command starts with a `NAME=` assignment; the only redirects are `2>&1` and
+  an output to an unquoted `/dev/null`, and each must end at a blank or at the end of the
+  line — a separator glued to one (`ls 2>&1;ls`, `ls >/dev/null|cat`) is refused, as it was
+  before the allowlist read through the reader, and the spaced spellings (`ls 2>&1 ; ls`,
+  `ls 2>&1 |cat`) are read (`orchestrator_ends_at_blank` over the reader's `Redirect.end`;
+  `../self/features/hook-allowlist-deny/escalations/01-audit-opus.md`). One expansion is read, and by the reader itself,
+  never by a search of the raw line (security audit round 3, R1: a search was blind to
+  quoting, so one could hide inside single quotes or be glued to a word): the heredoc word
+  `"$(cat <<'EOF' … EOF⏎)"` under a single-quoted delimiter, as the commit message or the PR
+  title or body, once on a line (`ORCHESTRATOR_MAX_HEREDOC_WORDS`) and as the last thing on
+  it — its `)"` ends the line, so a blank, a tab, a redirect, a separator with more commands
+  or another option after it is refused (the reader's `Word.end` against the line's length;
+  the same audit's second finding). A pushed branch is a name
+  written out: `"$(git branch --show-current)"`, which the allowlist read until
+  `hook-allowlist-deny`, is outside the grammar, as is a heredoc under a double-quoted
+  delimiter. The heredoc's body ends only at
   a line holding the delimiter alone with the `)"` on the very next line
   (`heredoc_argument_at(…, strict=True)`; hook-audit-gaps, B1: `EOF)" ; ./feature-start.sh zz ;
   echo "⏎EOF⏎)"` is not a message but a command, and is denied with the role reason) —
@@ -1687,6 +1575,116 @@ deny goes first and reads the same single parse, so an orchestrator's `feature:
 <repo>/<slug>` brief is refused with the role's reason and its `feature: none — <reason>`
 brief prints nothing. `self/tests/hook-brief-header.sh` holds the cases under both profiles
 and both shapes; `self/tests/hook-orchestrator-role.sh` H9 holds the two orchestrator ones.
+
+### Editable inputs
+
+The hook decides on inputs an agent can change, and three rules keep an edit to one from
+becoming an approval (`../self/features/hook-editable-inputs/`; G8 to G10 of "The
+contract").
+
+**A Bash line that names one is never left to the permission mode (G8).** The inputs: a
+feature's `rulings.md` in either layout (`plans/features/<slug>/`, `self/features/<slug>/`),
+which the close trusts; everything under the hook's own `hooks/` directory — the modules
+it imports, their bytecode, and a sibling a `cp` could plant there — and the vendored
+`analysis/roots.py`; and a git directory's `config`, `config.worktree` and `hooks/`. The
+Edit and Write tools are asked or denied on each by the settings' rules ("The deny
+rules"); a `cp` is not, and `acceptEdits` approves one by itself. So `main()`, once the
+approval has declined a line, looks for one of those files among the line's words
+(`names_protected_path`), and answers `ask` when it finds one, and `deny` under
+`AGENTTOOLING_HEADLESS`, where nobody can answer. An approved read (`cat`, `grep`, `git
+diff`, `bash -n`) is approved before the rule is reached.
+
+The answer only tightens. It stands where the hook would otherwise have printed nothing:
+for a line it read and did not vouch for, and for a line the rewrite deny has been spent
+on (`OPAQUE_REWRITE_ATTEMPTS`), where an attended session is asked anyway and a headless
+one would be left to the runner. A line the hook sends back for a rewrite — `echo x >
+<rulings>`, `sed -i … .git/config`, `bash -c '…' hooks/policy.py`, a `..` path — is still
+sent back, with the rewrite's reason and its count, on each attempt that deny holds for:
+were the rule to outrank it, appending any protected path to a line would turn a deny into
+a prompt (security audit round 1, B1). So the answer never decays into silence, and the
+count is kept exactly as for a line that names nothing (a named line the hook read clears
+it, as the silence it replaces did).
+
+"Names" is read from the reader's commands: every word and every redirect's target, and
+each piece of one cut at a blank or at `; | & < > ( ) = : , { } $ ! `` ` `` (so `of=<path>`,
+`--target-directory=<path>`, `host:<path>` and the line inside `bash -c '<line>'` are
+found, and `-t<path>` by dropping the flag's letter). A piece names an input when, read
+from where the command runs, it is the file or the directory that directly holds it — the
+payload's cwd, and for a git command's words the directory its `-C` options leave it in,
+each value joined onto the last as git joins them (`git -C self/features/<slug> restore
+rulings.md` names the file; a redirect's target is the shell's and is read from the cwd;
+a `-C` value written as a pattern is the git table's deny before it is this rule's): as
+written, with `.`, `..` and doubled slashes folded, through symlinks, case-folded (a
+case-insensitive filesystem opens `Rulings.md` as the same file), or as any existing path
+its pattern matches, where the reader marked the word as holding an unquoted `*` or `?`.
+Outside the grammar the pieces are cut from the raw text with its quotes and backslashes
+deleted and its brace groups expanded, the hook's own files are also found by their tail
+(`…/hooks/<name>.py`), since the front of a path there may be a variable, and a `*`, `?`
+or `[…]` pattern is matched against files alone (a bare `*` there is more often a loop's
+than a copy's). In the grammar a pattern that matches more than `PROTECTED_MAX_MATCHES`
+paths is not read to its end and is asked about as it stands (`sed -i … <features>/*/*`
+reaches every `rulings.md`). Six positions are not names: the program a command runs and the script an
+interpreter is handed (`python3 -B hooks/wire-settings.py --write` runs a module and
+writes nothing to it); every word of `git add` and `git commit`, which record a change
+and make none in the tree; the heredoc word; a `gh` argument holding a blank, which is a
+title or a body; a `cd`'s directory; and the value of git's own location options (`-C`,
+`--git-dir`, `--work-tree`: where git runs, not what it writes). The costs, accepted: a write to any file under `hooks/` through the
+shell is asked about, the hook's README included; a not-approved line that only reads one
+of these files into something else (`grep -rn x hooks > /tmp/out`) is asked about too; and
+`mkdir self/features/<slug>` is, because the directory is where a `rulings.md` goes.
+
+**The record move is decided in-process (G9).** The orchestrator's one approved write, the
+`git mv` of its own stranded record ("The orchestrator role"), used to ask the vendored
+`analysis/roots.py` whether the record was stranded, and that file is an ordinary tracked
+file: edited to answer "stranded" always, it approved the move of agentTooling's shipped
+record. `orchestrator_record_is_stranded` now reads the record's fences itself, in its own
+process, and runs nothing from `analysis/`. Since `self/features/orchestration-classifier-gaps/`
+it decides through the same two functions `roots.py`'s classifier does —
+`orchestrator_role.record_repo_keys` (every fence, both readings; None when any fence is no
+record's) and `shared_rules.record_repo_key` (names normalized: last path segment, `.git`
+dropped, whitespace stripped, case-folded) — and approves the move exactly when `roots.py`
+answers stranded: the union lists the consuming repo and not agentTooling, and the consuming
+repo's name is not agentTooling's. `../self/tests/hook-editable-inputs.sh` `CLASSIFIER_AGREES`
+and `../self/tests/orchestration-records-in-repo.sh` R15 hold the two equal, case by case.
+`../orchestration-start.sh` still asks `roots.py` (`../self/BACKLOG.md`).
+
+**Every approved git command runs against a config the hook allows (G10).** A read-only
+`git`, the cloud's own-branch push and the orchestrator's record move (held to the push's
+keys) are approved only when every key of the effective
+config — `git config --list -z` where the command runs, past each `-C` and with its
+`--git-dir`: the system and global files, the repository's, `config.worktree`, every
+included file, and the `GIT_CONFIG_COUNT` scope of the environment — is on an allowlist the
+hook owns (`config_allows`; the `CONFIG_*` tables). A key is on it when, whatever its
+value, no approved command runs a program for it, writes a file for it or contacts another
+host because of it: identity, colour, advice, the `core.*` storage and line-ending
+settings, `init`, `pull`, `fetch`, `merge`, `rebase`, `diff`, `log`, `status`, `branch`
+and `tag` defaults, `branch.<name>.remote|merge|rebase`, `remote.<name>.url|fetch`,
+`url.<base>.insteadOf`, `safe.directory`, `gc`, `pack`, `index`, `maintenance`. Four
+families are allowed by value: an `alias.<name>` that does not start with `!`,
+`pager.<cmd>` as a boolean, and `filter.lfs.*` exactly as `git lfs install` writes it.
+`gpg.*` is allowed whole because no approved command signs or verifies: a read carrying
+`--show-signature` (by any prefix), a `%G` format, or the ref-filter `signature` atom in a
+`--format=` or `--sort=` value in any letter case (`git branch '--format=%(signature:grade)'`
+and `--sort=signature` verify each branch tip) is not approved (`verifies_a_signature`),
+and `log.showSignature`, `format.pretty` and `push.gpgSign` are on no list. Read-only
+commands contact no remote, so they also take every `credential.*` and `http.*` key,
+`include.path` and `includeIf.<cond>.path` (the included file's own keys are in the listing
+and judged like any other), `core.sshCommand`, `core.askPass`, `remote.pushDefault`,
+`branch.<name>.pushRemote` and `push.followTags`; the push takes none of those, and keeps
+every refusal `own_push_config_allows` had before the allowlist. Anything else — `core.pager`,
+`core.fsmonitor`, `core.hooksPath`, `core.worktree`, `diff.external`, `diff.<driver>.*`,
+any other `filter.*`, `trace2.*`, `submodule.*`, a `!` alias, a key a newer git adds — is
+no approval, and the command prompts as it would with no hook. The keys are listed a second
+time without values (`--name-only`) and each record held to its key, so a key whose
+subsection holds a line break cannot pass as a shorter one; a listing that fails, times out
+or disagrees approves nothing.
+
+What a developer's own `~/.gitconfig` now prompts on, for every git read: a pager
+(`core.pager`, `pager.<cmd>` set to a command: `delta`, `diff-so-fancy`), a `!` alias, a
+custom diff or merge driver or a filter other than git-lfs, `format.pretty` and
+`pretty.<name>`, `init.templateDir`, `core.hooksPath`, `sendemail.*`, and any key this
+table has not met. The remedy is the owner's: add the key to the table if no value of it
+can make an approved command run something, else keep the prompt.
 
 ## What the audit found and closed
 
@@ -1822,9 +1820,10 @@ half left: the table renders one rule per mutating entry, and
 - **A command may hang.** `cat -`, `tail -F`, `pytest --pdb` and `npx playwright test
   --ui` are approved and block. The cost is the agent's own Bash call, not a read, a
   write or an exec outside the tree, so they are not the hook's problem.
-- **A planted file needs a prior write.** An unquoted glob that expands to `-delete`, a
-  look-alike `python` symlink inside the tree, a `.git/config` that points `diff.external`
-  at a command — each requires a file to exist first, and creating it prompts.
+- **A planted file needs a prior write.** An unquoted glob that expands to `-delete` and a
+  look-alike `python` symlink inside the tree each require a file to exist first, and
+  creating it prompts. (A `.git/config` that points `diff.external` at a command was the
+  third example here; a config is now judged at every approval, G10.)
 - **Conservative false negatives.** A grep pattern that looks like an absolute path
   outside the tree (`grep '/usr/lib' src`) prompts. So does `~` anywhere a token starts,
   `..` anywhere at all, and any `$` outside single quotes even when escaped inside double
@@ -1836,8 +1835,9 @@ half left: the table renders one rule per mutating entry, and
 ## The deny rules
 
 `wire-settings.py` also maintains two sets of rules in `permissions.deny`, which binds in
-every permission mode and cannot be overridden by a mode or an allow rule, and one rule
-in `permissions.ask`, which is evaluated before any allow rule and forces a prompt.
+every permission mode and cannot be overridden by a mode or an allow rule, and two
+in `permissions.ask` — the policy and a feature's owner rulings — which is evaluated before
+any allow rule and forces a prompt.
 
 ### `Edit`
 
@@ -1860,8 +1860,8 @@ write `.claude/settings.json` through this helper. OS-level enforcement is the s
 block (below), which binds the subprocess too once its `SANDBOX_ENABLED` switch is on — it
 is off today.
 
-**The policy is an `ask` rule, not a deny**, and it is the one rule whose spelling depends
-on the mode:
+**The policy is an `ask` rule, not a deny**, and with the rulings rule further down it is
+one of the two whose spelling depends on the mode:
 
 ```
 permissions.ask:
@@ -1932,6 +1932,56 @@ carried both until `claude-md-chain`. That deny is now **retired**
 (`RETIRED_EDIT_DENY_RULES`): the next `sync-plans.sh` removes it where it stands, exactly
 as a retired `Bash` deny (below), and the ask rule is what remains. A deny a repo wrote
 itself under another spelling is the repo's and is not touched.
+
+**A feature's owner rulings are an `ask` rule too, in both layouts**
+(`../self/features/owner-brief-scope/`, round 2; the owner's ruling of 2026-11-21, "Visible +
+ask rule"):
+
+```
+permissions.ask:
+Edit(**/plans/features/*/rulings.md)                 # consumer
+Edit(**/self/features/*/rulings.md)                  # under --self
+```
+
+`<features>/<slug>/rulings.md` records what the owner ruled on an item of the feature's
+`OWNER_BRIEF.md` after the start (`../LIFECYCLE.md` → "The owner's brief and the conformance
+check", rule 6), and a row in it stops `feature-close.sh` refusing on an owned item the
+review or the conformance check found unfinished. So writing it is the owner's act, relayed
+by the feature's coordinator, and the rule gives it the same split as the policy: a headless
+`claude -p` — every build, verify and review executor — cannot answer an ask and is
+**refused**, and an attended session is **prompted**, a delegate's Edit included, so the
+human sees the ruling before it is recorded. `*` is one path segment (the slug); the `**/`
+form covers a worktree's copy from a session rooted at the primary checkout. The rule is
+appended like any other ask rule, last in the list, and a consuming repo's vendored
+`agentTooling/self/features/*/rulings.md` is already under the tree-wide rule.
+
+What the rule does **not** do, and why the ruling is not trusted on its strength:
+
+- **Under `bypassPermissions` it does not fire at all** — only deny binds in that mode. The
+  runners launch with `acceptEdits`, never bypass; a session a person starts in bypass mode
+  can write the file unprompted.
+- **A shell-side write that names the file is handed to the human by the hook, not by
+  this rule** (`../self/features/hook-editable-inputs/`, item 1; "The contract" G8). An
+  Edit rule covers the Edit and Write tools and no subprocess, so where the hook is wired
+  a Bash line that names a feature's `rulings.md` and is not an approved read — `cp`,
+  `mv`, `tee`, a redirect, `sed -i`, `git restore`, the directory as a copy's destination
+  — is answered `ask`, which `acceptEdits` cannot answer for the human, and `deny` under a
+  headless runner. What is left is best-effort and listed under "The contract": a path
+  built at run time, and a program that writes the file without its name on the line (a
+  script, `git apply <patch>`). The sandbox does not help with those: the file is inside
+  the working directory, which it leaves writable. Nor does any rule stop the `git
+  commit` that records it.
+
+That residue is made **visible, not hidden**: the review and the conformance check judge
+every owned item whatever `rulings.md` says, and the close lists each ruled item in the PR's
+`## Needs your decision` section — which titles the PR `[deviations]` — with the conformance
+check's and the review's own answer for it and the provenance of the commit that last wrote
+the file (short sha, subject, author, its `Claude-Session` trailer or that it has none,
+labelled self-reported), each before the ruling's own text, whose `<` is escaped so it can
+hide none of that. A ruling nobody gave is therefore
+on the PR's first screen beside "the check says `partial`", under a title an orchestrator
+never merges without the owner's word. A deny was not used: the coordinator records the
+owner's ruling through the Edit tool, and a deny would refuse the human it is for.
 
 ### `Bash`
 
@@ -2156,8 +2206,9 @@ somewhere harmless rather than deleting it; to opt out of a deny rule, remove it
 repo.
 
 `--self` changes the hook command (which loses the `agentTooling/` segment), the ask
-rule's spelling (`Edit(**/hooks/**)` and `Edit(/hooks/**)`, since here `hooks/` is at the
-root), and how the file is maintained (generated, not merged). The deny rules are the
+rules' spelling (`Edit(**/hooks/**)` and `Edit(/hooks/**)`, since here `hooks/` is at the
+root, and `Edit(**/self/features/*/rulings.md)`, since here the features are under `self/`),
+and how the file is maintained (generated, not merged). The deny rules are the
 same list in both modes. The two are not interchangeable: `--self --check` over a
 vendored repo's file reports `UNWIRED`, and an ordinary `--check` over this checkout's
 reports it too.
@@ -2190,7 +2241,7 @@ that does not parse is drift like any other, and the write replaces it.
 - **`cwd` in the hook payload** — must be present and inside the root, or a relative path
   in the command could resolve anywhere. The hook approves nothing without it. The opaque
   check still runs when it is missing: an unreadable command is unreadable wherever it
-  runs, as the three shape denies already were.
+  runs, as the shape denies already were.
 - **`session_id` and `agent_id` in the hook payload** — the escalation counter's key.
   `agent_id` is present only inside a subagent call and a subagent carries its parent's
   `session_id`, so the pair is what keeps a delegate's rewrites off its coordinator's
@@ -2252,6 +2303,15 @@ that does not parse is drift like any other, and the write replaces it.
   it at `<analysis>/../hooks/`) and `orchestration-start.sh` (by running it). Vendoring
   `analysis/` or `wire-settings.py` without it is an ImportError, `orchestration-start.sh`
   refuses, and the hook alone degrades: the role rule goes silent.
+- **A feature's `rulings.md`, by name and place** — `wire-settings.py`'s rulings ask rules
+  spell `plans/features/*/rulings.md` and `self/features/*/rulings.md` from its own
+  constants (`OWNER_RULINGS_NAME`, `FEATURES_CONSUMER_REL`, `FEATURES_SELF_REL`), which
+  restate `../plan-runner-roots.sh`'s `OWNER_RULINGS_NAME` and the `FEATURES_LABEL` its
+  `resolve_roots` sets per layout — a shell file this one cannot import. Renaming the file or
+  moving the features directory there leaves the rule asking about a path nothing writes,
+  silently; `self/tests/owner-brief-scope.sh` W1 reads the name from `plan-runner-roots.sh`
+  and fails then. `../feature-close.sh` and `../run-review.sh` read the file from git and
+  depend on the rule for nothing: it guards who may write a ruling, not what is read.
 - **`python3` on `PATH`** — `sync-plans.sh` skips the wiring with a `SKIPPED` line when it
   is absent. The hook itself is `#!/usr/bin/env python3`.
 - **A consuming repo's `.claude/settings.json` must be committed** to reach worktrees. A
@@ -2351,8 +2411,8 @@ The allowlists are named constants at the top of `allow-repo-commands.sh`:
 `RUNNER_RUFF*`, `RUNNER_INFO_FLAGS`) and `MAX_BRACE_WORDS`, the
 `ENTRY_*`, `CAPTURE_*`, `MANIFEST_*`, `SYNTAX_*` and `PYTHON_*` constants for the
 harness's own entry points, plus `CHDIR_PROGRAMS` and
-`ASSIGNMENT_RE` / `ASSIGNMENT_BUILTINS` / `VAR_USE_RE` for the
-three shape denies. **The `GIT_*` mutation constants are not there**: they are
+`ASSIGNMENT_RE` / `VAR_USE_RE` for the
+shape denies and the variable rewrite. **The `GIT_*` mutation constants are not there**: they are
 `policy.py`'s, the table `wire-settings.py` renders its prefix rules from, and the hook
 binds the same objects under the same names — the cloud-only entries (`GIT_CLOUD_ONLY` and
 its flags) included, and the both-profile push-to-`main` entry (`PUSH_TO_PROTECTED`,
@@ -2461,9 +2521,15 @@ gets an `NN-audit-opus.md` rendered by `run-review.sh` beside its review from
 `../templates/SECURITY_AUDIT.md` (a queued audit that is not exactly that is refused): a separate executor that attacks a
 throwaway copy of the changed rules with concrete inputs and tables each as allowed, asked
 or denied. `feature-close.sh` refuses the close until that audit's committed report is clean
-on the head the review judged and nothing after that head touches an audit path. Findings are
+on the head the review judged and nothing after that head touches an audit path — except
+that after 2 escalated audit rounds it goes on with the blocking findings open and the PR
+marked `[deviations]`, for the owner to rule on at the merge (`audit-stopping-rule`). Findings are
 classed `blocking` (only a regression against the base, a silent allow the head introduces
-included) or `non-blocking` (everything else, a pre-existing silent allow too, filed in the
+included) or `non-blocking` (everything else, a pre-existing silent allow and a pre-existing
+capability — a new spelling of what the base already allows by a neighbouring route, or an input whose
+writer already gets the same outcome on the base — too, and so are a `stricter overall` finding (the base
+refused by accident, the head refuses a superset of what it refused for a reason) and a `late discovery`
+(a later round's finding the first round could have made; `../self/features/audit-bar/`), filed in the
 BACKLOG before the close, as a `<slug>: backlog` commit touching that file alone, which the
 close accepts after the judged head); only a blocking finding escalates, and the close refuses a clean report whose `## Findings` holds anything not classed
 non-blocking. The tests above are what the change claims; the audit is someone

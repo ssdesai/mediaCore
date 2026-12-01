@@ -11,6 +11,8 @@ Every agentTooling feature gets one directory here, named by its slug:
       escalations/NN.md  written by a level's tier-1/tier-2 pass, never by hand
       escalations/<review-stem>.md  an escalated review's report, written by run-review.sh
       review-report.md   the latest round's verdict, clean or not, copied by run-review.sh and carried by the round commit
+      OWNER_BRIEF.md     the owner's request, copied by feature-start.sh --owner-brief; ends with its Scope section
+      rulings.md         the owner's later rulings on its items, recorded by the coordinator, committed alone as `<slug>: rulings`
       brief.md, NOTES.md, CHECKPOINT.md   a DIRECT feature's own record (../../AGENT_DIRECT.md)
       routing.json       the record of the router session that started this feature
       planning.json      written later by analysis/capture_planning.py --self

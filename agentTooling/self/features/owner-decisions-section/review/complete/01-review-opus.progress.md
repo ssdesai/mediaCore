@@ -1,0 +1,10 @@
+write: /tmp/plan-capture.ejehYX/scratch/rev.md
+write: /tmp/plan-capture.ejehYX/scratch/rev2.md
+edit: /home/user/agentTooling/conformance.py
+edit: /home/user/agentTooling/conformance.py
+edit: /home/user/agentTooling/conformance.py
+edit: /home/user/agentTooling/self/tests/owner-decisions-section.sh
+edit: /home/user/agentTooling/self/tests/owner-decisions-section.sh
+edit: /home/user/agentTooling/self/tests/README.md
+write: /home/user/agentTooling/self/review-report.md
+edit: /home/user/agentTooling/self/review-report.md

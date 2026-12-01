@@ -117,7 +117,7 @@ out="$(cstart "$AT" tg-one --method direct)"; rc=$?
 check "C1b. the re-run, green, with a staged and a modified file outside the feature, resumes and starts (got $rc)" \
   '[[ $rc -eq 0 && "$(git -C "$AT" log -1 --format=%s)" == "tg-one: start" ]] && grep -qi "resum" <<<"$out"'
 check "C1c. ... the start commit names only paths under $FD" \
-  '[[ -n "$(git -C "$AT" show --name-only --format= HEAD)" ]] && ! git -C "$AT" show --name-only --format= HEAD | grep -qv "^$FD/"'
+  '[[ -n "$(git -C "$AT" show --name-only --format= HEAD)" ]] && ! git -C "$AT" show --name-only --format= HEAD | grep >/dev/null -v "^$FD/"'
 check "C1d. ... the staged file is still staged and the modified file still modified" \
   '[[ "$(git -C "$AT" diff --cached --name-only)" == "$STAGED_FILE" && "$(git -C "$AT" diff --name-only)" == "$TRACKED_FILE" ]]'
 

@@ -1,0 +1,109 @@
+{
+  "slug": "audit-stopping-rule",
+  "captured_at": "2026-11-21T04:02:29.840848+00:00",
+  "manifest_branches": [
+    "claude/affectionate-wright-8g52mq"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "cf53389b-c78e-5c46-a0cc-11d00f293027",
+      "git_branch": "claude/affectionate-wright-8g52mq",
+      "selected_by": "branch",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-11-21",
+      "started_at": "2026-11-21T02:24:14.487000+00:00",
+      "ended_at": "2026-11-21T04:02:24.159000+00:00",
+      "duration_s": 5889
+    }
+  ],
+  "subagents": [
+    {
+      "agent_id": "a6adb835044c07cf8",
+      "parent_session_id": "cf53389b-c78e-5c46-a0cc-11d00f293027",
+      "date": "2026-11-21",
+      "started_at": "2026-11-21T02:55:19.737000+00:00",
+      "ended_at": "2026-11-21T03:29:43.603000+00:00",
+      "duration_s": 2063,
+      "selected_by": "parent",
+      "cross_repo": false
+    }
+  ],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "28cb1f01-e9b5-4e0f-a7fc-df990a775287",
+    "8e7a8835-47b4-436b-a713-99df2a7c0da8"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "cf53389b-c78e-5c46-a0cc-11d00f293027",
+      "agent_id": null,
+      "model": "claude-fable-5-2",
+      "is_sidechain": false,
+      "date": "2026-11-21",
+      "duration_s": 5889,
+      "tokens": {
+        "input": 115,
+        "output": 44043,
+        "cache_read": 9915062,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 247762
+      },
+      "cost_usd": 7.709844400000001,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    },
+    {
+      "session_id": "cf53389b-c78e-5c46-a0cc-11d00f293027",
+      "agent_id": "a6adb835044c07cf8",
+      "model": "claude-sonnet-5-5",
+      "is_sidechain": true,
+      "date": "2026-11-21",
+      "duration_s": 2063,
+      "tokens": {
+        "input": 254,
+        "output": 92414,
+        "cache_read": 33245717,
+        "cache_creation_5m": 614201,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 5.7847222,
+      "rates_applied": {
+        "model": "claude-sonnet-5-5",
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_creation_5m": 2.5,
+        "cache_creation_1h": 4,
+        "tier": "standard",
+        "from": "2026-10-13",
+        "source": "litellm"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 7.709844400000001,
+    "sidechain": 5.7847222,
+    "subagents": 5.7847222,
+    "total": 13.4945666,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 5889,
+    "subagents": 2063,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

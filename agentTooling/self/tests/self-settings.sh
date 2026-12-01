@@ -70,7 +70,7 @@ SETTINGS_REL=".claude/settings.json"
 LOCAL_REL=".claude/settings.local.json"
 SETTINGS_DIR_REL=".claude"
 SETTINGS_NAME="settings.json"
-HOOK_FILES=(policy.py env_profile.py shared_rules.py wire-settings.py allow-repo-commands.sh)
+HOOK_FILES=(policy.py env_profile.py shared_rules.py simple_line.py wire-settings.py allow-repo-commands.sh)
 SELF_SCRIPTS=(worktree-setup.sh gate.sh)
 # The tracked hook command, as the brief fixed it: a no-op where the script is absent, the
 # script itself otherwise (it reads the payload on stdin, which `test` leaves alone).

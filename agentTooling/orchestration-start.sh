@@ -103,8 +103,10 @@ REFUSED_RC=1
 SHARED_RULES_MODULE="hooks/shared_rules.py"
 SHARED_RULES_NAMES=(ORCHESTRATIONS_SELF_REL ORCHESTRATIONS_CONSUMER_REL RECORD_NAME GIT_ENTRY
   KIND_COORDINATOR LEDGER_NAME SLUG_PATTERN STANDALONE_REFUSAL ROOTS_CLI_GO_AHEAD)
-# ... but only a STRANDED one (the consuming repo's own, by its last fence's features), or one
-# whose fence cannot say who ran it (AMBIGUOUS: both repos listed): the classifier is
+# ... but only a STRANDED one (the consuming repo's own, by the repos every fence lists), one
+# whose fences cannot say who ran it (AMBIGUOUS: both repos listed), or one whose fences cannot
+# be read as a record's (UNCLASSIFIABLE, refused naming the file;
+# self/features/orchestration-classifier-gaps/): the classifier is
 # analysis/roots.py's `legacy_record_claim`, and the refusal text its `legacy_start_refusal`,
 # asked through `roots.py start-refusal <slug>` — exit 0 printing exactly ROOTS_CLI_GO_AHEAD
 # (a shared rule) to go on, else the text. Any other outcome, a crash or an exit 0 without the

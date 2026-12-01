@@ -18,9 +18,11 @@ set -uo pipefail
 #       the existing subcommands are untouched;
 #   S4. `manifest.py init --orchestration` writes the optional fence key, `get
 #       orchestration` reads it, a bad slug is refused, and a fence without it reads empty;
-#   S5. `orchestration-capture.sh` prices the session across two project directories (the
-#       one with the later instant), inside the window only, and a record whose session has
-#       no transcript is refused;
+#   S5. `orchestration-capture.sh` prices the session across two project directories,
+#       every file merged, inside the window only: two overlapping copies once, a session
+#       split across two files (no line in both, its subagent beside the old one) as their
+#       sum, a single file as before, with a warning saying what was priced when there are
+#       two; and a record whose session has no transcript is refused;
 #   S6. `report.py --orchestration`: one row per feature (priced from report.json; unpriced
 #       with the reason for no path, a missing path and a file with no total), the overhead
 #       line, the group total (priced features + overhead), the overhead percentage and the
@@ -173,10 +175,37 @@ def tok(i, o): return {"input": i, "output": o, "cache_read": 0, "cache_creation
 main, _ = compute_cost(sys.argv[2], tok(3000, 1200), as_of="2026-07-02")
 sub, _ = compute_cost(sys.argv[2], tok(300, 100), as_of="2026-07-02")
 print(round(main + sub, 9))' "$AT/analysis" "$MODEL")"
-check "S5 total is the in-window responses of the later transcript, subagent included" '[[ "$(json_get "$FOLDER/planning.json" "round(d[\"cost_usd\"][\"total\"], 9)")" == "$EXPECT" ]]'
+check "S5 overlapping copies: the in-window responses priced once, not twice, subagent included" '[[ "$(json_get "$FOLDER/planning.json" "round(d[\"cost_usd\"][\"total\"], 9)")" == "$EXPECT" ]]'
 check "S5 the subagent is priced as a subagent" '[[ "$(json_get "$FOLDER/planning.json" "len(d[\"subagents\"])")" == "1" && "$(json_get "$FOLDER/planning.json" "d[\"cost_usd\"][\"subagents\"] > 0")" == "True" ]]'
-check "S5 two filings are named in warnings" '[[ "$(json_get "$FOLDER/planning.json" "len(d[\"warnings\"])")" == "1" ]]'
+check "S5 one warning says what was priced: both copies merged, the shared line once" '[[ "$(json_get "$FOLDER/planning.json" "len(d[\"warnings\"])")" == "1" ]] && grep -qF "session $SESSION has transcripts in 2 project directories; priced as one session, every copy merged: $P_NEW/$SESSION.jsonl (3 lines), $P_OLD/$SESSION.jsonl (1 lines); 1 line(s) held by more than one copy counted once" "$TMP/capture.out"'
 check "S5 the shape carries slug, captured_at, rates_source, session" '[[ "$(json_get "$FOLDER/planning.json" "sorted(k for k in (\"slug\",\"captured_at\",\"rates_source\",\"sessions\",\"priced\",\"cost_usd\",\"duration_s\") if k in d) == sorted([\"slug\",\"captured_at\",\"rates_source\",\"sessions\",\"priced\",\"cost_usd\",\"duration_s\"])")" == "True" ]]'
+# A split (self/features/capture-split-transcripts/): the working directory moved, so the
+# old directory holds the session up to the move and the new one only what came after — no
+# line in both — and the subagent, spawned before the move, is filed beside the OLD copy.
+# Pricing the later file alone priced m2 and lost m1 and the subagent.
+{
+  session_line "$SESSION" /w main m1 "$MODEL" 2026-07-02T10:00:00.000Z 1000 500 0 0 0
+} > "$P_OLD/$SESSION.jsonl"
+{
+  session_line "$SESSION" /home main m2 "$MODEL" 2026-07-02T10:30:00.000Z 2000 700 0 0 0
+  session_line "$SESSION" /home main m3 "$MODEL" 2026-07-03T09:00:00.000Z 9000 9000 0 0 0
+} > "$P_NEW/$SESSION.jsonl"
+mkdir -p "$P_OLD/$SESSION/subagents"
+mv "$P_NEW/$SESSION/subagents/agent-a0123456789abcdef.jsonl" "$P_OLD/$SESSION/subagents/"
+"$AT/orchestration-capture.sh" --self "$SLUG" >"$TMP/capture-split.out" 2>&1; rc=$?
+check "S5 a split session is priced as the sum of its two files, the subagent beside the old one included" '[[ $rc -eq 0 && "$(json_get "$FOLDER/planning.json" "round(d[\"cost_usd\"][\"total\"], 9)")" == "$EXPECT" && "$(json_get "$FOLDER/planning.json" "len(d[\"subagents\"])")" == "1" ]]'
+check "S5 ... with a warning naming both files and no line counted twice" 'grep -qF "every copy merged: $P_OLD/$SESSION.jsonl (1 lines), $P_NEW/$SESSION.jsonl (2 lines); 0 line(s) held by more than one copy counted once" "$TMP/capture-split.out"'
+# A single file prices as before: the whole session in one transcript, no warning.
+rm -rf "$P_OLD"
+{
+  session_line "$SESSION" /w main m1 "$MODEL" 2026-07-02T10:00:00.000Z 1000 500 0 0 0
+  session_line "$SESSION" /w main m2 "$MODEL" 2026-07-02T10:30:00.000Z 2000 700 0 0 0
+  session_line "$SESSION" /w main m3 "$MODEL" 2026-07-03T09:00:00.000Z 9000 9000 0 0 0
+} > "$P_NEW/$SESSION.jsonl"
+mkdir -p "$P_NEW/$SESSION/subagents"
+subagent_line "$SESSION" a0123456789abcdef /w main s1 "$MODEL" 2026-07-02T11:00:00.000Z 300 100 0 0 0 > "$P_NEW/$SESSION/subagents/agent-a0123456789abcdef.jsonl"
+"$AT/orchestration-capture.sh" --self "$SLUG" >"$TMP/capture-single.out" 2>&1; rc=$?
+check "S5 a single file prices as before, with no copies warning" '[[ $rc -eq 0 && "$(json_get "$FOLDER/planning.json" "round(d[\"cost_usd\"][\"total\"], 9)")" == "$EXPECT" && "$(json_get "$FOLDER/planning.json" "len(d[\"warnings\"])")" == "0" ]]'
 "${MANIFEST[@]}" --orchestration "$SLUG" add-feature repo=x slug=y >/dev/null
 "$AT/orchestration-start.sh" --self ghost --session "ffffffff-0000-0000-0000-000000000009" >/dev/null 2>&1
 "$AT/orchestration-capture.sh" --self ghost >/dev/null 2>&1; rc=$?

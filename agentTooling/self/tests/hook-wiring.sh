@@ -2,8 +2,8 @@
 set -uo pipefail
 
 # Self-test for hooks/wire-settings.py, the merge that sync-plans.sh runs to put the
-# PreToolUse hook entry, the Edit and Bash deny rules and the vendored-tree and
-# orchestration-records ask rules (ASK, SELF_ASK below) into a
+# PreToolUse hook entry, the Edit and Bash deny rules and the vendored-tree,
+# orchestration-records and owner-rulings ask rules (ASK, SELF_ASK below) into a
 # consuming repo's .claude/settings.json (hooks/README.md). Run by self/gate.sh, or by
 # hand: bash self/tests/hook-wiring.sh
 #
@@ -150,12 +150,18 @@ RETIRED_EDIT = ["Edit(**/agentTooling/hooks/**)"]
 # allowlist runs vendored entry points silently, so an Edit to any file under agentTooling/
 # is code that would then run unprompted; subtree pulls write through git, which no Edit
 # rule sees. The records rule stays: they live outside the vendored tree.
-ASK = ["Edit(**/agentTooling/**)", "Edit(**/plans/orchestrations/**)"]
+# A feature's rulings.md is asked in both layouts (self/features/owner-brief-scope/, round 2,
+# the owner's ruling "Visible + ask rule"): a row in it stops the close refusing on an owned
+# item, so a headless executor must not be able to write one and an attended session is
+# prompted. It is the last ask rule in each list.
+RULINGS_ASK = "Edit(**/plans/features/*/rulings.md)"
+SELF_RULINGS_ASK = "Edit(**/self/features/*/rulings.md)"
+ASK = ["Edit(**/agentTooling/**)", "Edit(**/plans/orchestrations/**)", RULINGS_ASK]
 # The two narrower vendored asks that rule subsumes: retired, removed by exact string
 RETIRED_ASK = ["Edit(**/agentTooling/hooks/**)", "Edit(**/agentTooling/self/orchestrations/**)"]
 # A repo's own ask rule, which a merge never touches
 OWN_ASK = "Edit(/secrets-ask/**)"
-SELF_ASK = ["Edit(**/hooks/**)", "Edit(/hooks/**)"]
+SELF_ASK = ["Edit(**/hooks/**)", "Edit(/hooks/**)", SELF_RULINGS_ASK]
 OK_WRITE = ("created", "wired", "kept")
 SETTINGS_FILE = "settings.json"
 # Claude Code's own per-user file; --self never generates it (self-cloud-bootstrap)
@@ -425,8 +431,8 @@ for name, (content, want_check, want_write) in CASES.items():
               and "no " not in message and "retired Bash" not in message
               and "SessionStart" not in message, message)
     if name == "retired-ask":
-        check("retired-ask: --check names the missing broad rule and the retired asks, nothing else",
-              "no 1 Edit ask rule(s)" in message
+        check("retired-ask: --check names the missing broad and rulings rules and the retired asks, nothing else",
+              "no 2 Edit ask rule(s)" in message
               and ("%d retired Edit ask rule(s) (" % len(RETIRED_ASK)) in message
               and "deny" not in message and "SessionStart" not in message
               and "sandbox" not in message, message)
@@ -517,8 +523,8 @@ for name, (content, want_check, want_write) in CASES.items():
           "got %s" % [r for r in RETIRED_ASK if r in ask])
     if name == "retired-ask":
         check("retired-ask: --write dropped the two narrow asks, kept the repo's own and the "
-              "records ask, and appended the broad rule",
-              ask == [OWN_ASK, "Edit(**/plans/orchestrations/**)", "Edit(**/agentTooling/**)"],
+              "records ask, and appended the broad rule and the rulings rule",
+              ask == [OWN_ASK, "Edit(**/plans/orchestrations/**)", "Edit(**/agentTooling/**)", RULINGS_ASK],
               "got %s" % ask)
     if name == "retired-ask-with-broad":
         check("retired-ask-with-broad: --write left exactly the wanted asks, in place",
@@ -619,10 +625,10 @@ check("an ordinary run still writes the vendored hook command, once per matcher"
       hook_commands(v) == [HOOK_COMMAND] * len(HOOK_MATCHERS)
       and [e["matcher"] for e in v["hooks"]["PreToolUse"]] == HOOK_MATCHERS,
       "got %s" % hook_commands(v))
-check("--self writes the any-depth and root-anchored ask rules",
+check("--self writes the any-depth and root-anchored hooks/ ask rules and the rulings rule",
       s["permissions"]["ask"] == SELF_ASK, "got %s" % s["permissions"].get("ask"))
-check("an ordinary run writes the vendored-tree ask rule and the records rule, and no "
-      "retired narrow one",
+check("an ordinary run writes the vendored-tree ask rule, the records rule and the rulings "
+      "rule, and no retired narrow one",
       v["permissions"]["ask"] == ASK
       and not any(r in v["permissions"]["ask"] for r in RETIRED_ASK),
       "got %s" % v["permissions"].get("ask"))

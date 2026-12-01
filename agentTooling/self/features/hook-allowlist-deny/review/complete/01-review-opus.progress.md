@@ -1,0 +1,9 @@
+write: /tmp/plan-capture.ZVHicc/scratch/cmp.py
+write: /tmp/plan-capture.ZVHicc/scratch/lines1.txt
+write: /tmp/plan-capture.ZVHicc/scratch/lines2.txt
+edit: /home/user/agenttooling/self/tests/README.md
+edit: /home/user/agenttooling/self/tests/hook-cloud-profile.sh
+edit: /home/user/agenttooling/CONVENTIONS.md
+edit: /home/user/agenttooling/hooks/README.md
+edit: /home/user/agenttooling/hooks/README.md
+write: /home/user/agenttooling/self/review-report.md

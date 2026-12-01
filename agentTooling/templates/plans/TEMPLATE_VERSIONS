@@ -9,8 +9,17 @@
 # command above. Re-recording a hash without bumping the version fails the check: it
 # compares each template with the base branch's copy (origin/main) and refuses the same
 # version with different content, or a lower version. See ../README.md.
-gate.sh 3 934ffe0769d01495b8884b4d9274732e05d47daa0f513fec3c9c269521088ed4
-pr.sh 8 3a364b88afa870c5efd19a0c9b15202f47fbb9450fbe082551148095f9af30a2
+# gate.sh 3 -> 4 (self/features/gate-readable-failures): a seeded copy merges by hand the
+# FAILURE_* and interruption constants, gate_report_header / gate_stop_group /
+# gate_orphan_guard / gate_end_guard / gate_stop_check / gate_interrupted and the trap loop, _failure_lines and the new _section, gate_run_check
+# and its call in _record, the temporary index made in gate_state_init, and the
+# REPO-SPECIFIC reset block — step by step in ../../README.md -> "Adopting gate.sh version 4".
+gate.sh 4 c0d3e024c3f8d72603e1e137908fdd3287ac4126b56070fccb6adbece5de815e
+# pr.sh 8 -> 9 (self/features/pr-sh-v9): conformance.py run as `python3 -I -B`
+# (CONFORMANCE_PYTHON), the push's refspec written out (PUSH_HEADS_PREFIX), and the comments
+# and `mark` line reworded to name the Needs your decision section — ../../README.md ->
+# "Adopting pr.sh version 9".
+pr.sh 9 6985191d4ecee7ca9f651d0dd308e9c2b299e3a75b52373ce52c6ddfda6430c9
 worktree-setup.sh 2 3c789ea3826664ca3c0e8c9b9cba154dd15c97a3add743e4a22c9b8736957c82
 open-session.sh 4 7772b8f2a7708a3e787286965f15f3aad543450d77f7d920c62c698c4026abfe
 environment.sh 1 793001127bb07db9d057cf9ba8b132b3460ea6dfa45038ae1f86a0a94837db41

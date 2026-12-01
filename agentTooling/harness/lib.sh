@@ -942,10 +942,16 @@ harness_commit_all() {
   ( cd "$tree" && git add -A && git commit -q $empty_flag -m "$message" ) || return 1
 }
 
+# harness_push <tree> <branch> — `git push -q -u origin refs/heads/<branch>:refs/heads/<branch>`
+# in <tree>. The refspec is written out in full, as push_feature_branch (plan-runner-roots.sh)
+# writes it, so that no branch name is read as another refspec: a bare `+main` is the force
+# push of `main` (self/features/pr-sh-v9). No remote is a logged no-op; a refusal warns.
+HARNESS_PUSH_HEADS_PREFIX="refs/heads/"
 harness_push() {
   local tree="$1" branch="$2"
   harness_has_remote "$tree" || { harness_log "no remote in $tree — not pushing"; return 0; }
-  ( cd "$tree" && git push -q -u origin "$branch" ) || { harness_warn "push of $branch failed"; return 1; }
+  ( cd "$tree" && git push -q -u origin "$HARNESS_PUSH_HEADS_PREFIX$branch:$HARNESS_PUSH_HEADS_PREFIX$branch" ) \
+    || { harness_warn "push of $branch failed"; return 1; }
 }
 
 # The PR the method was asked to open. Read-only, through the forge seam: `pr-find`

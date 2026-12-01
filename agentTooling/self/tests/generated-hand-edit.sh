@@ -131,7 +131,7 @@ check "3g. OVERWROTE, naming PROJECT_FACTS.md" 'grep -qxF "$(status OVERWROTE "p
 check "3h. ...followed by the line" 'grep -qxF "$(dropped "$HAND_LINE")" <<<"$out"'
 check "3i. needs attention: 1 item(s)" '[[ "$(tail -1 <<<"$out")" == "needs attention: 1 item(s) above." ]]'
 check "3j. the stub is the template again" 'cmp -s "$C1/agentTooling/templates/plans/README.md" "$C1/plans/README.md"'
-check "3k. git diff still holds the committed line" 'git -C "$C1" diff -- plans/README.md | grep -qxF -- "-$HAND_LINE"'
+check "3k. git diff still holds the committed line" 'git -C "$C1" diff -- plans/README.md | grep >/dev/null -xF -- "-$HAND_LINE"'
 out="$("$S1" --check 2>&1)"; rc=$?
 check "3l. --check rc 0 afterwards (got $rc)" '[[ $rc -eq 0 ]]'
 commit_all "$C1" "sync"

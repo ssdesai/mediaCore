@@ -229,8 +229,8 @@ check "the first cell started despite the budget" test -f "$STATE_DIR/$BRANCH_1.
 check "the second cell did not start" test ! -e "$STATE_DIR/$BRANCH_2.json"
 check "the over-budget first cell is warned about" out_has "$MSG_ESTIMATE_EXCEEDS"
 check "budget stop prints a resume line" out_has "^$RESUME_PREFIX"
-check "resume line does not name the first cell" bash -c "! grep '^$RESUME_PREFIX' '$OUT' | grep -q -e '--only $SPEC_1'"
-check "resume line names the second cell" bash -c "grep '^$RESUME_PREFIX' '$OUT' | grep -q -e '--only $SPEC_2'"
+check "resume line does not name the first cell" bash -c "! grep '^$RESUME_PREFIX' '$OUT' | grep >/dev/null -e '--only $SPEC_1'"
+check "resume line names the second cell" bash -c "grep '^$RESUME_PREFIX' '$OUT' | grep >/dev/null -e '--only $SPEC_2'"
 check "budget stop leaves no lock" lock_gone
 # The resume line is a command: run it with --dry-run appended and it names exactly the
 # remaining cell (here the second only).
@@ -251,9 +251,9 @@ run_harness --time-budget "$BUDGET_MID"
 check "a $FINISHED_CELL_MINUTES-minute cell stops the second cell of a $BUDGET_MID-minute budget (exit $EXIT_BUDGET_STOP)" test "$rc" -eq "$EXIT_BUDGET_STOP"
 check "the first cell started anyway" test -f "$STATE_DIR/$BRANCH_1.json"
 check "the second cell did not start" test ! -e "$STATE_DIR/$BRANCH_2.json"
-check "the warning names the $FINISHED_CELL_MINUTES-minute estimate" bash -c "grep '$MSG_ESTIMATE_EXCEEDS' '$OUT' | grep -q '$FINISHED_CELL_MINUTES'"
-check "the warning names the ${BUDGET_MID}-minute budget" bash -c "grep '$MSG_ESTIMATE_EXCEEDS' '$OUT' | grep -q '${BUDGET_MID}m'"
-check "the resume line names only the second cell" bash -c "grep '^$RESUME_PREFIX' '$OUT' | grep -q -e '--only $SPEC_2' && ! grep '^$RESUME_PREFIX' '$OUT' | grep -q -e '--only $SPEC_1'"
+check "the warning names the $FINISHED_CELL_MINUTES-minute estimate" bash -c "grep '$MSG_ESTIMATE_EXCEEDS' '$OUT' | grep >/dev/null '$FINISHED_CELL_MINUTES'"
+check "the warning names the ${BUDGET_MID}-minute budget" bash -c "grep '$MSG_ESTIMATE_EXCEEDS' '$OUT' | grep >/dev/null '${BUDGET_MID}m'"
+check "the resume line names only the second cell" bash -c "grep '^$RESUME_PREFIX' '$OUT' | grep >/dev/null -e '--only $SPEC_2' && ! grep '^$RESUME_PREFIX' '$OUT' | grep >/dev/null -e '--only $SPEC_1'"
 
 # ── 6. --reset on a killed cell ──────────────────────────────────────────────
 echo "=== long-runs: --reset ==="

@@ -555,7 +555,7 @@ SLUG_OWNED="close-owned-usage"
 WT_OWNED="$(wt_of "$SLUG_OWNED")"
 out_owned="$(capture_fixture "$SLUG_OWNED" "sess-close-owned" yes yes "review/complete/99-extra-sonnet.usage.json")"; rc_owned=$?
 check "F3. ... while one inside a queue is the harness's own and rides the cost commit (got $rc_owned)" \
-  '[[ $rc_owned -eq 0 ]] && git -C "$WT_OWNED" show --name-only --format= HEAD | grep -qx "self/features/$SLUG_OWNED/review/complete/99-extra-sonnet.usage.json"'
+  '[[ $rc_owned -eq 0 ]] && git -C "$WT_OWNED" show --name-only --format= HEAD | grep >/dev/null -x "self/features/$SLUG_OWNED/review/complete/99-extra-sonnet.usage.json"'
 
 echo
 if (( fails > 0 )); then echo "recover-at-close: $fails assertion(s) FAILED"; exit 1; fi

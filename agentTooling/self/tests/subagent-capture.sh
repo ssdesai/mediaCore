@@ -242,7 +242,7 @@ check "5. re-capture with the subagents directory gone writes, carrying the dele
 check "5b. the carried delegate is stamped with the capture that priced it" \
   "[ \"\$(field \"[(s['agent_id'], s.get('carried_from')) for s in d['subagents'] if s['agent_id']=='$AGENT_1']\")\" = \"[('$AGENT_1', '$prior_stamp5')]\" ]"
 check "5c. one WARN names the lost subagent as agent-<id>, and nothing refuses" \
-  "grep 'carried' '$TMP/out5.txt' | grep -q 'agent-$AGENT_1' && ! grep -q 'REFUSING' '$TMP/out5.txt'"
+  "grep 'carried' '$TMP/out5.txt' | grep >/dev/null 'agent-$AGENT_1' && ! grep -q 'REFUSING' '$TMP/out5.txt'"
 # A carried delegate is as claimed as any other: the ledger still names this feature for
 # it, with the `selected_by` its carried row holds, so no other feature can pin it.
 check "5c2. the carried delegate is still claimed by this feature in the ledger, as parent-selected" \
@@ -260,9 +260,9 @@ list_subs > "$TMP/out6.txt"
 check "6. every reachable subagent is listed" \
   "grep -q '$AGENT_1' '$TMP/out6.txt' && grep -q '$AGENT_2' '$TMP/out6.txt' && grep -q '$AGENT_3' '$TMP/out6.txt'"
 check "6b. with its opening prompt and parent" \
-  "grep '$AGENT_3' '$TMP/out6.txt' | grep -q 'Architect brief spawned from main' && grep '$AGENT_3' '$TMP/out6.txt' | grep -q '${SESSION_M:0:8}'"
+  "grep '$AGENT_3' '$TMP/out6.txt' | grep >/dev/null 'Architect brief spawned from main' && grep '$AGENT_3' '$TMP/out6.txt' | grep >/dev/null '${SESSION_M:0:8}'"
 check "6c. with a non-zero cost" \
-  "grep '$AGENT_1' '$TMP/out6.txt' | grep -Eq '\\\$ *[0-9]+\\.[0-9]*[1-9]'"
+  "grep '$AGENT_1' '$TMP/out6.txt' | grep >/dev/null -E '\\\$ *[0-9]+\\.[0-9]*[1-9]'"
 list_subs --since 2026-07-03 > "$TMP/out6b.txt"
 check "6d. --since drops earlier ones and keeps later" \
   "! grep -q '$AGENT_1' '$TMP/out6b.txt' && grep -q '$AGENT_3' '$TMP/out6b.txt'"
@@ -336,7 +336,7 @@ check "10e. a same-repo subagent is not cross_repo" \
 list_subs > "$TMP/out10l.txt"
 list_subs --everywhere > "$TMP/out10e.txt"
 check "10f. --list-subagents omits it; --everywhere shows it with the parent's cwd" \
-  "! grep -q '$AGENT_5' '$TMP/out10l.txt' && grep '$AGENT_5' '$TMP/out10e.txt' | grep -q 'otherRepo'"
+  "! grep -q '$AGENT_5' '$TMP/out10l.txt' && grep '$AGENT_5' '$TMP/out10e.txt' | grep >/dev/null 'otherRepo'"
 write_manifest "[\"$AGENT_3\"]"
 
 # ── 11. the claims ledger records every priced subagent ───────────────────────
@@ -378,8 +378,8 @@ list_subs --unclaimed > "$TMP/out13.txt"
 check "13. --unclaimed lists the never-claimed and omits the claimed" \
   "grep -q '$AGENT_2' '$TMP/out13.txt' && grep -q '$AGENT_6' '$TMP/out13.txt' && ! grep -q '$AGENT_1' '$TMP/out13.txt' && ! grep -q '$AGENT_3' '$TMP/out13.txt'"
 check "13b. with the feature each brief names as the proposed pin" \
-  "grep '$AGENT_6' '$TMP/out13.txt' | grep -q '$REPO_NAME/$SLUG' && grep '$AGENT_7' '$TMP/out13.txt' | grep -q 'otherRepo/other-slug'"
-check "13c. and a dash for a brief without the header" "grep '$AGENT_2' '$TMP/out13.txt' | grep -q ' -  '"
+  "grep '$AGENT_6' '$TMP/out13.txt' | grep >/dev/null '$REPO_NAME/$SLUG' && grep '$AGENT_7' '$TMP/out13.txt' | grep >/dev/null 'otherRepo/other-slug'"
+check "13c. and a dash for a brief without the header" "grep '$AGENT_2' '$TMP/out13.txt' | grep >/dev/null ' -  '"
 write_manifest "[\"$AGENT_3\", \"$AGENT_6\", \"$AGENT_7\"]"
 capture > "$TMP/out13b.txt"
 check "13d. a pin whose brief names another feature is warned about" \
@@ -460,7 +460,7 @@ PY
 rm "$PROJECTS/$SESSION_X.jsonl"
 capture > "$TMP/out15.txt"; rc15=$?
 check "15. a priced session whose transcript is gone is carried by a plain recapture" \
-  "[ $rc15 -eq 0 ] && ! grep -q 'REFUSING' '$TMP/out15.txt' && grep 'carried' '$TMP/out15.txt' | grep -q '$SESSION_X' && near '$(total_of)' '$frozen'"
+  "[ $rc15 -eq 0 ] && ! grep -q 'REFUSING' '$TMP/out15.txt' && grep 'carried' '$TMP/out15.txt' | grep >/dev/null '$SESSION_X' && near '$(total_of)' '$frozen'"
 write_subagent "$SESSION_M" "$AGENT_8" "main" "2026-07-03T11:00:00.000Z" 8000 "Late pin on a frozen feature"
 write_manifest "[\"$AGENT_3\", \"$AGENT_8\"]"
 capture > "$TMP/out15b.txt"; rc15b=$?
@@ -675,7 +675,7 @@ check "Y1c. neither is in subagents[] any more" \
 check "Y1d. the feature's cost drops by exactly what the two cost" \
   "near \"\$(python3 -c 'print($base_total - $y12_cost)')\" '$(total_of)'"
 check "Y1e. one output line per yielded id names the pinning feature" \
-  "grep '$AGENT_Y1' '$TMP/outY1.txt' | grep -q 'yield.*$REPO_NAME/sib' && grep '$AGENT_Y2' '$TMP/outY1.txt' | grep -q 'yield.*farRepo/far-feature'"
+  "grep '$AGENT_Y1' '$TMP/outY1.txt' | grep >/dev/null 'yield.*$REPO_NAME/sib' && grep '$AGENT_Y2' '$TMP/outY1.txt' | grep >/dev/null 'yield.*farRepo/far-feature'"
 check "Y1f. and the ledger no longer holds Y1 for this feature — it is free for the pinner" \
   "[ \"$(claim "$AGENT_Y1")\" = None ]"
 check "Y2. the other repo's ledger pin is left exactly as it was" \
@@ -693,7 +693,7 @@ cp "$PLANNING" "$TMP/planningY3.before"
 capture > "$TMP/outY3.txt"; rcY3=$?
 check "Y3. a ledger claim with selected_by parent does not yield — the double claim is refused (rc $rcY3)" \
   "[ $rcY3 -ne 0 ] && grep -q '$AGENT_YP  claimed by farRepo/par-feature' '$TMP/outY3.txt' && cmp -s '$TMP/planningY3.before' '$PLANNING'"
-check "Y3b. and nothing says it yielded" "! grep '$AGENT_YP' '$TMP/outY3.txt' | grep -q 'yield'"
+check "Y3b. and nothing says it yielded" "! grep '$AGENT_YP' '$TMP/outY3.txt' | grep >/dev/null 'yield'"
 ledger_set "$AGENT_YP" - - - -
 rm -f "$PROJECTS/$SESSION_P/subagents/agent-$AGENT_YP.jsonl"
 
@@ -833,16 +833,16 @@ check "C3. priced at its interactive lines alone — 8000 output tokens, not the
 check "C3b. its span is the coordinator's own, the runner tree's lines dropped from it (09:00 to 11:05)" \
   "[ \"\$(field \"[s['duration_s'] for s in d['sessions'] if s['session_id']=='$SESSION_C']\")\" = '[7500]' ]"
 check "C4. the warning names the collision, the session and the sidecar that names it" \
-  "grep 'WARN:' '$TMP/outC.txt' | grep '$SESSION_C' | grep -q 'other-feature/review/complete/01-review-opus.usage.json'"
+  "grep 'WARN:' '$TMP/outC.txt' | grep '$SESSION_C' | grep >/dev/null 'other-feature/review/complete/01-review-opus.usage.json'"
 check "C5. the coordinator's pinned implementer is captured, as pinned, under its parent" \
   "[ \"\$(field \"[(s['selected_by'], s['parent_session_id']) for s in d['subagents'] if s['agent_id']=='$AGENT_CI']\")\" = \"[('pinned', '$SESSION_C')]\" ]"
 check "C6. a delegate the runner's tree spawned is the sidecar's, never priced here" \
   "[ \"\$(field \"'$AGENT_CR' in [s['agent_id'] for s in d['subagents']] or '$AGENT_CR' in [p['agent_id'] for p in d['priced']]\")\" = False ]"
 check "C7. a delegate whose spawning tree cannot be told is the coordinator's, priced by its parent, and warned about by id" \
-  "[ \"\$(field \"[s['selected_by'] for s in d['subagents'] if s['agent_id']=='$AGENT_CU']\")\" = \"['parent']\" ] && grep 'WARN:' '$TMP/outC.txt' | grep -q '$AGENT_CU'"
+  "[ \"\$(field \"[s['selected_by'] for s in d['subagents'] if s['agent_id']=='$AGENT_CU']\")\" = \"['parent']\" ] && grep 'WARN:' '$TMP/outC.txt' | grep >/dev/null '$AGENT_CU'"
 check "C8. a runner session with a file of its own is still excluded exactly as before" \
   "[ \"\$(field \"'$SESSION_R2' in d['excluded_session_ids'] and '$SESSION_R2' not in [s['session_id'] for s in d['sessions']]\")\" = True ]"
-check "C8b. ... and no collision is claimed for it" "! grep 'WARN:' '$TMP/outC.txt' | grep -q '$SESSION_R2.*interactive'"
+check "C8b. ... and no collision is claimed for it" "! grep 'WARN:' '$TMP/outC.txt' | grep >/dev/null '$SESSION_R2.*interactive'"
 check "C9. a pinned delegate of that runner session is still never priced — its sidecar holds it" \
   "[ \"\$(field \"'$AGENT_R2' in [s['agent_id'] for s in d['subagents']]\")\" = False ]"
 check "C10. a pinned delegate whose parent the main walk never reached is found in this repo's own directories" \
@@ -901,14 +901,14 @@ capture > "$TMP/outC12.txt"; rcC12=$?
 
 check "C12. the capture succeeds (rc $rcC12)" "[ $rcC12 -eq 0 ]"
 check "C12b. the coordinator filed under a second project directory is captured as pinned, and its collision warned about" \
-  "[ \"\$(field \"[s['selected_by'] for s in d['sessions'] if s['session_id']=='$SESSION_E']\")\" = \"['pinned']\" ] && grep 'WARN:' '$TMP/outC12.txt' | grep '$SESSION_E' | grep -q '03-review-opus.usage.json'"
+  "[ \"\$(field \"[s['selected_by'] for s in d['sessions'] if s['session_id']=='$SESSION_E']\")\" = \"['pinned']\" ] && grep 'WARN:' '$TMP/outC12.txt' | grep '$SESSION_E' | grep >/dev/null '03-review-opus.usage.json'"
 check "C13. its pinned implementer is priced, as pinned, under it" \
   "[ \"\$(field \"[(s['selected_by'], s['parent_session_id']) for s in d['subagents'] if s['agent_id']=='$AGENT_EI']\")\" = \"[('pinned', '$SESSION_E')]\" ] && [ \"\$(field \"'$AGENT_EI' in [p['agent_id'] for p in d['priced']]\")\" = True ]"
-check "C13b. and is not reported as an unmatched pin" "! grep 'WARN:' '$TMP/outC12.txt' | grep '$AGENT_EI' | grep -q 'matches no transcript'"
+check "C13b. and is not reported as an unmatched pin" "! grep 'WARN:' '$TMP/outC12.txt' | grep '$AGENT_EI' | grep >/dev/null 'matches no transcript'"
 check "C14. a pinned delegate whose meta.json toolUseId points into the runner tree is not priced" \
   "[ \"\$(field \"'$AGENT_ER' in [s['agent_id'] for s in d['subagents']] or '$AGENT_ER' in [p['agent_id'] for p in d['priced']]\")\" = False ]"
 check "C14b. and the capture warns that its pin is ignored" \
-  "grep 'WARN:' '$TMP/outC12.txt' | grep '$AGENT_ER' | grep -q 'the pin is ignored'"
+  "grep 'WARN:' '$TMP/outC12.txt' | grep '$AGENT_ER' | grep >/dev/null 'the pin is ignored'"
 
 echo
 if [ "$fails" -eq 0 ]; then echo "subagent-capture: all ok"; else echo "subagent-capture: $fails FAIL"; exit 1; fi

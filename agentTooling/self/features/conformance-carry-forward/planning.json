@@ -1,0 +1,41 @@
+{
+  "slug": "conformance-carry-forward",
+  "captured_at": "2026-11-23T20:31:47.821337+00:00",
+  "manifest_branches": [
+    "claude/conformance-carry-forward"
+  ],
+  "manifest_subagents": [],
+  "sessions": [],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "072ce339-86a2-45c9-bdb8-ff7db5b4e9be",
+    "0c57d781-ca01-414f-94b5-e16689dabac9",
+    "3efb046a-8b00-4e87-a0f2-e048536abc36",
+    "47a220c2-c6c6-4457-9371-8ff4a8a5e414",
+    "71e94039-b0b1-4e7f-ab93-0328471310ea",
+    "84e77cb6-7765-4fce-af85-0e9326cb96fa",
+    "bc0d74db-6ffe-415d-bf94-ab2a8de1dfc7",
+    "fddc11e9-bb72-4fac-a9a4-22220a5bf5f1",
+    "ffd8fc9b-8d14-4892-b691-c1a0af175e7d"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [],
+  "cost_usd": {
+    "main": 0.0,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 0.0,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 0,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": [
+    "no planning session matched, but 9 excluded session(s) on ['claude/conformance-carry-forward'] were met \u2014 the branch name is right and the zero is evidenced; their cost is in usage.json or belongs to the feature that excluded them"
+  ]
+}

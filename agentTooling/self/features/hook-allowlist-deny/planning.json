@@ -1,0 +1,183 @@
+{
+  "slug": "hook-allowlist-deny",
+  "captured_at": "2026-11-25T13:47:43.766992+00:00",
+  "manifest_branches": [
+    "claude/hook-allowlist-deny"
+  ],
+  "manifest_subagents": [
+    "a8a30171eb3d56eff",
+    "abd99325c1759ed1a",
+    "ac7c40474543ee5c2"
+  ],
+  "sessions": [],
+  "subagents": [
+    {
+      "agent_id": "a8a30171eb3d56eff",
+      "parent_session_id": "80b157e0-09b7-5079-99a0-8c562462fa3d",
+      "date": "2026-11-25",
+      "started_at": "2026-11-25T08:31:00.254000+00:00",
+      "ended_at": "2026-11-25T10:12:06.613000+00:00",
+      "duration_s": 6066,
+      "selected_by": "pinned",
+      "cross_repo": true
+    },
+    {
+      "agent_id": "abd99325c1759ed1a",
+      "parent_session_id": "80b157e0-09b7-5079-99a0-8c562462fa3d",
+      "date": "2026-11-25",
+      "started_at": "2026-11-25T10:59:45.166000+00:00",
+      "ended_at": "2026-11-25T11:23:36.002000+00:00",
+      "duration_s": 1430,
+      "selected_by": "pinned",
+      "cross_repo": true
+    },
+    {
+      "agent_id": "ac7c40474543ee5c2",
+      "parent_session_id": "80b157e0-09b7-5079-99a0-8c562462fa3d",
+      "date": "2026-11-25",
+      "started_at": "2026-11-25T13:06:23.241000+00:00",
+      "ended_at": "2026-11-25T13:14:38.947000+00:00",
+      "duration_s": 495,
+      "selected_by": "pinned",
+      "cross_repo": true
+    }
+  ],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "11e21e5a-547a-42b4-b7c3-ad50368b0d44",
+    "26a710ec-9ba1-4175-92be-da623cece2e4",
+    "5a66897d-d5e2-490d-bea7-9446eb8ff9a3",
+    "7dec7a47-274c-4143-9107-944dd044cd1e",
+    "845389e1-8350-4a18-99e0-738eb7f022b2",
+    "97ae714b-ec41-4911-9997-33826308ddc0",
+    "bb6bbabe-5257-4fca-b83c-35b1c64682e0",
+    "c377b90a-466c-4c10-9b92-e1ebf11a562e",
+    "d69fde95-2ebf-4851-b072-219a51c48d63"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "80b157e0-09b7-5079-99a0-8c562462fa3d",
+      "agent_id": "a8a30171eb3d56eff",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-25",
+      "duration_s": 6066,
+      "tokens": {
+        "input": 458,
+        "output": 244041,
+        "cache_read": 46043750,
+        "cache_creation_5m": 1803267,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 37.006724,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    },
+    {
+      "session_id": "80b157e0-09b7-5079-99a0-8c562462fa3d",
+      "agent_id": "abd99325c1759ed1a",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-25",
+      "duration_s": 1430,
+      "tokens": {
+        "input": 68,
+        "output": 19815,
+        "cache_read": 3401103,
+        "cache_creation_5m": 298812,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 4.4614845999999995,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    },
+    {
+      "session_id": "80b157e0-09b7-5079-99a0-8c562462fa3d",
+      "agent_id": "abd99325c1759ed1a",
+      "model": "claude-opus-5",
+      "is_sidechain": true,
+      "date": "2026-11-25",
+      "duration_s": 1430,
+      "tokens": {
+        "input": 54,
+        "output": 12692,
+        "cache_read": 3715805,
+        "cache_creation_5m": 158272,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 3.1646725,
+      "rates_applied": {
+        "model": "claude-opus-5",
+        "input": 5,
+        "output": 25,
+        "cache_read": 0.5,
+        "cache_creation_5m": 6.25,
+        "cache_creation_1h": 10,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "manual"
+      }
+    },
+    {
+      "session_id": "80b157e0-09b7-5079-99a0-8c562462fa3d",
+      "agent_id": "ac7c40474543ee5c2",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-25",
+      "duration_s": 495,
+      "tokens": {
+        "input": 80,
+        "output": 49648,
+        "cache_read": 6999075,
+        "cache_creation_5m": 247298,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 5.859355,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 0.0,
+    "sidechain": 50.4922361,
+    "subagents": 50.4922361,
+    "total": 50.4922361,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 0,
+    "subagents": 7991,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

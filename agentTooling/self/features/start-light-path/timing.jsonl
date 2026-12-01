@@ -1,0 +1,31 @@
+{"at":"2026-11-29T15:52:08Z","event":"pass_start","queue":"review","round":"1"}
+{"at":"2026-11-29T15:52:08Z","event":"plan_start","plan":"01-audit-opus","queue":"review","round":"1"}
+{"at":"2026-11-29T16:07:08Z","event":"plan_start","plan":"01-conformance-opus","queue":"review","round":"1"}
+{"at":"2026-11-29T16:07:20Z","event":"plan_end","plan":"01-audit-opus","queue":"review","rc":"0","round":"1"}
+{"at":"2026-11-29T16:07:20Z","event":"plan_start","plan":"01-review-opus","queue":"review","round":"1"}
+{"at":"2026-11-29T16:10:07Z","event":"plan_end","plan":"01-conformance-opus","queue":"review","rc":"0","round":"1"}
+{"at":"2026-11-29T16:10:07Z","event":"plan_end","plan":"01-review-opus","queue":"review","rc":"0","verdict":"escalated","head":"6209a3e5aec633f105f1696bf28339bc2e968415","round":"1"}
+{"at":"2026-11-29T16:10:07Z","event":"audit_end","plan":"01-audit-opus","verdict":"escalated","head":"6209a3e5aec633f105f1696bf28339bc2e968415","round":"1"}
+{"at":"2026-11-29T16:10:07Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"1"}
+{"at":"2026-11-29T16:59:42Z","event":"pass_start","queue":"review","round":"2"}
+{"at":"2026-11-29T16:59:42Z","event":"plan_start","plan":"02-audit-opus","queue":"review","round":"2"}
+{"at":"2026-11-29T17:03:52Z","event":"plan_start","plan":"02-conformance-opus","queue":"review","round":"2"}
+{"at":"2026-11-29T17:04:03Z","event":"plan_end","plan":"02-audit-opus","queue":"review","rc":"0","round":"2"}
+{"at":"2026-11-29T17:04:03Z","event":"plan_start","plan":"02-review-opus","queue":"review","round":"2"}
+{"at":"2026-11-29T17:05:56Z","event":"plan_end","plan":"02-conformance-opus","queue":"review","rc":"0","round":"2"}
+{"at":"2026-11-29T17:05:56Z","event":"plan_end","plan":"02-review-opus","queue":"review","rc":"0","verdict":"clean","head":"ff1d5bc4a4dcf9132d21f08c3af621f39dde1bdb","round":"2"}
+{"at":"2026-11-29T17:05:57Z","event":"audit_end","plan":"02-audit-opus","verdict":"clean","head":"ff1d5bc4a4dcf9132d21f08c3af621f39dde1bdb","round":"2"}
+{"at":"2026-11-29T17:05:57Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"2"}
+{"at":"2026-11-29T17:06:12Z","event":"pr_opened","rc":"0","url":"https://github.com/ssdesai/agentTooling/pull/192","round":"2"}
+{"at":"2026-11-30T01:10:13Z","event":"pass_start","queue":"review","round":"3"}
+{"at":"2026-11-30T01:10:13Z","event":"plan_start","plan":"03-audit-opus","queue":"review","round":"3"}
+{"at":"2026-11-30T01:12:06Z","event":"check_end","plan":"03-audit-opus","head":"0acae8f91483e3851542b5bbb417238e4ca67afe","base":"14038dd64c8a156f9e8608526f7ac246ea324a13","tree":"602577953 2774","report":"1854136592 5772","round":"3"}
+{"at":"2026-11-30T01:12:06Z","event":"plan_start","plan":"03-conformance-opus","queue":"review","round":"3"}
+{"at":"2026-11-30T01:12:19Z","event":"check_end","plan":"03-conformance-opus","head":"0acae8f91483e3851542b5bbb417238e4ca67afe","base":"14038dd64c8a156f9e8608526f7ac246ea324a13","round":"3"}
+{"at":"2026-11-30T01:12:19Z","event":"plan_end","plan":"03-audit-opus","queue":"review","rc":"0","round":"3"}
+{"at":"2026-11-30T01:12:19Z","event":"plan_start","plan":"03-review-opus","queue":"review","round":"3"}
+{"at":"2026-11-30T01:13:16Z","event":"plan_end","plan":"03-conformance-opus","queue":"review","rc":"0","round":"3"}
+{"at":"2026-11-30T01:13:16Z","event":"plan_end","plan":"03-review-opus","queue":"review","rc":"0","verdict":"clean","head":"e5e606374d71559eecacc2dfad4cbff1af8bff6c","round":"3"}
+{"at":"2026-11-30T01:13:17Z","event":"audit_end","plan":"03-audit-opus","verdict":"clean","head":"e5e606374d71559eecacc2dfad4cbff1af8bff6c","round":"3"}
+{"at":"2026-11-30T01:13:17Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"3"}
+{"at":"2026-11-30T01:13:31Z","event":"pr_opened","rc":"0","url":"https://github.com/ssdesai/agentTooling/pull/192","round":"3"}

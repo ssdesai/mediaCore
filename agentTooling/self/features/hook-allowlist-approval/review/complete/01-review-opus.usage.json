@@ -1,0 +1,74 @@
+{
+  "plan": "01-review-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "8d62b719-4fa4-4d44-86a6-59ded7a85aed",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 24,
+  "duration_ms": 183971,
+  "total_cost_usd": 1.5442517,
+  "usage": {
+    "input_tokens": 33,
+    "cache_creation_input_tokens": 103390,
+    "cache_read_input_tokens": 1691386,
+    "output_tokens": 18894
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 8330,
+      "outputTokens": 19,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0008425,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 33,
+      "outputTokens": 18894,
+      "cacheReadInputTokens": 1691386,
+      "cacheCreationInputTokens": 103390,
+      "webSearchRequests": 0,
+      "costUSD": 1.5434092,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 9989,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 103390,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 3,
+  "tool_counts": {
+    "Bash": 10,
+    "Edit": 3,
+    "Read": 9,
+    "Write": 1
+  },
+  "files_edited": [
+    "hooks/README.md",
+    "hooks/allow-repo-commands.sh",
+    "self/review-report.md"
+  ],
+  "edit_count": 4,
+  "attempts": [
+    {
+      "session_id": "8d62b719-4fa4-4d44-86a6-59ded7a85aed",
+      "outcome": "complete",
+      "total_cost_usd": 1.5442517,
+      "num_turns": 24,
+      "duration_ms": 183971
+    }
+  ]
+}

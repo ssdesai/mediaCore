@@ -1,0 +1,12 @@
+write: /tmp/plan-capture.XDJXEd/scratch/setup.sh
+write: /tmp/plan-capture.XDJXEd/scratch/cases.sh
+edit: /tmp/plan-capture.XDJXEd/scratch/cases.sh
+write: /tmp/plan-capture.XDJXEd/scratch/base-route.sh
+write: /tmp/plan-capture.XDJXEd/scratch/hookrun.sh
+write: /tmp/plan-capture.XDJXEd/scratch/start.sh
+write: /tmp/plan-capture.XDJXEd/scratch/pin.sh
+write: /tmp/plan-capture.XDJXEd/scratch/basepin.sh
+write: /tmp/plan-capture.XDJXEd/scratch/gate.sh
+edit: /tmp/plan-capture.XDJXEd/scratch/gate.sh
+edit: /tmp/plan-capture.XDJXEd/scratch/gate.sh
+write: /home/user/agentTooling/self/features/start-light-path/audit-report.md

@@ -11,7 +11,9 @@ these literals.
 What is here: where the orchestration records live and what they are called, the fence keys
 that make a record a role or a coordinator record, the orchestrator ledger's name, the slug
 pattern, how git marks a checkout, the two refusal texts `orchestration-start.sh` and
-`analysis/roots.py` both give, and the go-ahead token roots.py's CLI prints to the start.
+`analysis/roots.py` both give, the go-ahead token roots.py's CLI prints to the start, and how
+a repo's name is read from an origin url or a path and normalized when a record is classified
+(`repo_display_name`, `record_repo_key`: string work only).
 
 The shell reads these through the command line, one value per line in the order asked:
 
@@ -46,6 +48,11 @@ KIND_KEY = "kind"
 KIND_COORDINATOR = "coordinator"
 FEATURES_KEY = "features"
 FEATURE_REPO_KEY = "repo"
+# A repo's NAME, as a brief header's `feature: <repo>/<slug>` and a record's `features[].repo`
+# carry it: the last segment of an origin url or a path, split at either separator, without the
+# url's `.git` suffix — the same three characters as git's own entry, so bound to it
+REPO_URL_SEPARATORS = ("/", ":")
+REPO_URL_SUFFIX = GIT_ENTRY
 # A features[] entry: its keys in the order they are written, and the two an orchestrator's
 # `add-feature` fills and a coordinator record never does
 FEATURE_BRANCH_KEY = "branch"
@@ -81,6 +88,29 @@ ROOTS_CLI_GO_AHEAD = "ok"
 USAGE_RC = 2
 OK_RC = 0
 TUPLE_SEPARATOR = " "
+
+
+def repo_display_name(identity):
+    """The repo name an origin url or a checkout path carries: its last segment, split at
+    either of REPO_URL_SEPARATORS, without REPO_URL_SUFFIX — `musicMap` from
+    `https://github.com/ssdesai/musicMap.git`, and a bare name is itself. The one definition
+    `capture_planning.repo_display_name` (the brief header's repo half) and the record
+    classifier both use (self/features/orchestration-classifier-gaps/)."""
+    tail = identity.rstrip(REPO_URL_SEPARATORS[0])
+    for separator in REPO_URL_SEPARATORS:
+        tail = tail.rsplit(separator, 1)[-1]
+    return tail[:-len(REPO_URL_SUFFIX)] if tail.endswith(REPO_URL_SUFFIX) else tail
+
+
+def record_repo_key(repo):
+    """What a record's `features[].repo`, and a repo's home name, are compared by when a
+    vendored record is classified: `repo_display_name` of it with surrounding whitespace
+    stripped, case-folded — so ` consumer`, `consumer.git`, `Consumer` and an origin url of it
+    are one repo. None for a value that is no string: such an entry names no repo, and a
+    record holding one cannot be classified."""
+    if not isinstance(repo, str):
+        return None
+    return repo_display_name(repo.strip()).strip().casefold()
 
 
 def is_words(value):

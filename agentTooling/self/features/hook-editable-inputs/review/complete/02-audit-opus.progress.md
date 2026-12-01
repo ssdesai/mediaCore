@@ -1,0 +1,9 @@
+write: /tmp/plan-capture.SCsO98/scratch/setup.sh
+write: /tmp/plan-capture.SCsO98/scratch/run.py
+write: /tmp/plan-capture.SCsO98/scratch/cases1.json
+write: /tmp/plan-capture.SCsO98/scratch/cases2.json
+write: /tmp/plan-capture.SCsO98/scratch/sigtest.sh
+write: /tmp/plan-capture.SCsO98/scratch/cases3.json
+write: /tmp/plan-capture.SCsO98/scratch/cases4.json
+write: /tmp/plan-capture.SCsO98/scratch/ctest.sh
+write: /home/user/agenttooling/self/features/hook-editable-inputs/audit-report.md

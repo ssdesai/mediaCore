@@ -12,6 +12,8 @@ Every feature this repo works on gets one directory here, named by its slug:
       verify/{incomplete,inprogress,complete,failed}/   post-build verification plans (Bash enabled)
       review/{incomplete,inprogress,complete,failed}/   post-verify diff review (Bash enabled)
       interactive/       bash-heavy steps run by hand, belonging to THIS feature
+      OWNER_BRIEF.md     the owner's request, copied by feature-start.sh --owner-brief; ends with its Scope section
+      rulings.md         the owner's later rulings on its items, recorded by the coordinator, committed alone as `<slug>: rulings`
       NOTES.md           the architect's or implementer's rulings, deviations and resume commands
       CHECKPOINT.md      direct features only: the implementer's slice list and state, for a resume
       routing.json       the router session that started this feature, written by feature-start.sh
