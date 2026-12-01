@@ -77,7 +77,8 @@
     ],
     "ask": [
       "Edit(**/agentTooling/**)",
-      "Edit(**/plans/orchestrations/**)"
+      "Edit(**/plans/orchestrations/**)",
+      "Edit(**/plans/features/*/rulings.md)"
     ]
   },
   "sandbox": {

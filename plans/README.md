@@ -21,7 +21,8 @@ to the machinery is made once and pulled everywhere.
   `manifest.py --orchestration <slug>`; each feature's `report` path is relative to this
   repo's root. See `../agentTooling/LIFECYCLE.md` → "Orchestration records". Absent until
   the repo starts one. A record of this repo's own left at the old place,
-  `agentTooling/self/orchestrations/<slug>` (its last fence lists a feature of this repo), is
+  `agentTooling/self/orchestrations/<slug>` (some fence lists a feature of this repo and none
+  an agentTooling one), is
   moved with
   `git mv agentTooling/self/orchestrations/<slug> plans/orchestrations/<slug>`; the other
   records there are agentTooling's own, shipped with the subtree, and stay.
@@ -87,7 +88,15 @@ to the machinery is made once and pulled everywhere.
     branch and pushed them — which is why the flag is safe without a required status
     check, and why a version-3 copy, whose open path requested the merge itself, is worth
     hand-merging (`../agentTooling/README.md` → "Adopting rounds and the close"). Unset,
-    it says so and exits 0.
+    it says so and exits 0. **The close never asks the forge to merge a PR that waits for
+    the owner**: for one whose `## Needs your decision` section lists the audit's open
+    findings, ruled items or a deviation the reviewer classed `[decide]` or left untagged —
+    the PRs titled `[deviations]`; notes hold nothing — it does not call
+    this entry point at all and prints a `skip` line saying why, so `PR_AUTO_MERGE=1`
+    merges only unmarked PRs. That hold is `feature-close.sh`'s and needs nothing from this
+    script, whatever its version. A person or a session can still merge a marked PR by
+    hand; the harness only never does so itself (`../agentTooling/LIFECYCLE.md` → "6.
+    Close", item 4).
 
   It lives here rather than in the shared harness because talking to a forge is
   forge-specific (`gh`, `glab`, `tea`) and the harness must not pin every repo to one
