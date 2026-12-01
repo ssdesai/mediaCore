@@ -1,39 +1,62 @@
-# <Feature title>
+# Propagate agentTooling up to PR #205
 
-<One paragraph: what this feature delivers and why the work exists. No plan-level
-detail — that's what the table below is for.>
+Goal: propagate agentTooling up to PR 205. This pulls agentTooling `main` at split
+`fe4721842519a6a106fa23050ac164a690e18334` (the merge of PR #205, `pr-sh-v9`) into
+mediaCore's vendored `agentTooling/` with `agentTooling/update.sh`. That is a `git subtree
+pull --squash` from the previous split `b9b7f2d4` (PR #175, the `pull-agenttooling-pr173`
+round), followed by `sync-plans.sh`. The range brings agentTooling PRs #176–#205:
+
+- #176 and #178, committed straight to `main`;
+- the merges of #177, #179–#195 and #197–#205.
+
+#196 is an orchestration record that is still open, so it is not on `main`. The chain line
+read `intact` and the pull merged with no conflict (merge `302c1066`, squash `dbafaba9`).
+
+The pull must leave:
+- `agentTooling/` byte-for-byte upstream's tree at `fe472184`, with no local edit;
+- the trailer chain intact;
+- `plans/` and the `.claude/settings.json` wiring in sync (`sync-plans.sh --check` clean);
+- `src/`, `tests/`, `scripts/` and `fixtures/` untouched.
+
+The sync regenerated five `plans/` stubs and added one Edit ask rule
+(`Edit(**/plans/features/*/rulings.md)`) to `.claude/settings.json`. It reported two `DRIFT`
+lines, which are hand-merged in the repo-owned files:
+
+- **`plans/gate.sh` 3 → 4** (`agentTooling/README.md` → "Adopting gate.sh version 4").
+  - The template's fixed parts are taken: failure lines in a failing section, clean
+    interruption with process-group stops and an orphan guard, and the swept `.tmp` resume
+    record.
+  - The REPO-SPECIFIC toolchain and checks blocks are kept unchanged.
+  - `FAILURE_MARKERS` is pytest's `("FAILED" "ERROR")`.
+  - The new reset block is filled in as empty on purpose. The checks leave no database,
+    server, port or lock file behind, and `fixtures/its-saxy/` is tracked, so it is an
+    input that "fixture idempotent" judges.
+- **`plans/pr.sh` 8 → 9** (`agentTooling/README.md` → "Adopting pr.sh version 9"). The copy
+  had no customisation, so it now matches the template byte for byte:
+  - `CONFORMANCE_PYTHON=(python3 -I -B)` is used on both `conformance.py` calls;
+  - the push refspec is written out as `refs/heads/<b>:refs/heads/<b>`;
+  - the comments and the `mark` line use the "Needs your decision" wording.
+
+`plans/PROJECT_FACTS.md` records the gate's markers and why its reset block is empty. The
+gate (`plans/gate.sh`) must stay green. The pull changes `hooks/`, so it also gets the
+security audit.
 
 ## Plans
 
+A hand build: the coordinator ran the pull and the hand-merges itself, so there are no build
+or verify plans.
+
 | Plan | What it does |
 |---|---|
-| `auto/incomplete/NN-description-MODEL.md` | <one line> |
-| `verify/incomplete/NN-verify-MODEL.md` | <one line> |
-| `review/incomplete/NN-review-opus.md` | <one line> |
-
-## Levels
-
-| Level | Plans | Sentinel | Level-verify | Must be green |
-|---|---|---|---|---|
-| <1> | <NN-NN> | `NN-gate.md` | `NN-level-*-MODEL.md` or — | <gate sections> |
-
-Delete this section when the batch has a single level.
-
-## Contracts across levels
-
-| Value / identifier | Produced by (plan, file:line) | Consumed by (plan, file:line) | Fixture | Asserted by |
-|---|---|---|---|---|
-| <name> | <NN, path:line> | <NN, path:line> | `tests/fixtures/contracts/<name>.json` or — | <producer test> / <consumer test> |
-
-An allowed-actions contract (state × action) is one row per cell, not one row. A row
-whose Fixture is `—` needs a reason in the Deliberately-excluded list below.
-
-Delete this section when the batch has a single level.
-
+| `review/incomplete/01-review-opus.md` | Round 1 review of the pull: prefix diff equals upstream, the two hand-merges, `--check` clean, gate green |
 
 ## Deliberately excluded
 
-- <Something that looked in-scope but isn't — and why.>
+- Any edit under `agentTooling/`. The next pull would overwrite it, and fixes go upstream.
+- Any change under `src/`, `tests/`, `scripts/` or `fixtures/`: the pull touches none of
+  them.
+- Pulling again if agentTooling `main` moves past `fe472184` during the review. The next
+  propagation brings that.
 
 ## Machine-readable
 
