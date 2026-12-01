@@ -45,7 +45,7 @@ that would never run, a reordered list — each of which left the gate green whi
 and is GUARDED (`SELF_HOOK_COMMAND`), as is the SessionStart command, which also passes
 `--self` (`SELF_SESSION_COMMAND`: the orientation only, since that checkout has no
 `plans/cloud-setup.sh`), and the policy ask rule is spelled for a checkout whose `hooks/`
-is at the root. Nothing else is generated: no `.claude/settings.local.json`, which is
+is at the root, the rulings ask rule for its `self/features/`. Nothing else is generated: no `.claude/settings.local.json`, which is
 Claude Code's own per-user file (git-ignored).
 
 It is tracked because a fresh clone — every new cloud container — must have the hook and
@@ -85,6 +85,16 @@ there is no terminal to answer it, so it is refused. That is exactly the policy 
 a human may edit the policy, an unattended executor may not — where a deny refused
 everyone and a silence let the runners through. Under `bypassPermissions` an ask does not
 fire at all; the runners launch with `acceptEdits`, never bypass (`hooks/README.md`).
+
+A feature's `rulings.md` is an ask rule too, in both layouts
+(`Edit(**/plans/features/*/rulings.md)`; under `--self`
+`Edit(**/self/features/*/rulings.md)`): a row in it stops the close refusing on an owned
+item, so an unattended executor must not write one and an attended session is prompted
+(self/features/owner-brief-scope/, round 2). The same limits hold — no ask under
+`bypassPermissions`, and no Edit rule sees a subprocess write (the PreToolUse hook hands a
+Bash line that names the file to the human; one that does not name it is seen by nothing)
+— which is why the close also lists every ruled item in the PR with the commit that last
+wrote the file.
 
 The `Bash` rules are the visible half of `LIFECYCLE.md` rule 2 — agents never create or
 destroy branches and worktrees, and never rewrite history. They are prefix rules (and one
@@ -221,6 +231,32 @@ POLICY_ASK_RULES = ("Edit(**/agentTooling/**)",
 RETIRED_EDIT_ASK_RULES = ("Edit(**/agentTooling/hooks/**)",
                           "Edit(**/agentTooling/%s/**)" % shared_rules.ORCHESTRATIONS_SELF_REL)
 SELF_POLICY_ASK_RULES = ("Edit(**/hooks/**)", "Edit(/hooks/**)")
+# A feature's owner rulings, `<features>/<slug>/rulings.md`, asked about in BOTH layouts
+# (self/features/owner-brief-scope/, round 2; the owner's ruling of 2026-11-21, "Visible + ask
+# rule"; LIFECYCLE.md → "The owner's brief and the conformance check", rule 6). A row in that
+# file stops feature-close.sh refusing on an owned item the review or the conformance check
+# found unfinished, so writing it is the owner's act, relayed by the feature's coordinator: a
+# headless `claude -p` executor cannot answer an ask and is refused, and an attended session
+# is prompted — a delegate's Edit included, so the human sees the ruling before it is
+# recorded. `*` is one path segment, the slug. The file name is plan-runner-roots.sh's
+# OWNER_RULINGS_NAME and the two directories its resolve_roots FEATURES_LABELs, which this
+# file cannot import; self/tests/owner-brief-scope.sh W1 holds the three together.
+# What the rule does NOT do, stated where it is written: under `bypassPermissions` an ask
+# never fires, and a subprocess that opens the file itself (a script, `cp`, `git apply`) is
+# seen by no Edit rule. Where the hook is wired, a Bash line that NAMES the file and is no
+# approved read is answered `ask`, or `deny` under a headless runner (allow-repo-commands.sh,
+# names_protected_path; README.md → "The contract" G8); a write that does not name it — a
+# script, a path built at run time — is still seen by nothing. That residual risk is accepted
+# by the owner and made visible instead
+# of hidden: the close lists every ruled item in the PR with the conformance check's own
+# answer and the commit that last wrote the file. A consumer's vendored
+# `agentTooling/self/features/*/rulings.md` is already under the tree-wide rule above.
+OWNER_RULINGS_NAME = "rulings.md"
+FEATURES_CONSUMER_REL = "plans/features"
+FEATURES_SELF_REL = "self/features"
+RULINGS_ASK_RULE = "Edit(**/%s/*/%s)"
+RULINGS_ASK_RULES = (RULINGS_ASK_RULE % (FEATURES_CONSUMER_REL, OWNER_RULINGS_NAME),)
+SELF_RULINGS_ASK_RULES = (RULINGS_ASK_RULE % (FEATURES_SELF_REL, OWNER_RULINGS_NAME),)
 
 # The OS sandbox (Claude Code's `sandbox` settings key; Seatbelt on macOS, bubblewrap on
 # Linux): the boundary under every Bash subprocess, which the permission rules above
@@ -333,8 +369,11 @@ def hook_command(self_mode):
 
 def edit_ask_rules(self_mode):
     """The `hooks/` rule under `--self`; for a consumer the vendored-tree rule and the
-    orchestration-records rule."""
-    return SELF_POLICY_ASK_RULES if self_mode else POLICY_ASK_RULES
+    orchestration-records rule. Then, in both, the rule on a feature's `rulings.md`, spelled
+    for that layout's features directory."""
+    if self_mode:
+        return SELF_POLICY_ASK_RULES + SELF_RULINGS_ASK_RULES
+    return POLICY_ASK_RULES + RULINGS_ASK_RULES
 
 
 def entry_for_hook(self_mode, matcher):
@@ -750,8 +789,8 @@ def main():
     if not any(gaps):
         return report(
             STATUS_IN_SYNC if args.check else STATUS_KEPT,
-            "%s (%s hook, %s %s hook, Edit and Bash deny rules, the vendored-tree and "
-            "orchestration-records ask rules and the sandbox block present)"
+            "%s (%s hook, %s %s hook, Edit and Bash deny rules, the vendored-tree, "
+            "orchestration-records and owner-rulings ask rules and the sandbox block present)"
             % (SETTINGS_REL, HOOK_MARKER, SESSION_MARKER, SESSION_EVENT),
         )
 

@@ -1,0 +1,150 @@
+{
+  "slug": "owner-decisions-section",
+  "captured_at": "2026-11-22T02:40:45.641959+00:00",
+  "manifest_branches": [
+    "claude/owner-decisions-section"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "2cb57427-af21-5070-8d90-c9058a4a7492",
+      "git_branch": "claude/owner-decisions-section",
+      "selected_by": "branch",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-11-21",
+      "started_at": "2026-11-21T23:10:52.936000+00:00",
+      "ended_at": "2026-11-22T02:40:43.373000+00:00",
+      "duration_s": 12590
+    }
+  ],
+  "subagents": [
+    {
+      "agent_id": "a097e49eedf2ba031",
+      "parent_session_id": "2cb57427-af21-5070-8d90-c9058a4a7492",
+      "date": "2026-11-22",
+      "started_at": "2026-11-22T01:58:20.693000+00:00",
+      "ended_at": "2026-11-22T02:33:33.521000+00:00",
+      "duration_s": 2112,
+      "selected_by": "parent",
+      "cross_repo": false
+    },
+    {
+      "agent_id": "adf7d23e7610d8541",
+      "parent_session_id": "2cb57427-af21-5070-8d90-c9058a4a7492",
+      "date": "2026-11-21",
+      "started_at": "2026-11-21T23:39:00.191000+00:00",
+      "ended_at": "2026-11-22T01:20:23.361000+00:00",
+      "duration_s": 6083,
+      "selected_by": "parent",
+      "cross_repo": false
+    }
+  ],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "35d66c50-829d-4bc0-9a1a-2152254e25e2",
+    "3ba37a3e-d712-4518-8192-85e6273b8a03",
+    "6d4c1789-dcae-43b0-8a1a-ec7f77029e08",
+    "7e4a9520-03af-4747-a67f-8f2fa6335553",
+    "b31b0420-8120-4497-bcb2-28f52c04e65c",
+    "f835acb4-6b17-4a5f-8925-83a0f51619e5"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "2cb57427-af21-5070-8d90-c9058a4a7492",
+      "agent_id": null,
+      "model": "claude-opus-5-5",
+      "is_sidechain": false,
+      "date": "2026-11-21",
+      "duration_s": 12590,
+      "tokens": {
+        "input": 148,
+        "output": 22556,
+        "cache_read": 8003818,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 162465
+      },
+      "cost_usd": 3.3521956,
+      "rates_applied": {
+        "model": "claude-opus-5-5",
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_creation_5m": 5,
+        "cache_creation_1h": 8,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "manual"
+      }
+    },
+    {
+      "session_id": "2cb57427-af21-5070-8d90-c9058a4a7492",
+      "agent_id": "a097e49eedf2ba031",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-22",
+      "duration_s": 2112,
+      "tokens": {
+        "input": 52,
+        "output": 37381,
+        "cache_read": 3332743,
+        "cache_creation_5m": 347730,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 5.6395045999999995,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    },
+    {
+      "session_id": "2cb57427-af21-5070-8d90-c9058a4a7492",
+      "agent_id": "adf7d23e7610d8541",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-21",
+      "duration_s": 6083,
+      "tokens": {
+        "input": 138,
+        "output": 142794,
+        "cache_read": 19750786,
+        "cache_creation_5m": 1532720,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 24.9902212,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 3.3521956,
+    "sidechain": 30.6297258,
+    "subagents": 30.6297258,
+    "total": 33.9819214,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 12590,
+    "subagents": 8195,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

@@ -1,0 +1,78 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "a577e8f7-18c2-45c6-9cae-366a4d6a9f8b",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 24,
+  "duration_ms": 195718,
+  "total_cost_usd": 1.1718912,
+  "usage": {
+    "input_tokens": 37,
+    "cache_creation_input_tokens": 67224,
+    "cache_read_input_tokens": 1350965,
+    "output_tokens": 18157
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6072,
+      "outputTokens": 22,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006182000000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 37,
+      "outputTokens": 18157,
+      "cacheReadInputTokens": 1350965,
+      "cacheCreationInputTokens": 67224,
+      "webSearchRequests": 0,
+      "costUSD": 1.1712729999999998,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 5120,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 67224,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 14,
+    "Edit": 1,
+    "Read": 1,
+    "Write": 7
+  },
+  "files_edited": [
+    "/tmp/plan-capture.BLgyBf/scratch/diffhook.py",
+    "/tmp/plan-capture.BLgyBf/scratch/one.py",
+    "/tmp/plan-capture.BLgyBf/scratch/probe.py",
+    "/tmp/plan-capture.BLgyBf/scratch/setup.sh",
+    "/tmp/plan-capture.BLgyBf/scratch/shells.sh",
+    "/tmp/plan-capture.BLgyBf/scratch/shells2.sh",
+    "self/features/hook-simple-reader/audit-report.md"
+  ],
+  "edit_count": 8,
+  "attempts": [
+    {
+      "session_id": "a577e8f7-18c2-45c6-9cae-366a4d6a9f8b",
+      "outcome": "complete",
+      "total_cost_usd": 1.1718912,
+      "num_turns": 24,
+      "duration_ms": 195718
+    }
+  ]
+}

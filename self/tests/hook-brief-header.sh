@@ -43,7 +43,7 @@ import json, os, shutil, subprocess, sys
 
 AT, TMP = sys.argv[1], sys.argv[2]
 HOOK_FILES = ("allow-repo-commands.sh", "policy.py", "env_profile.py", "orchestrator_role.py",
-              "shared_rules.py", "brief_header.py")
+              "shared_rules.py", "brief_header.py", "simple_line.py")
 HOOK_NAME = "allow-repo-commands.sh"
 RECORD_REL = "self/orchestrations/wave/README.md"
 SESSION_S = "5e5e5e5e-0000-0000-0000-000000000001"

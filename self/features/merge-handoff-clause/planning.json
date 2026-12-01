@@ -1,0 +1,71 @@
+{
+  "slug": "merge-handoff-clause",
+  "captured_at": "2026-12-01T13:09:46.490105+00:00",
+  "manifest_branches": [
+    "claude/merge-handoff-clause"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "1d572edd-8666-54b8-a315-79da68b84863",
+      "git_branch": "claude/merge-handoff-clause",
+      "selected_by": "pinned",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-12-01",
+      "started_at": "2026-12-01T12:28:36.187000+00:00",
+      "ended_at": "2026-12-01T13:09:44.698000+00:00",
+      "duration_s": 2468
+    }
+  ],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "336cae5a-595a-4076-9c99-9cd2f4dafc5e",
+    "72dd16be-4dd3-4447-adff-46f6472c0466"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "1d572edd-8666-54b8-a315-79da68b84863",
+      "agent_id": null,
+      "model": "claude-sonnet-5-5",
+      "is_sidechain": false,
+      "date": "2026-12-01",
+      "duration_s": 2468,
+      "tokens": {
+        "input": 62,
+        "output": 6975,
+        "cache_read": 2720323,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 96617
+      },
+      "cost_usd": 0.7283743,
+      "rates_applied": {
+        "model": "claude-sonnet-5-5",
+        "input": 2,
+        "output": 10,
+        "cache_read": 0.1,
+        "cache_creation_5m": 2.5,
+        "cache_creation_1h": 4,
+        "tier": "standard",
+        "from": "2026-10-13",
+        "source": "litellm"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 0.7283743,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 0.7283743,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 2468,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

@@ -215,22 +215,22 @@ check "... under the same band heading as the cell lines, which kept their own l
 
 echo "-- program rows stay out of the cell sections"
 check "the runs table holds the two cell rows and neither program branch" \
-  "[[ \$(section '$CELL_RUNS_HEADING' | grep -c '^| $FIXTURE | ') -eq 2 ]] && ! section '$CELL_RUNS_HEADING' | grep -qF -e '$BRANCH_BEFORE' -e '$BRANCH_AFTER'"
+  "[[ \$(section '$CELL_RUNS_HEADING' | grep -c '^| $FIXTURE | ') -eq 2 ]] && ! section '$CELL_RUNS_HEADING' | grep >/dev/null -F -e '$BRANCH_BEFORE' -e '$BRANCH_AFTER'"
 check "no cell comparison names the program, an orchestrator or a group figure" \
-  "! grep -F -e '$CELL_LINE_PREFIX' '$SCORECARD_MD' | grep -qF -e '$PROGRAM' -e orchestrator"
+  "! grep -F -e '$CELL_LINE_PREFIX' '$SCORECARD_MD' | grep >/dev/null -F -e '$PROGRAM' -e orchestrator"
 check "no Per cell section (every cell ran once)" "! grep -q '^## Per cell' '$SCORECARD_MD'"
 
 echo "-- interventions, failures and gate counts"
 check "a program's own intervention is listed under its branch" \
-  "section '$INTERVENTIONS_HEADING' | grep -qF '\`$BRANCH_AFTER\` 2026-10-30T12:00:00Z: orchestrator resumed after a restart'"
+  "section '$INTERVENTIONS_HEADING' | grep >/dev/null -F '\`$BRANCH_AFTER\` 2026-10-30T12:00:00Z: orchestrator resumed after a restart'"
 check "a feature whose method failed is listed under its own branch" \
-  "section '$INTERVENTIONS_HEADING' | grep -qF '\`fx2Pr1After\`: the method did not reach an open PR.'"
+  "section '$INTERVENTIONS_HEADING' | grep >/dev/null -F '\`fx2Pr1After\`: the method did not reach an open PR.'"
 check "a feature whose dependency is not satisfied is listed" \
-  "section '$INTERVENTIONS_HEADING' | grep -qF '\`fx2Pr1After\`: its branch does not contain the previous feature'"
+  "section '$INTERVENTIONS_HEADING' | grep >/dev/null -F '\`fx2Pr1After\`: its branch does not contain the previous feature'"
 check "a failing cell still lists its accept lines (cell notes unchanged)" \
-  "section '$INTERVENTIONS_HEADING' | grep -qF '\`fBBefore\` accept: FAIL export drops the header row'"
+  "section '$INTERVENTIONS_HEADING' | grep >/dev/null -F '\`fBBefore\` accept: FAIL export drops the header row'"
 check "each feature's gate count at green joins the gate-counts table" \
-  "section '$GATE_HEADING' | grep -qF '| \`fx1Pr1Before\` | — | 50 pass |' && section '$GATE_HEADING' | grep -qF '| \`fx2Pr1After\` | — | 12 pass, 3 fail |'"
+  "section '$GATE_HEADING' | grep >/dev/null -F '| \`fx1Pr1Before\` | — | 50 pass |' && section '$GATE_HEADING' | grep >/dev/null -F '| \`fx2Pr1After\` | — | 12 pass, 3 fail |'"
 
 # ── A re-run of arm before: means and spread ──
 echo ""
@@ -240,7 +240,7 @@ render
 check "scorecard.py renders" "(( $? == 0 ))"
 check "a Per program cell block appears" "grep -qxF '$PER_PROGRAM_CELL_HEADING' '$SCORECARD_MD'"
 check "... with arm $ARM_BEFORE's two runs, mean to green \$24.00, spread \$0.00, mean overhead 20.0%" \
-  "section '$PER_PROGRAM_CELL_HEADING' | grep -qF '| $PROGRAM | $ARM_BEFORE | 2 | \$24.00 | \$0.00 | 20.0% | 2 | 2 |'"
+  "section '$PER_PROGRAM_CELL_HEADING' | grep >/dev/null -F '| $PROGRAM | $ARM_BEFORE | 2 | \$24.00 | \$0.00 | 20.0% | 2 | 2 |'"
 check "the repeat's own table is headed with its number" "grep -qxF '### $PROGRAM · arm $ARM_BEFORE #2' '$SCORECARD_MD'"
 check "the comparison line uses the repeats' means (identical here) and is still marked n=1, for arm $ARM_AFTER has one run" \
   "grep -qxF -e '$PROGRAM_LINE' '$SCORECARD_MD'"

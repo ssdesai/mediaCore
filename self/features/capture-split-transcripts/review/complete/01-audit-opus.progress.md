@@ -1,0 +1,14 @@
+write: /tmp/plan-capture.t0GLMC/scratch/build.sh
+write: /tmp/plan-capture.t0GLMC/scratch/drive.py
+edit: /tmp/plan-capture.t0GLMC/scratch/drive.py
+write: /tmp/plan-capture.t0GLMC/scratch/one.py
+edit: /tmp/plan-capture.t0GLMC/scratch/drive.py
+edit: /tmp/plan-capture.t0GLMC/scratch/one.py
+edit: /tmp/plan-capture.t0GLMC/scratch/one.py
+edit: /tmp/plan-capture.t0GLMC/scratch/drive.py
+write: /tmp/plan-capture.t0GLMC/scratch/listing.py
+edit: /tmp/plan-capture.t0GLMC/scratch/listing.py
+write: /tmp/plan-capture.t0GLMC/scratch/traverse.py
+write: /tmp/plan-capture.t0GLMC/scratch/orch.py
+edit: /tmp/plan-capture.t0GLMC/scratch/orch.py
+write: /home/user/agentTooling/self/features/capture-split-transcripts/audit-report.md

@@ -1,0 +1,75 @@
+{
+  "plan": "03-review-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "899285f9-a394-45b6-bdb0-0c9e80176972",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 20,
+  "duration_ms": 101424,
+  "total_cost_usd": 0.8068728000000001,
+  "usage": {
+    "input_tokens": 26,
+    "cache_creation_input_tokens": 54970,
+    "cache_read_input_tokens": 813365,
+    "output_tokens": 10183
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6653,
+      "outputTokens": 21,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006758000000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 26,
+      "outputTokens": 10183,
+      "cacheReadInputTokens": 813365,
+      "cacheCreationInputTokens": 54970,
+      "webSearchRequests": 0,
+      "costUSD": 0.806197,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 3231,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 54970,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 8,
+    "Edit": 4,
+    "Read": 6,
+    "Write": 1
+  },
+  "files_edited": [
+    "LIFECYCLE.md",
+    "self/review-report.md",
+    "self/tests/README.md",
+    "self/tests/capture-guard.sh"
+  ],
+  "edit_count": 5,
+  "attempts": [
+    {
+      "session_id": "899285f9-a394-45b6-bdb0-0c9e80176972",
+      "outcome": "complete",
+      "total_cost_usd": 0.8068728000000001,
+      "num_turns": 20,
+      "duration_ms": 101424
+    }
+  ]
+}

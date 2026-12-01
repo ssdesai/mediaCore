@@ -1,0 +1,212 @@
+{
+  "slug": "hook-simple-reader",
+  "generated_at": "2026-11-24T02:55:27.614447+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 0.0,
+    "build": 0.0,
+    "verify": 0.0,
+    "review": 2.5348441000000004,
+    "total": 2.5348441000000004,
+    "planning_pct": 0.0,
+    "build_pct": 0.0,
+    "verify_pct": 0.0,
+    "review_pct": 100.0,
+    "cost_per_plan": 0.6337110250000001,
+    "cost_per_file": 0.42247401666666673,
+    "total_is_partial": true,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [
+      "01-audit-opus",
+      "01-conformance-opus"
+    ],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 0,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 0,
+    "build_s": 0.0,
+    "verify_s": 0.0,
+    "review_s": 299.08399999999995,
+    "executor_s": 299.08399999999995,
+    "total_s": 299.08399999999995,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-24T01:29:25+00:00",
+      "last_at": "2026-11-24T02:55:26+00:00",
+      "batch_span_s": 5161.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 1295.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 2288.0,
+      "plan_runs": 6,
+      "pr_opened_at": "2026-11-24T02:55:26+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/184"
+    },
+    "tests_s": null,
+    "direct_build_s": 116.0,
+    "gate_s": 1764.0
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 1.2967444,
+      "review_min": 3.2080166666666665,
+      "review_plan": "01-review-opus",
+      "verdict": "escalated",
+      "escalations_file": "escalations/01-review-opus.md"
+    },
+    {
+      "round": 2,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 1.2380997000000002,
+      "review_min": 1.7767166666666667,
+      "review_plan": "02-review-sonnet",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 0.0
+  },
+  "cold_start_tax_tokens": 192708,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 2,
+      "total_turns": 40,
+      "total_cost_usd": 1.9864019,
+      "total_duration_s": 287.972,
+      "flags": []
+    },
+    {
+      "model": "sonnet",
+      "plan_count": 2,
+      "total_turns": 2,
+      "total_cost_usd": 0.5484422,
+      "total_duration_s": 11.112,
+      "flags": [
+        "plan 02-review-sonnet finished in 1 turns on sonnet (< 3, haiku may have sufficed)",
+        "plan 02-conformance-sonnet finished in 1 turns on sonnet (< 3, haiku may have sufficed)"
+      ]
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 2,
+      "files_edited": 2,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "02-review-sonnet",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "02-audit-opus",
+      "edit_count": 5,
+      "files_edited": 4,
+      "churn_ratio": 1.25
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 73,
+      "loc_changed": 76
+    },
+    {
+      "plan": "02-review-sonnet",
+      "plan_md_lines": 48,
+      "loc_changed": 48
+    },
+    {
+      "plan": "02-audit-opus",
+      "plan_md_lines": 164,
+      "loc_changed": 159
+    },
+    {
+      "plan": "02-conformance-sonnet",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    }
+  ],
+  "re_hunting": [
+    {
+      "target": "/home/user/agenttooling/hooks/simple_line.py",
+      "tool": "Read",
+      "plans": [
+        "01-review-opus",
+        "02-audit-opus"
+      ]
+    }
+  ],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.ImOKnf/scratch/probe.sh",
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-review-sonnet",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.sUsDYe/scratch/one.py",
+        "/tmp/plan-capture.sUsDYe/scratch/probe.py",
+        "/tmp/plan-capture.sUsDYe/scratch/setup.sh",
+        "self/features/hook-simple-reader/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.sUsDYe/scratch/probe.py",
+      "earlier_plan": "02-audit-opus",
+      "later_plan": "02-audit-opus",
+      "overlap_chars": 44
+    }
+  ],
+  "warnings": [
+    "usage.json for 01-audit-opus exists but the manifest does not list it in `plans` \u2014 its cost is EXCLUDED from this roll-up; add the stem and re-run",
+    "usage.json for 01-conformance-opus exists but the manifest does not list it in `plans` \u2014 its cost is EXCLUDED from this roll-up; add the stem and re-run",
+    "plan 02-conformance-sonnet has 0 files_edited; excluded from churn ratio"
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

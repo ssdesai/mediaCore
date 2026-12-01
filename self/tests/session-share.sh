@@ -953,7 +953,7 @@ check "19c. a stamped bound that differs is one WARN naming the record and both 
   "grep -q 'WARN: open-cap: planning.json bounded agentTooling/open-co at $PROVISIONAL_TO' \"$TMP/annotate-open-3.txt\" \
      && grep -q 'now stamps $DRIFTED_TO' \"$TMP/annotate-open-3.txt\""
 check "19d. ... naming --recapture as what moves a frozen figure" \
-  "grep 'bounded agentTooling/open-co' \"$TMP/annotate-open-3.txt\" | grep -q -- '--recapture'"
+  "grep 'bounded agentTooling/open-co' \"$TMP/annotate-open-3.txt\" | grep >/dev/null -- '--recapture'"
 check "19e. ... exactly once for the record, not once per claim it holds" \
   "[ \"\$(grep -c 'bounded agentTooling/open-co' \"$TMP/annotate-open-3.txt\")\" = 1 ]"
 
@@ -1032,7 +1032,7 @@ check "21g. share_basis names the one claim the cut used, its own, with its wind
 check "21h. no priced row is divided — there is nobody to divide with" \
   "[ \"\$(field \"$PLANNING_CUT\" \"any('share' in p or 'full_cost_usd' in p for p in d['priced'])\")\" = False ]"
 check "21i. the boundary warning says the stretch past to is not counted here" \
-  "grep 'may span the window boundary' \"$TMP/capture-cut.txt\" | grep -q 'not counted here'"
+  "grep 'may span the window boundary' \"$TMP/capture-cut.txt\" | grep >/dev/null 'not counted here'"
 check "21j. ... and nothing calls a sole claimant's cut a share" \
   "! grep -q 'shared by' \"$TMP/capture-cut.txt\" && ! grep -q 'counted in full' \"$TMP/capture-cut.txt\""
 check "21k. the unclaimed warning names the head apart from the rest, with the set-window-from remedy" \

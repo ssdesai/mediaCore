@@ -5,6 +5,175 @@ the assertion that would catch it, with the feature that raised it. Remove an en
 feature that closes it. Same shape as a consuming repo's `plans/BACKLOG.md`; this one is
 agentTooling's own, for the harness rather than for a product.
 
+- **A start gate re-runs on a tree another session has already gated green.** Every `feature-start.sh` gates the base's tip, so sibling implementers started from the same `main` commit each pay the same full gate (about 10 minutes on humanNetworkMap's 4-core cloud container; two claim-feature implementers spent about 12 of their 30 minutes each in gates). Proposal: the start may skip its base gate when a recorded pass matches a key of (the base commit's tree hash; the gate script's blob; the profile, OS and shell, since a Linux pass says nothing about bash 3.2 on macOS; the setup inputs the tree does not carry, such as the container image or the repo's setup-script version). The record lives where a cloud container's loss does not take it: a git note or ref on the base commit, pushed by the start that ran the gate. Only the start's base gate may reuse a pass; the gate before a review round and the close's gate always run, so a forged or flaky record can at worst make a base failure surface later and be blamed on the feature, never let a red tree merge. Open: (1) writing a note or ref is a push the hook's own-branch rule does not allow, so this is a hook change and brings the security audit; (2) a run with `--no-gate`, or whose report shows a SKIPPED check, is never recorded; (3) a later red run on the same key revokes the record. Cheaper first: the parallel gate, since built (`parallel-gate`): agentTooling's own gate now takes about 6 minutes at 4 checks at a time in a 4-core cloud container, against 21 min 34 s one at a time there. Assertion: two starts from the same base commit in two containers run the base gate once; the second prints the first's record (run, time, key) and goes on; a changed `self/gate.sh` blob, profile or setup version re-runs it; a review round's and the close's gates always run. Raised by humanNetworkMap's research-queue orchestrator, 2026-12-01, after its #406, #408 and #410.
+
+- **A clean round is spent on a branch that is not ready to close.** Two of the close's
+  refusals are learned only at the close, after a clean review, and the fix for each is a
+  commit after the judged head, so it costs a round: (1) `origin/main` has moved, and
+  `feature-sync.sh`'s merge commit needs a gate and a review scoped to the merge; (2) the
+  feature's `README.md` still matches its template (`feature-close.sh`'s `manifest.py
+  check-prose` refusal), and filling it is a commit after the judged head. Nothing in
+  `run-review.sh` checks either, and no doc says to settle both before the review: briefs,
+  the orchestrator's included, say "merge origin/main before the close". humanNetworkMap#414
+  (`undated-summary-label`, a one-file client change) took three clean rounds, two of them
+  for these alone. Fix, cheapest first: (a) `LIFECYCLE.md` and the implementer-facing
+  templates say to sync main and fill the feature README before `run-review.sh`, never
+  between a clean round and the close; (b) `run-review.sh` warns, or refuses, when
+  `origin/main` is not an ancestor of `HEAD` (after a fetch) or `check-prose` names a
+  template section, naming the fix, before it spends a pass; (c) riskier, needs the audit's
+  view: the close accepts after the judged head a merge of `origin/main` that changes no
+  file the feature changed, with the gate re-run on the merged tree, so a moved main costs a
+  gate, not a round. Assertion: a review started with `origin/main` ahead of the base, or
+  with a template README, prints the fix and (under (b)'s refusal) runs no pass; a clean
+  round followed by `feature-sync.sh` whose merge touches no feature file closes without a
+  new round under (c), and one touching a feature file still needs the round. Raised by
+  humanNetworkMap's research-queue orchestrator, 2026-12-01, from #414; the same "before
+  the close" wording is in the lifecycle-gaps-2026-11-29 implementer briefs.
+
+- **A quoted pattern character in a path is judged as a pattern, and its literal is checked
+  only when the pattern matches nothing.** `value_confined` (`hooks/allow-repo-commands.sh`)
+  checks `glob.glob(candidate) or [candidate]`. `cat 'dir/[^i]x'`, with `dir/inner.txt`
+  present and a link literally named `dir/[^i]x` pointing outside the root, is approved:
+  Python's glob matches `inner.txt`, the literal link is never checked, and `cat` opens the
+  link. Same on `main` before `hook-allowlist-approval` (shlex de-quoted the word to the
+  same value), and it needs a planted link. Fix: check the matches and the literal
+  (`glob.glob(candidate) + [candidate]`), or judge a quoted word as its literal alone from
+  `Word.wild`. Assertion: a row in `self/tests/allow-repo-commands.sh` that plants that
+  link and is not approved. Raised by `hook-allowlist-approval`'s review 01, non-blocking.
+
+- **`conformance.py` reads a fence opened inside a list item as running past the item.**
+  `fence_step` reads fences as CommonMark does at the top level (`conformance-parser-hardening`,
+  item 1), but knows no container: a fence opened one to three spaces in under a list item
+  ends, for a renderer, where the item ends — at the next line indented less than the
+  item's content — while the parser keeps it open until a closing run. So a `- note` line,
+  a three-backtick run two spaces in and then a `## Deviations from the brief` line render
+  that heading, while the parser reads it as code. A fence behind a blockquote marker the
+  parser reads as no fence at all. Pre-existing:
+  `main`'s `FENCE_RE` read both the same way. Fix: end an indented fence at a line indented
+  less than the fence's own indent that is not blank, or refuse a report that holds a
+  section heading inside a fence opened with any indent. Assertion: a deviations section
+  holding `- x`, a fence two spaces in and then `## Deviations from the brief` with a
+  `[decide]` line, followed by a `None` section, holds the PR. Raised by
+  `conformance-parser-hardening`.
+
+- **The Scope decoy rule no longer folds a dotless or dotted capital I.** `decoy_text`
+  normalises with NFKC and `casefold()`, which leave `ı` and `İ` alone, where `main`'s
+  `re.IGNORECASE` folded both to `i`: `1. Owned ıtems: 2` and `1. Owned İtems: 2` are refused
+  on `main` and accepted since `conformance-parser-hardening`. Not a new capability (the
+  brief's writer could already get a decoy accepted on `main`, with a fullwidth colon). Fix:
+  map `ı` and `İ` to `i` in `decoy_text`, or match `SCOPE_DECOY_LABEL_RE` with
+  `re.IGNORECASE` after the normalisation, so the rule is a superset of `main`'s. Assertion:
+  both lines refuse in `self/tests/owner-brief-scope.sh`. Raised by
+  `conformance-parser-hardening`'s security audit 01 (F1), non-blocking.
+
+- **The Scope decoy rule misses look-alike letters, other colons, character references and
+  link text.** `1. оwned: 2` (Cyrillic `о`), `1. Owned· 2` (U+0387), `1. Owned&#58; 2`,
+  `1. Owned&colon; 2`, `1. &#79;wned: 2` and `1. [Owned](x): 2` each render as a label list
+  the parser never read, and each is accepted, as on `main`. And the rule reads the Scope
+  section and the heading that ends it only, so a decoy under any later heading (`## Aside`
+  then `Owned: 2`) is accepted too, as on `main`; since fences are read as CommonMark reads
+  them, a line `main` misread as a fence no longer keeps that heading inside Scope (F2).
+  Fix: decode character references and take link text out of `[…](…)` before matching, fold
+  confusables or refuse a non-ASCII letter in a line carrying a colon-like mark, and run the
+  rule over the whole brief outside fences. Assertion: each spelling, and the decoy under
+  `## Aside`, refuses in `self/tests/owner-brief-scope.sh`. Raised by
+  `conformance-parser-hardening`'s security audit 01 (F2, F8), non-blocking.
+
+- **A report section inside a fence is still a second, hidden copy of its section.** Since
+  `conformance-parser-hardening` reads fences as CommonMark does, a review or conformance
+  report can put a `## Acceptance`, `## Conformance` or `## Deviations from the brief`
+  section inside a fence (four backticks holding three) and write the real one after it, or
+  drop an indented pseudo-fence that `main` misread around one; `check-close` then reads the
+  one the page shows as a section, where `main` read the other. The page and the parser now
+  agree, and each report's writer could already pass on `main` by writing `done`; an owner
+  item heading in such a fence is likewise no item (F3). Fix, if wanted: refuse a report, and
+  warn on a brief, that holds a fenced line which would be one of those headings, or a
+  numbered item heading, outside the fence. Assertion: a review report holding a fenced
+  `## Acceptance` with a `partial` row above a done one is refused at `check-close`. Raised by
+  `conformance-parser-hardening`'s security audit 01 (F3–F6), non-blocking.
+
+- **`render_acceptance` splits a cell at `\\|` where GFM does not.** `escape_row` splits cells
+  at a `|` with no backslash before it, but GFM reads `\\` as an escaped backslash and splits
+  at the `|` after it, so a code span the helper pairs across `\\|` is no span in the
+  rendered table and an `<h2>` inside it renders raw (on `main` nothing in the acceptance
+  table was escaped). Fix: split cells as cmark-gfm does (a backslash escapes exactly the
+  next character), or escape every `<` not inside a code span closed within the same cell.
+  Assertion: an acceptance cell holding `` `a\\|<h2>x</h2>\\|b` `` leaves no raw `<` in the
+  body. Raised by `conformance-parser-hardening`'s security audit 01 (F7), non-blocking.
+
+- **Z3g passes when either half of the bookkeeping rule holds.** The real close's refusal of
+  a carry anchored on the feature's own `NOTES.md` comes from both the tracked list leaving
+  bookkeeping out and `--bookkeeping` refusing evidence that names it, so a break in one half
+  goes unnoticed there (V1q covers `--bookkeeping` alone). Also, `conformance.py`'s module
+  docstring states the fence rule without "a backtick fence's opening line holds no other
+  backtick". Fix: a case that runs the close's own `--tracked` list (built as the close
+  builds it) through `check-close` without `--bookkeeping`, so the tracked half is asserted
+  on its own, and the docstring line. Assertion: with `--bookkeeping` dropped from the
+  close's call, or the tracked list built from `ls-tree` again, a `brief-conformance.sh` case
+  fails.
+  Raised by `conformance-parser-hardening`'s review, round 1 (suggestions).
+
+- **The conformance carry-forward still carries on four crafted report shapes (security
+  audit 03's 21 blocking findings, merged open on the owner's word, 2026-11-23).** Each needs
+  a conformance report whose own text is crafted around a file that changed; `main` before
+  the carry refused them all. (1) P1–P5, P7: a code span closed against punctuation —
+  `` `docs/other.md`,v ``, `` old+`README.md` `` — anchors, because `normalised` turns the
+  quote into a space that satisfies `ANCHOR_BEFORE`/`ANCHOR_AFTER`. Fix: apply the delimiter
+  rule to the raw text, a code quote delimiting only with whitespace, the start or the end
+  on its far side. (2) Q1–Q3, Q5: `old'README.md`, `old(README.md`, `backup'docs/other.md'`
+  anchor, because `ANCHOR_BEFORE` accepts an opening quote or bracket whatever precedes it.
+  Fix: that opener must itself follow the start or whitespace. (3) T16, T18, L1–L7: a row
+  holding U+0085, U+2028, U+2029, VT, FF, U+001C–U+001E or a bare CR is cut there by
+  `split_sections`' `str.splitlines`, so the evidence citing the changed file is never read.
+  Fix: refuse a carry when any report it reads holds a line-break character other than `\n`
+  or `\r\n`, and for an item whose current row did not parse to a known result. (4) D1, D2:
+  a second `## Conformance` section holds the row citing the changed file while
+  `section_rows` reads the first section only (D2's other half, a section hidden by the old
+  any-indent `FENCE_RE`, closed with `conformance-parser-hardening`'s item 1; a fence inside
+  a list item, the entry above, still hides one). Fix: refuse a
+  carry when a report has more than one `## Conformance` heading anywhere in its raw text.
+  Assertions: each input in `self/features/conformance-carry-forward/escalations/03-audit-opus.md`'s
+  findings table refuses at `check-close`, as a case beside V1p in
+  `self/tests/brief-conformance.sh`. Three audit rounds each found a new class here, so
+  whether to build this waits on the audit bar. Raised by `conformance-carry-forward`'s
+  security audit 03.
+
+- **A module planted in the tree still replaces the stdlib where the harness runs Python
+  without `-I`.** `conformance-carry-forward` made `feature-close.sh` and `run-review.sh` run
+  `conformance.py` as `python3 -I -B`, so the close's own `check-close` and `hold` no longer
+  import a `re.py` a build commits beside the helper (`self/tests/brief-conformance.sh` V2b).
+  `pr-sh-v9` did the same for `pr.sh` (template-version 9: `pr-body` and `deviations` run
+  `python3 -I -B`, `self/tests/pr-sh-v9.sh` I1). Left: the other harness scripts
+  (`analysis/*.py`, `hooks/*.py`) import their own siblings by script directory, so `-I`
+  alone would break them. Proposal: `-P -s -E` plus an explicit `sys.path` entry, or a
+  refusal of a tree holding a top-level `.py` that is not a known harness file. Assertion:
+  with a `re.py` that exits 0 planted beside `analysis/report.py`, and one beside
+  `hooks/policy.py`, each script still runs its own code. Raised by
+  `owner-brief-scope`'s round-2 audit (A3); narrowed by `conformance-carry-forward` and
+  `pr-sh-v9`.
+
+- **The round budget's docs-only class is `README.md` files and the BACKLOG only, and a
+  covered round is still a full round.** `round_rework_uncovered` (`plan-runner-roots.sh`)
+  covers a round past the brief's cap only when every commit since the previous round is a
+  clean merge of the base or changes nothing but files named `README.md`, the BACKLOG and the
+  feature's own records. A consuming repo's `docs/*.md`, a design note or `CONVENTIONS.md` is
+  not docs-only — on purpose here, where most `.md` files are instructions an agent runs
+  under. And the covered round still runs the review, the conformance check and any audit
+  at full cost: the budget saves the stop to ask, not the pass. Proposal: a repo-owned list
+  of docs paths (as the README-index check has an ignore list), and a cheaper pass for a
+  covered round (the review scoped to the changed files, at a cheaper model). Assertion: a
+  rework touching only a path the repo lists as docs is covered; a covered round's review
+  prompt names only the files changed since the previous round. Raised by
+  `conformance-carry-forward` (NOTES.md R4, R6).
+
+- **A round past the cap that ran on `ROUND_OWNER_APPROVAL` is not shown on the PR.** The
+  pass prints the owner's words and stamps them as a `round_past_cap` line in `timing.jsonl`;
+  nothing in the PR body or the Rounds table says a round ran past the brief's cap on a
+  go-ahead the harness cannot verify. It holds nothing (the owner already said yes), so it
+  would be a note. Proposal: `analysis/report.py --rounds-md` marks such a round and quotes
+  the approval. Assertion: the Rounds table of a feature with a `round_past_cap` stamp names
+  the round and the words. Raised by `conformance-carry-forward` (NOTES.md R5).
+
 - **The silent own-branch push rests on the `.git` Edit-deny rules, and nothing checks
   that a consuming repo kept them.** `own_push_allowed` trusts the root checkout's `.git`
   because `Edit(**/.git)` and `Edit(**/.git/**)` (`hooks/wire-settings.py`'s
@@ -50,14 +219,6 @@ agentTooling's own, for the harness rather than for a product.
   Pre-existing. Assertion: any `GIT_TRACE*` set to a path prompts, beside
   `OWN_PUSH_HELPER_ENVS`. Raised by `hook-silent-allow-sweep`'s round-2 audit.
 
-- **The git deny does not read a pattern location.** `git -C se?f switch main`, `git -C se?f
-  push origin other` and `git -C @(self) reset --hard` prompt where the literal path is
-  denied: the deny side, like the read approval before `hook-silent-allow-sweep`, judges the
-  location word as written. Prompt-only, no silent allow. Assertion: a ref-moving git command
-  behind a pattern location is denied with the same reason as behind the literal path.
-  Raised by `hook-silent-allow-sweep`'s round-2 audit.
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §3 (closed by its third build feature).
-
 - **Two narrowings of `hook-silent-allow-sweep` may be wider than needed.** A quoted
   location (`git -C 'plans/e?il' status`) prompts though bash does not expand it, and in a
   vendored copy `./agentTooling/self/gate.sh` prompts where the base approved it. Neither is
@@ -65,17 +226,45 @@ agentTooling's own, for the harness rather than for a product.
   value is read literally, and the vendored copy's own `self/gate.sh` is a known spelling.
   Raised by `hook-silent-allow-sweep`'s round-2 audit.
 
-- **A writable git config defeats the hook's approvals generally.** The hook reads the
-  effective config and trusts it: a `.git/config` an attacker can write, or a global or
-  included config outside the root, can add a key the hook does not list (a `!` alias, a
-  `core.pager`, `diff.external`, `http.proxy`, ...) and the read-only or own-push approval
-  then runs it silently. `own-push-credential-keys` closed one slice (credential programs on
-  the own-branch push) by listing keys, which cannot be complete. The real `.git/config` is
-  Edit-denied, so the threat needs a prior approved write or a file outside the root.
-  Assertion: the approvals are made against a config the hook controls (for example
-  `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL=/dev/null` and an allowlist of repo keys) rather
-  than a denylist of keys. Raised by humanNetworkMap's `pull-agenttooling-pr141` round 4,
-  F2-F4.
+- **A `+<refspec>` push that names no protected branch is a prompt, pending an owner
+  ruling.** `git push origin +x` forces as `--force` does and is not denied:
+  `self/tests/hook-cloud-profile.sh` pins `git push origin +<current>` as a prompt by
+  decision. Assertion, if the owner rules it a force: `git push origin +x` is denied with
+  the git reason in both profiles. Carried from the entry "The git deny matches flags as
+  written" (`hook-audit-gaps`), whose other spellings `hook-allowlist-deny` built or
+  `hooks/README.md` lists as best-effort.
+
+- **Check 4 of the grammar differential runs corpus C only.** With corpus A's lines that
+  name git added, the shell driver of `self/tests/hook-grammar-differential.sh` died
+  partway ("answered 2178 of 4589 lines"): some generated line outside the grammar ends
+  the driver's shell. Assertion: check 4 runs every line of corpora A and B that names git
+  as well, the driver surviving each. Raised by `hook-allowlist-deny`.
+
+- **A rewrite reason can name a command neither shell runs.** Outside the grammar the
+  rewrites are raw-text tests, and a comment sets no line aside any more: `ls $'\'' # ';
+  cd src` is sent back for a relative `cd` that sits in a comment. A deny that decays,
+  never an approval, and best-effort by `hooks/README.md` → "The contract". Assertion, if
+  it is worth a reader: no rewrite reason quotes a member the reader's refusal index shows
+  to be behind an unquoted `#`. Raised by `hook-allowlist-deny`.
+
+- **What the hook's git config allowlist does not judge.** `hook-editable-inputs` replaced the
+  denylist of keys with an allowlist over the effective config (`config_allows`,
+  `hooks/README.md` → "The contract" G10), which closes the entry this one narrows ("A
+  writable git config defeats the hook's approvals generally"). Four things stay outside it,
+  each older than that feature. (1) A submodule's own config: `git status` and `git diff` run
+  git inside a populated submodule, which reads `<gitdir>/modules/<name>/config` or a planted
+  `<sub>/.git/config`, and no listing taken at the superproject shows its keys; needs a
+  gitlink in the index, which is a prompted write. (2) Programs the environment names:
+  `GIT_EXTERNAL_DIFF`, `GIT_PAGER` and `PAGER` are honoured by an approved `git diff` or `git
+  log` and are no config key. (3) A git directory's `hooks/`: an approved `git status` runs
+  `post-index-change` when it refreshes the index, and only the own-branch push looks for
+  its two hooks (`own_push_hooks_absent`); a shell write there is asked about now (G8), the
+  file's presence is not checked. (4) A config changed between the hook's listing and the
+  command. Assertions: with a populated submodule whose own config holds `core.fsmonitor`,
+  `git status` in the superproject is not approved; with `GIT_EXTERNAL_DIFF` set in the
+  hook's environment, `git diff` is not approved; with an executable `post-index-change` in
+  the root checkout's hooks directory, `git status` is not approved. Raised by
+  `hook-editable-inputs`'s build.
 
 - **`analysis/report.py` does no containment check on a record's `report` path.** A
   manifest's `report` field is read as a path and opened as given, so a record naming a file
@@ -83,112 +272,6 @@ agentTooling's own, for the harness rather than for a product.
   with a note) a `report` path that resolves outside the checkout, and a test feeds it
   `../x`. Older than #139, not urgent. Raised by the independent audit of
   `orchestration-record-fixes`, carried by `hook-audit-gaps`.
-
-- **The git deny reads git only at command position.** `X=1 git push --force origin x`,
-  `env git …`, `command git …`, `time git …`, `sudo git …`, `xargs git …`, `! git …` and
-  `{ git …; }` are prompts: `git_subcommand_args` wants `git` as the command's first word.
-  Assertion: each is denied in both profiles (`self/tests/hook-cloud-profile.sh` T), with the
-  env-prefix and keyword handling the build-script judge already has
-  (`ENV_ASSIGNMENT_RE`, `BUILD_SCRIPT_LEAD_KEYWORDS`). Never an allow; older than this
-  feature. Found by the phase-3 self-audit of `hook-audit-gaps`, not fixed there (a class of
-  its own).
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §3 (closed by its third build feature).
-
-- **The git deny matches flags as written, not as git reads them.** A long option
-  abbreviated as git accepts it (`git push --force-w origin x` is `--force-with-lease`;
-  `git reset --har`), and a short-flag cluster on a subcommand other than `push`
-  (`git checkout -qb x`, and `git switch -qc x` locally), are prompts. Assertion: each is
-  denied; `bundles_push_force` is the model for the clusters, `orchestrator_option_hits` for
-  the prefixes. A `+<refspec>` push naming no protected branch (`git push origin +x`) is a
-  prompt by decision — `hook-cloud-profile.sh` pins `git push origin +<current>` as one — and
-  wants an owner ruling before it changes. Found by the phase-3 self-audit of
-  `hook-audit-gaps`.
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §3 (two spellings built, the rest best-effort by design).
-
-- **A line the hook cannot tokenize: three leftovers.** `hook-audit-gaps` closed the git
-  half: a line that names git, that no reading judges and that bash refuses (`bash_refuses`,
-  `bash -n` over the line) is a git command that cannot be read, denied without decay
-  (`UNLEXED_GIT_DENY` and `BASH_REFUSED_GIT_DENY` in `self/tests/allow-repo-commands.sh`). A
-  line bash PARSES and no reader judges (`git push -f origin y⏎echo $'\''`, still a prompt,
-  `BASH_PARSED_PROMPT`), this entry's old (a), is the next entry's class. What is left, each a prompt and never an
-  allow: (b) a line that names NO git, does not tokenize and holds a `<<` or a `#` in its
-  raw text (`cd /tmp && ls⏎echo '#`) is a prompt, where the same line without them is the
-  does-not-tokenize deny — a rewrite lost; assertion: `does_not_tokenize` excuses a line
-  only for a `<<` or a `#` OUTSIDE its quotes. (c) A line that names git of which one
-  reading tokenizes, though not bash's — a comment in doubt kept as text, its apostrophe
-  pairing with a later odd quote, beside a body no reading places (`(ls) # it's⏎git push -f
-  origin y⏎cat <<EOF⏎echo '`) — is a prompt; assertion: the reading that keeps a doubtful
-  comment as text does not count toward "some reading tokenizes". (d) The bash asked is the
-  system's (`BASH_SYNTAX_ENV`, `/usr/bin:/bin`) with no option set, not the shell the
-  session runs: a line that shell refuses and the system bash parses keeps the verdict it
-  had, and one that parses only there (`git add !(x) $'it\'s'` under extglob) is denied;
-  assertion: the check is made by the shell, and under the options, the command will run
-  with — which the hook is not told. Found by `hook-audit-gaps`'s phase-3 self-audit, its
-  round-5 and round-6 audits and round 7's build.
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §§2–3 ((b), (c) closed by its build; (d) by design).
-
-- **The deny side does not follow a substitution's scope.** `cat <<EOF⏎$(git push --force
-  origin x)⏎EOF` (an unquoted delimiter: bash runs the body's `$(…)`), a command INSIDE a
-  quoted substitution (`echo "$(git push --force origin x)"`, and the same on a heredoc's
-  run-on line there: `git commit -m "$(cat <<'EOF'⏎x⏎EOF git push --force origin x)"`, which
-  bash 5.2 runs), a body line holding a `"` inside quoted backticks (``echo "`cat
-  <<EOF⏎a " b⏎EOF⏎`" ; git push --force origin x``), and `echo $'it\'s' ; git push --force
-  origin x` (an ANSI-C quote escaping a quote: `never_judged`; `$$$'a\''` the same) are
-  prompts, as they were on `main`. Assertion: each is denied, by a reader that follows `$(…)`
-  scope and decodes `$'…'`; rounds 4–8 of `orchestration-record-fixes` tried a scoped
-  reading and took it out, so this wants a design, not a patch. Found by the phase-3
-  self-audit of `hook-audit-gaps`; round 2 closed the `"$(echo " #")"` spelling (a comment
-  past an opener is read both ways) and `$$'…'`, and its differential check counted the rest.
-  Round 3 closed the whole-argument spelling — a `"$(cat <<…` head that is not stood in is
-  also read opened, so the run-on line above and a command after the body inside the quotes
-  are denied — and left every other `"$(…)"` (`echo "$(true; cat <<EOF⏎x⏎EOF⏎git push
-  --force origin x⏎)"`, `echo "\\⏎$(cat <<EOF …)"`) where it was. Round 4 widened that head
-  to the spellings bash reads as the same one (`"$( cat <<`, tabs, a line break after the
-  `$(`, `cat<<`, a continuation inside: `HEREDOC_OPENED_HEAD_RE`); text before the `$(`
-  (`echo "x$(cat <<EOF⏎x⏎EOF⏎git push -f origin y⏎EOF⏎)"`) and a command word other than a
-  bare `cat` are still the one quoted word, and still this entry. Round 5 refused that head
-  outright when its delimiter is no bare or fully quoted identifier (`unread_head`); the
-  same odd delimiter behind text before the `$(`, a command word other than a bare `cat`, or
-  a command on the head's own line (`"$(cat <<'EOF' -A`, `"$(cat <<EOF | tr a b`) is still
-  the one quoted word.
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §3 (a line naming git: closed by its build; any other: best-effort by design).
-
-- **On the unreadable-ledger path, a build script's name built at run time is not seen.**
-  awk's string concatenation (`awk 'BEGIN{system("./run-pl" "ans.sh")}'`), a quote glued
-  inside a sed `e` script (`sed -n '1e ./run-pl""ans.sh' README.md`), `printf
-  './run-pl%sns.sh' a | sh`, `echo ./run-plbns.sh | tr b a | sh` and a filter that selects
-  the name (`ls | grep plans | xargs sh`) each run a build script and are prompts (or the
-  opaque rewrite, which decays to an ask): no line reader can see a name that is not on the
-  line. Assertion: with the ledger unreadable, a pipe INTO a shell or `xargs <shell>` and an
-  awk `system(` or sed `e` are refused whatever they name. Each was a prompt on `main` too.
-  Listed by round 1's audit of `hook-audit-gaps` (escalations/01-audit-opus.md, "not
-  regressions") and counted by round 2's differential check.
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §3 (closed as best-effort by design).
-
-- **`hooks/README.md` promises more than "never silently approved".** Each
-  `hook-audit-gaps` round wrote a stronger guarantee there ("both readings judged",
-  "denied wherever bash runs it"), and each became the next audit's target. Proposal: the
-  README guarantees only that nothing outside the approved shapes is approved silently,
-  and documents the stronger denies as best-effort. Assertion: every guarantee the README
-  states has a gate test row. Raised by `hook-audit-gaps`.
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §5 (closed by its third build feature).
-
-- **The hook judges by re-implementing bash's reader, which cannot converge.** It uses
-  `shlex` plus a custom walk, and an auditor can always find another spelling where it and
-  bash disagree. Proposal: make silent approval an allowlist (a single line, no
-  `\`-continuation, no `$'…'`, the heredoc only in its canonical commit form) that
-  prompts or denies everything else, and use bash itself (`bash -n`, which
-  `hook-audit-gaps` round 7 introduces) as the parse oracle. Assertion: no silent-approval
-  path depends on the hook's tokenizer agreeing with bash outside the allowlisted shapes.
-  Raised by `hook-audit-gaps`.
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §§1–2 (closed by its second build feature).
-
-- **The bash-vs-hook differential harness is not committed.** `hook-audit-gaps` built one
-  in a scratchpad; implementers should find divergences before audits do. Proposal: commit
-  it as a `self/tests/` gate test. Assertion: the gate fails on any generated command that
-  the hook approves silently while bash would run a command the hook denies. Raised by
-  `hook-audit-gaps`.
-  Superseded by `DESIGN-2026-11-19-hook-allowlist.md` §4 (closed by its first build feature).
 
 - **The shell lifecycle scripts each carry their own `SLUG_PATTERN`.** `feature-start.sh`,
   `orchestration-capture.sh` and the other lifecycle scripts spell
@@ -490,13 +573,13 @@ agentTooling's own, for the harness rather than for a product.
   `…/musicmap` in a repo that declares `musicMap` writes `musicMap/<slug>`. Raised by
   `cloud-pull-fixes`.
 
-- **Five templates' headers still say to bump "when the body changes".** Since
+- **Four templates' headers still say to bump "when the body changes".** Since
   `cloud-pull-fixes`, `TEMPLATE_VERSIONS` hashes comments too and any edit needs a bump;
-  only `cloud-setup.sh`'s header (bumped to 2 anyway) says so. Rewording the other five
-  (`gate.sh`, `pr.sh`, `worktree-setup.sh`, `open-session.sh`, `environment.sh`) would
-  itself be a bump and a DRIFT line in every consumer for no behaviour, so each is reworded
-  at its next real bump. Assertion: every `templates/plans/*.sh` header says comments
-  count. Raised by `cloud-pull-fixes`.
+  `cloud-setup.sh`'s header (bumped to 2 anyway) and `pr.sh`'s (reworded at its version 9,
+  `pr-sh-v9`) say so. Rewording the other four (`gate.sh`, `worktree-setup.sh`,
+  `open-session.sh`, `environment.sh`) would itself be a bump and a DRIFT line in every
+  consumer for no behaviour, so each is reworded at its next real bump. Assertion: every
+  `templates/plans/*.sh` header says comments count. Raised by `cloud-pull-fixes`.
 
 - **A consuming repo's `plans/worktree-setup.sh` printed ".venv created" on a resumed
   start although `uv` refused to recreate it.** Repo-owned, not agentTooling's: the seeded
@@ -549,6 +632,19 @@ agentTooling's own, for the harness rather than for a product.
      asked.
 
   Raised by `orchestrator-role-guard` (2–4); a delegate briefed without the `feature: ` first line was closed by `delegate-cost-claims`.
+- **The G9 record move trusts a session named by any fence.** `allow-repo-commands.sh`
+  approves the `git mv` of a stranded record when `orchestrator_role.names_role` finds this
+  session in any fence of the record, not only the last one. A record whose last fence names
+  another orchestrator session, and whose earlier fence names this one, is therefore moved
+  silently.
+  - B1: the last fence lists `consumer`. Head allows; base allows.
+  - A54: the last fence lists `elsewhere` and an earlier fence lists `consumer`. Head allows; base denied, but the base allows the same writer through B1.
+
+  Fix: approve the move only when every fence that names an orchestrator session names this
+  one, or only when the authoritative last fence (the one `routing.parse_manifest` reads)
+  names it. Assertion: either record shape gets a prompt for the move, not an approval.
+  Raised by `orchestration-classifier-gaps`'s security audit (rounds 1 and 2), non-blocking
+  as pre-existing.
 
 - **A delegate briefed with another repo's name in front of a `--self` slug is never
   auto-claimed.** A vendored coordinator that writes `feature: musicMap/<self-slug>` names a
@@ -703,15 +799,6 @@ checked from this tree.
   '@{upstream}'` is `origin/<branch>`. Raised by the `orchestration-start-branch-v2` round-3
   review.
 
-- **The other `-u origin <branch>` pushes still take a bare branch name.** Round 3 of
-  `orchestration-start-branch-v2` wrote `push_feature_branch`'s refspec out in full because a
-  name beginning `+` is read as a force refspec (`git check-ref-format --branch` accepts
-  `+main`). `templates/plans/pr.sh` (and `self/pr.sh`, which ships from it) pushes
-  `"$current_branch"`, and `harness/lib.sh` pushes `"$branch"`, both bare. A local branch
-  named `+main` is unlikely but creatable, and pr.sh ships to every consuming repo. Fix: the
-  same `refs/heads/<b>:refs/heads/<b>` form (pr.sh is a template: bump its version). Raised
-  by the `orchestration-start-branch-v2` round-3 review.
-
 - **`CONVENTIONS.md` → "Shell commands" no longer names every write the hook approves
   silently.** Its "Approved silently" paragraph lists reads and tests plus one write, the
   cloud `git push` of the started feature's branch. `orchestration-start-branch-v2` added a
@@ -783,29 +870,16 @@ checked from this tree.
   `--list-sessions --unclaimed` lists no session of that wave. Raised by the 2026-11-17
   wave.
 
-- **The owner brief is optional, so an orchestrated feature can still skip the yardstick.**
-  `feature-start.sh --owner-brief` and the conformance check degrade to today's behaviour with
-  one notice when a feature has no `OWNER_BRIEF.md`, which is the rollout that kept every
-  consuming repo working on its next pull. Fix: once one wave has used it, make it mandatory
-  for orchestrated features. Assertion: `feature-start.sh --orchestration <slug>` without
-  `--owner-brief` is refused before anything is written, naming the flag, and
-  `templates/plans/ORCHESTRATOR_BRIEF.md`'s start line already carries it. Raised by
-  brief-conformance-checks.
-
-- **A lazily numbered owner list collapses its items onto one id.** An `OWNER_BRIEF.md`
-  written `1. **Add A.** …` / `1. **Add B.** …` (ordinary Markdown auto-numbering, rendered
-  1, 2) gives `conformance.py items` two items sharing id `1`, so one acceptance row and one
-  conformance row for `1` satisfy both and the close goes on. Fix: number list items by
-  position as a renderer does (the first item's number, then +1 each), or at least exit
-  non-zero on a duplicate id so the runner and the close refuse the brief. Assertion: `items`
-  on the lazy brief prints ids `1` and `2`, or refuses. Raised by
-  `self/features/brief-conformance-checks/audit-report.md` (rounds 2 and 3, non-blocking).
-
-- **A clean audit is stamped stale, and counted toward the audit round cap as escalated,
-  when a later review edits an audit path, even a whitespace-only change.** Assertion: an
-  audit-path change that leaves the audited content's meaning unchanged, or any review fix
-  after a clean audit, either re-runs the audit within the same round or does not count as
-  an escalated audit round. Raised by brief-conformance-checks round 2.
+- **A review edit to an audit path still stamps the audit stale and costs a round, and the
+  audit is not re-run inside the pass.** What `audit-stopping-rule` did about it: the review
+  prompt is told which paths the audit already judged and to list any other edit there as a
+  suggestion, and a stale round whose report said clean no longer counts toward the audit
+  round cap (`audit_escalated_rounds` reads the committed report, not the stamp). What is
+  left: a whitespace-only or comment-only edit after a clean audit is still `stale`.
+  Assertion: an audit-path change that leaves the audited content's meaning unchanged, or any
+  review fix after a clean audit, re-runs the audit within the same round (it needs the
+  runner to run one plan twice in a pass, which the held `plan_end` and the cost records do
+  not support today). Raised by brief-conformance-checks round 2.
 
 - **Three pre-existing silent approvals behind a planted link.** `cat 'a >/dev/null b'`
   (`HARMLESS_REDIRECT_RE.sub` strips the redirect before any quote is read),
@@ -819,126 +893,144 @@ checked from this tree.
   approved. Raised by the `hook-allowlist-design` (#170) prototype, "The defect"; filed by
   `pull-round-cleanups`.
 
-- **The gate report drops a failing test's FAIL lines.** `self/gate.sh` keeps only the last
-  `OUTPUT_TAIL_LINES` (40) lines of a section's output (`gate.sh`, the section writer), and a
-  self-test prints its `FAIL` lines where they occur, then a summary. On 2026-11-19
-  `orchestrator-role.sh` failed 21 checks inside a cloud `feature-start.sh` and the report kept
-  only its last 37 `ok` lines and `21 check(s) FAILED`, so the start's refusal named no failing
-  check and the cause took a separate reproduction to find. Fix: a section that exits non-zero
-  keeps every line matching the test's failure marker (`FAIL`) ahead of the tail, or its whole
-  output. Assertion: a stub check printing one `FAIL` line followed by 60 `ok` lines and
-  exiting 1 leaves that `FAIL` line in `self/gate-report.txt`. Raised by
-  `pull-round-cleanups`.
+- **An edited `analysis/roots.py` still decides `orchestration-start.sh`'s refusals.**
+  `hook-editable-inputs` took the classifier out of the hook: the orchestrator's record move is
+  decided in the hook's own process from the record's fences (`orchestrator_record_is_stranded`,
+  `hooks/README.md` → "The contract" G9), so an edited `roots.py` approves no move. What is left
+  of the entry this one narrows ("An edited `analysis/roots.py` defeats the legacy-record
+  classifier") is the start: `orchestration-start.sh` asks the vendored `analysis/roots.py`
+  (`start-refusal`, `self-write`) whether a no-`--self` start may go on past a vendored record
+  and whether a `--self` record may be written, and an agent that can edit that file (an
+  ordinary tracked file in the consuming repo; an Edit of it is asked, and a Bash line naming
+  it is asked or denied, G8) can make it print the go-ahead for any slug. The harm is a second
+  record under a slug, or a record written into a vendored copy, not an approval. Proposal:
+  the start decides from the fence in shell, or checks `roots.py` against the copy committed
+  at `HEAD` before asking it. Assertion: with `roots.py`'s `legacy_start_refusal` edited to
+  return None always, `orchestration-start.sh <slug>` over a stranded vendored record still
+  exits 1 and writes nothing. Raised by mediaCore's pull audit of #173; narrowed by
+  `hook-editable-inputs`.
 
-- **A vendored record whose last fence cannot be read counts as agentTooling's own.**
-  `roots.legacy_record_claim` answers `CLAIM_OWN` for a `README.md` that exists but whose last
-  fence does not parse, or whose `features` is not a list of dicts with string `repo`s. So a
-  no-`--self` start of that slug goes on, writing a second record under the same slug, and the
-  record tools call it agentTooling's own. This is pre-existing: the base's `is_stranded_record`
-  answered no too. Fix: such a record is unclassifiable, and the start refuses naming the file, as
-  it already does when `roots.py` cannot run. Assertion: a vendored record with an unparseable
-  last fence, or `features` a dict, makes `orchestration-start.sh <slug>` exit 1 and write
-  nothing. Raised by `pull-round-cleanups`'s audits (rounds 1–3, non-blocking).
+- **A write to a feature's `rulings.md` that does not name the file is seen by no rule
+  (accepted by the owner, 2026-11-21).** `owner-brief-scope` round 2 made an Edit or Write of
+  `<features>/<slug>/rulings.md` a permission ask in both layouts, and `hook-editable-inputs`
+  made a Bash line that names the file and is not an approved read an `ask`, and a `deny`
+  under a headless runner (`hooks/README.md` → "The contract" G8), which closes the assertion
+  of the entry this one narrows ("A shell-side write of a feature's `rulings.md` is seen by
+  no rule"): a headless executor's `cp x self/features/<slug>/rulings.md` is refused. What is
+  left is best-effort, listed under the contract and in `LIFECYCLE.md` rule 6: a path built at
+  run time, a script or program that writes the file without its name on the line (a scratch
+  script, `git apply <patch>`, `git stash pop`), a copy into a directory two levels up, the
+  `git commit` that records it, and `bypassPermissions`, where an ask does not fire. A forged
+  ruling by one of those routes is visible at the merge, not prevented. Would close it: the
+  close asks the owner for a signal git cannot be made to type (a signed commit, a
+  confirmation on the PR). Assertion: a `rulings.md` whose last commit carries no owner
+  signal does not satisfy the close. Raised by security audit 01 of owner-brief-scope
+  (finding A) and the owner's ruling on it; narrowed by `hook-editable-inputs`.
 
-- **`legacy_record_claim` compares raw `repo` strings, lower-cased only.** `features[].repo` of
-  `" consumer"` or `"consumer.git"` is not matched to the consumer, so the record reads as
-  agentTooling's own and its start goes on. A mixed wave whose agentTooling entry is spelled
-  `agentTooling.git`, `"agentTooling "` or an origin URL is classed stranded, not ambiguous, and
-  is prescribed the `git mv` that deletes an agentTooling wave from the consumer's
-  `agentTooling/`. Both are pre-existing. Fix: normalize each `repo` the way the home names are
-  derived (`capture_planning.repo_display_name`: last path segment, `.git` stripped), with
-  whitespace stripped and `casefold()`, before comparing. Assertion: `" consumer"` and
-  `"consumer.git"` read as the consumer's, and a fence listing `consumer` and `agentTooling.git`
-  is ambiguous. Raised by `pull-round-cleanups`'s audits (rounds 2–3, non-blocking).
+- **An owner brief the start did not carry can disown items, and the PR is not marked.**
+  When a feature starts with no `--owner-brief` and a later commit adds `OWNER_BRIEF.md`,
+  the close checks nothing against a start copy, so that brief's Scope can list an item as
+  not owed and the PR opens unmarked. Pre-existing capability: before the Scope section the
+  same late brief could simply leave the item out. `LIFECYCLE.md` rule 1 allows a brief
+  "committed by the orchestrator before the review", so a refusal would break that path.
+  Fix: when the `<slug>: start` commit did not carry the brief, the close lists every item
+  its Scope leaves unjudged in the PR's deviations section (which marks the title), with the
+  provenance of the commit that added the brief, as it now does for a ruling. Assertion: a
+  feature started with no brief, then given one whose Scope says `Not owed: 2`, closes with
+  a `[deviations]` PR naming item 2. Raised by security audit 01 of owner-brief-scope (D2,
+  non-blocking); not built in round 2 — it needs a third environment contract between the
+  close and `conformance.py pr-body` and its own tests.
 
-- **The record-move classifier can run three times for one denied line, and the comment says
-  once.** In `hooks/allow-repo-commands.sh`, `main()` judges `orchestrator_moves_own_record` first,
-  and the comment there says the move is "judged once here". That holds only for an approved
-  move. A refused one (O18, ambiguous) is judged again by `orchestrator_command_allowed`, through
-  `orchestrator_moves_own_record` and, for a bare `git mv`, `orchestrator_git_allowed`. That is up
-  to three `roots.py stranded` subprocesses, so 3 × `ORCHESTRATOR_MOVE_CLASSIFIER_TIMEOUT_SECONDS`
-  (15 s) in the worst case. That is still under the 60 s hook timeout. Fix: pass `moves` into
-  `orchestrator_command_allowed` so it skips the move judgment it already has, or cache the
-  classifier's answer per call. Then make the comment true. Assertion: with a counting stub
-  classifier, a refused own-record move runs it once. Raised by `orchestrator-record-move-guard`'s
-  review (round 1, non-blocking).
+- **There is no periodic full-surface audit.** `audit-bar` took the open-ended hunt out of a
+  feature's rounds: one discovery round, then only the fix's own diff, with a later finding
+  classed `late discovery` and filed here (`LIFECYCLE.md` → "The bar a finding has to
+  clear"). That is sound only if something still hunts the whole surface, and nothing does:
+  the audit is queued per feature, against that feature's diff. Proposal: an owner-run entry
+  point (`run-audit.sh [--self]`, no feature and no diff) that renders a full-surface variant
+  of `templates/SECURITY_AUDIT.md` over every audit path (`audit_paths`), starts from the
+  open `late discovery` and pre-existing entries in this file, and writes a dated report
+  whose findings are filed here as entries — it holds no PR and has no rounds. The owner runs
+  it when they choose (the ruling of 2026-11-23: filed, not built, to protect the budget).
+  Assertion: `run-audit.sh --self` with a stub `claude` renders the full-surface brief naming
+  every audit path, writes a dated report outside any feature directory, and exits 0 with no
+  feature started. Raised by `audit-bar` at the owner's ruling.
 
-- **No test pins the record-move classifier's fail-closed paths.** H28 has no row where the
-  vendored `analysis/roots.py` is a symlink or is missing beside an otherwise approvable own
-  stranded record. The code refuses both: `orchestrator_stranded_own_record` checks `islink` and
-  `isfile`, and a missing script also exits non-zero. Fix: two rows in
-  `self/tests/hook-orchestrator-role.sh` H28. Assertion: each is the allowlist denial, and
-  restoring the file approves the move again. Raised by `orchestrator-record-move-guard`'s
-  review (round 1, non-blocking).
+- **An implementer can plant the marker that makes the first audit a later round, and the
+  audit brief is rendered from the checkout it judges.** `templates/SECURITY_AUDIT.md` reads
+  "an earlier audit finished" off a committed `<feature>/audit-report.md` (`audit-bar`), so a
+  feature commit that adds one before any audit ran makes the first audit attack only the diff
+  after the plant. Pre-existing capability: the template itself is rendered from the feature's
+  checkout, so the same implementer can already rewrite the brief. Fix: count as an earlier
+  audit only a report carried by a `<slug>: review round <N>` commit that `timing.jsonl`'s
+  `audit_end` event matches, or have `run-review.sh` refuse to queue a first audit while
+  `audit-report.md` exists with no `audit_end` record; and render the audit brief from the
+  base's template (`origin/<base>`), not the checkout's. Assertion: a feature whose branch
+  commits an `audit-report.md` by hand before its first review gets a discovery-round audit,
+  or is refused. Raised by security audit 02 of `audit-bar` (N1, non-blocking).
 
-- **An edited `analysis/roots.py` defeats the legacy-record classifier.** The hook's record
-  move and `orchestration-start.sh` both ask the vendored `analysis/roots.py` whether a record
-  is stranded, and an agent that can edit that file (it is an ordinary tracked file in the
-  consuming repo) can make it answer "stranded" for any record. The go-ahead token
-  (`shared_rules.ROOTS_CLI_GO_AHEAD`, `orchestrator-move-length-cap`) stops only an emptied or
-  stubbed file, not a working classifier with a changed rule. Proposal: deny `Edit` on the
-  vendored `analysis/roots.py` and `hooks/shared_rules.py` in the consuming repo's settings
-  (`wire-settings.py`), or have the hook decide "stranded" itself from the fence rather than
-  through a subprocess. Assertion: with `roots.py`'s `legacy_record_claim` edited to return
-  `stranded` always, an orchestrator's move of agentTooling's shipped record is not approved.
-  Raised by mediaCore's pull audit of #173 (`plans/features/pull-agenttooling-pr173/`,
-  non-blocking).
+- **`audit_superset.py` is run from the head the audit judges, and is no audit path.** A
+  feature that edits it (drops the `superset_holds` condition, say) and also changes the hook
+  gets a classifier that clears what the genuine one blocks. Pre-existing capability: the same
+  implementer can edit the superset rule's text in the template. Fix: add `audit_superset.py`
+  to `AUDIT_TOOLING_PATHS` (`plan-runner-roots.sh`), and have the template run the base's copy
+  (`git archive origin/<base>`), a finding staying `blocking` when the base has none.
+  Assertion: a diff touching `audit_superset.py` queues the security audit, and the rendered
+  brief names the base's copy. Raised by security audit 02 of `audit-bar` (N2, non-blocking).
 
-- **Only a record's last fence is counted when it is classified.** `legacy_record_claim`
-  reads the features of the record's last JSON fence; a record whose earlier fence lists an
-  agentTooling feature and whose last lists only the consumer's is classed stranded, not
-  ambiguous, and prescribed a `git mv` that takes an agentTooling wave out of the consumer's
-  `agentTooling/`. Fix: classify on the union of every fence's `features`, or refuse a record
-  with more than one fence. Assertion: a record whose first fence lists `agentTooling` and
-  whose last lists only the consumer is ambiguous. Raised by mediaCore's pull audit of #173
-  (non-blocking).
+- **The audit bar's three rules are the auditor's to apply; nothing mechanical checks them.**
+  `audit-bar` wrote the writer rule, the superset rule and the one-discovery-round rule into
+  `templates/SECURITY_AUDIT.md`, and `self/tests/audit-bar.sh` holds the wording and the
+  close's reader. Whether a row flagged `pre-existing capability`, `stricter overall` or
+  `late discovery` carries the evidence the template demands (a named writer and the base
+  run, the accident and the family table, the prior round's run) is read by nobody: the close
+  checks the first cell only. And the template tells a later round how to find the prior
+  round's head with a `git log` of its own, where `run-review.sh` could render it. Proposal:
+  `run-review.sh` fills a `{{PRIOR_ROUND_HEAD}}` placeholder (empty in the discovery round),
+  and `audit_report_unclassed` refuses a `non-blocking` row carrying one of the three flags
+  whose evidence cell is empty. Assertion: a clean report with a `late discovery` row and an
+  empty evidence cell is refused by the close; a later round's rendered audit names the prior
+  round's head. Raised by `audit-bar` (its NOTES.md, "Left unbuilt").
 
-- **`run-review.sh` adds the audit's stem to `plans` without checking it is already
-  there.** When a hook change queues the security audit, `run-review.sh` (the audit-queueing
-  block, `plans+=("$stem")` before `manifest.py set-plans`) appends the stem whether or not
-  the manifest's `plans` list already holds it, so a re-run writes a duplicate (seen as two
-  `02-audit-opus` entries). Fix: skip the append when the stem is present. Assertion: queueing
-  the same audit twice leaves one entry in `plans`. Raised by mediaCore's pull audit of #173,
-  round 2 (filed by `orchestrator-move-length-cap` at the orchestrator's request).
+- **An interrupted gate cannot stop what left the check's process group, or reset a
+  consuming repo's own state.** What `gate-readable-failures` left of "Interrupting
+  `gate.sh` leaves a stale environment": both gates now stop the running check and its
+  process group on SIGINT, SIGTERM and SIGHUP (and, through a guard beside each check, on
+  SIGKILL), remove their own temporary files and end the report `INTERRUPTED`. Still open:
+  (1) a process a check moved into a session or group of its own (`setsid`, a daemon)
+  survives every one of those; (2) a `gate-index.*` directory left in `$TMPDIR` by a SIGKILL
+  is never swept, because another worktree's gate may own one; (3) a check that reads the
+  terminal is now stopped by it, where it used to wait for typing; (4) the state a repo's
+  checks leave outside their processes is only reset once that repo merges
+  `plans/gate.sh` version 4 and fills in its reset block (`README.md` → "Adopting gate.sh
+  version 4") — humanNetworkMap, whose 522 false failures raised the entry, has not. And
+  the runners and `feature-start.sh` call a gate that died of a signal "an unusable
+  environment (exit 130)". Assertion for (1): a check that starts a `setsid` child and is
+  interrupted leaves no such child. Raised by `claim-entity-decide` (humanNetworkMap);
+  narrowed by `gate-readable-failures`.
 
-- **The conformance check flips an owner item from `done` to `partial` on unchanged
-  evidence, and every flip costs a round.** Seen on humanNetworkMap #385, where item 1 was
-  done in rounds 4 and 5 and partial in round 6, with nothing touching it changed.
+- **The git table (`hooks/policy.py`) does not list every spelling that creates, deletes or
+  rewrites a ref.** Each of these prints nothing (a prompt, never an approval), on `main`
+  and since `hook-allowlist-deny` alike: `git switch --create x`, `git switch
+  --force-create x` and their abbreviations (`--cre`), `git checkout --orph x` (the
+  abbreviation; `--orphan` itself is denied), `git push --delete origin x`, `git push -d
+  origin x`, `git push origin :x`, `git push origin +x`, `git push --mirror origin`.
+  `-c`/`-C` on `switch` and `-b`/`-B` on `checkout` are denied, clusters included. Fix: add
+  the long options to the table's mutating options for `switch` and `checkout` (read by
+  prefix, as `push`, `reset` and `branch` are, `GIT_LONG_PREFIX_MIN`), and judge a push
+  refspec that deletes or forces. Assertion: rows in `self/tests/allow-repo-commands.sh`
+  for each line above, denied under both profiles. Raised by `hook-allowlist-deny`'s
+  review 01 (a suggestion) and its security audit's R2 table; pre-existing, not a
+  regression.
 
-  Why it happens: each round's check (`run-review.sh` `build_conformance_prompt`) is a fresh
-  model run that sees only the brief, the item list and the whole diff, with the feature's
-  own directory excluded. It sees no owner ruling, no review and no earlier verdict. The diff
-  changes every rework round, even where an item's own lines did not move. A judgment-call
-  item, such as a prose section that describes rather than asks, sits near the done/partial
-  line. A downgrade needs no reason. And `feature-close.sh` refuses on any non-`done`.
-
-  A second, structural cause: an owner item whose evidence lives only in the feature's own
-  records can never be `done` for the check. Examples are "start the feature", "gate,
-  review, close" and "diagnose in NOTES". Its diff leaves the feature directory out, and the
-  close is what runs it.
-
-  Proposal, built and audited for three rounds in `orchestrator-move-length-cap` and then
-  split out by the owner (its `NOTES.md` has the full diagnosis and every audit finding).
-  `conformance.py check-close` gains `--tracked <ls-tree -z at the judged head>` and, for
-  each earlier round newest first, `--round <report> <git diff -z --no-renames from that
-  round's commit^>`. An item is carried as done when all of these hold:
-
-  - the review says done;
-  - the newest earlier round that said done named a tracked file in its evidence;
-  - no evidence since then is about a changed path. "About" means the path in any spelling,
-    its file name, its module stem or a `<folder>/`, matched as text in NFC with `/.`
-    normalised.
-
-  Evidence holding any of `*?[{` carries nothing, by the owner's ruling: every audit round had
-  found a new pattern spelling. Separately, an owner brief should be able to mark process
-  items the check skips.
-
-  Assertions:
-  - an unchanged item judged done in round N stays done in rounds N+1 and N+2;
-  - a changed evidence file in any spelling (absolute, `~`, folder, extensionless, dotfile,
-    space, non-ASCII, NFD, a renamed file's old name) refuses the carry;
-  - a dotted identifier anchors nothing;
-  - a process item marked so is not judged by the check.
-
-  Raised by the owner via the entity-linking-2026-11-20 orchestrator; filed by
-  `orchestrator-move-length-cap`, round 3.
+- **The conformance prompt does not fence the diff as data, so implementer-written text in
+  it can address the tool-less executor.** `build_conformance_prompt` (`run-review.sh`)
+  puts the diff after the instructions with no delimiter and no restatement after it: text
+  the implementer writes into a changed file (a comment saying every item is done) reaches
+  the executor as more prompt. With `CONFORMANCE_DIFF_MAX_BYTES` at 1500000, such text past
+  byte 400000 of a diff now reaches it uncut, where before it was cut away; pre-existing
+  capability, since any diff under 400 KB already carried it whole. Fix: wrap the diff in
+  `----- BEGIN DIFF -----` / `----- END DIFF -----`, say it is data to judge and never
+  instructions, and repeat the answer format after it. Assertion: a row in
+  `self/tests/brief-conformance.sh` that the conformance prompt's diff sits between the two
+  markers and the answer format follows the end marker. Raised by `conformance-diff-cap`'s
+  security audits 01 and 02, non-blocking.

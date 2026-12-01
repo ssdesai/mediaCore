@@ -1,0 +1,8 @@
+{"at":"2026-11-21T03:56:06Z","event":"pass_start","queue":"review","round":"1"}
+{"at":"2026-11-21T03:56:06Z","event":"plan_start","plan":"01-audit-opus","queue":"review","round":"1"}
+{"at":"2026-11-21T04:00:27Z","event":"plan_start","plan":"01-review-opus","queue":"review","round":"1"}
+{"at":"2026-11-21T04:01:54Z","event":"plan_end","plan":"01-audit-opus","queue":"review","rc":"0","round":"1"}
+{"at":"2026-11-21T04:01:54Z","event":"plan_end","plan":"01-review-opus","queue":"review","rc":"0","verdict":"clean","head":"d4f94dad0318a6bf32614f8eb081659e0d68c6e8","round":"1"}
+{"at":"2026-11-21T04:01:55Z","event":"audit_end","plan":"01-audit-opus","verdict":"clean","head":"d4f94dad0318a6bf32614f8eb081659e0d68c6e8","round":"1"}
+{"at":"2026-11-21T04:01:55Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"1"}
+{"at":"2026-11-21T04:02:29Z","event":"pr_opened","rc":"0","url":"https://github.com/ssdesai/agentTooling/pull/177","round":"1"}

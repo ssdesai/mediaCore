@@ -1,0 +1,78 @@
+{
+  "slug": "review-runner-resume",
+  "captured_at": "2026-11-29T17:30:41.643660+00:00",
+  "manifest_branches": [
+    "claude/review-runner-resume"
+  ],
+  "manifest_subagents": [],
+  "sessions": [
+    {
+      "session_id": "3aa403bd-20a9-544e-b8c4-c686fd5582ca",
+      "git_branch": "claude/review-runner-resume",
+      "selected_by": "branch",
+      "cwd": "/home/user/agentTooling",
+      "date": "2026-11-29",
+      "started_at": "2026-11-29T14:02:28.098000+00:00",
+      "ended_at": "2026-11-29T17:30:39.825000+00:00",
+      "duration_s": 12491
+    }
+  ],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "32eb66b3-1744-4408-b578-b641caf1df53",
+    "78063e93-a7cc-41dd-9676-9bd0c4f1f343",
+    "b22e3de1-47fc-459a-807b-0dad7138df20",
+    "c029ac69-544d-4307-a721-e166680fbf11",
+    "c0c73f25-d7a7-43c3-b800-d68b2161fe23",
+    "d2765653-649a-43c7-9ec4-a8ca0154ddd4",
+    "dfa2005d-9b52-441c-aa94-1d22718af7d0",
+    "f5296fb7-2454-4529-af64-776d9d5961ee",
+    "fcde0fce-64da-417c-aae6-0c271d32ec71"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "3aa403bd-20a9-544e-b8c4-c686fd5582ca",
+      "agent_id": null,
+      "model": "claude-opus-5-5",
+      "is_sidechain": false,
+      "date": "2026-11-29",
+      "duration_s": 12491,
+      "tokens": {
+        "input": 305,
+        "output": 90834,
+        "cache_read": 35355985,
+        "cache_creation_5m": 0,
+        "cache_creation_1h": 400139
+      },
+      "cost_usd": 12.090209,
+      "rates_applied": {
+        "model": "claude-opus-5-5",
+        "input": 4,
+        "output": 20,
+        "cache_read": 0.2,
+        "cache_creation_5m": 5,
+        "cache_creation_1h": 8,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "manual"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 12.090209,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 12.090209,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 12491,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

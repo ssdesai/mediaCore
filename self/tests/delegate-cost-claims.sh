@@ -199,7 +199,7 @@ check "A1. the capture exits 0 (got $rc)" '[[ $rc -eq 0 ]]'
 check "A1b. ... and pins the delegate briefed for agentTooling/$SLUG into the fence (got $claimed_ids)" \
   'grep -q "$A_OK" <<<"$claimed_ids"'
 check "A1c. ... saying it did, by id and by the pin command it ran" \
-  'grep "auto-claim" <<<"$out" | grep -q "$A_OK" && grep "auto-claim" <<<"$out" | grep -q "pin-subagent"'
+  'grep "auto-claim" <<<"$out" | grep >/dev/null "$A_OK" && grep "auto-claim" <<<"$out" | grep >/dev/null "pin-subagent"'
 check "A1d. ... and the record prices it as pinned" \
   '[[ "$(pj "$FD/planning.json" "[a[\"selected_by\"] for a in d[\"subagents\"] if a[\"agent_id\"]==\"$A_OK\"]")" == "['"'"'pinned'"'"']" ]]'
 check "A2. the delegate whose repo half differs only in case is claimed too" \
@@ -212,7 +212,7 @@ for pair in "A_TWO:a <slug>-two brief" "A_TRAIL:a header with a trailing remark"
   check "A3. $what is not auto-claimed ($id)" '! grep -q "$id" <<<"$claimed_ids"'
 done
 check "A3b. ... the ambiguous one and the one pinned elsewhere are named with the reason they were left" \
-  'grep "$A_AMBIG" <<<"$out" | grep -qi "ambiguous" && grep "$A_OTHERPIN" <<<"$out" | grep -q "other"'
+  'grep "$A_AMBIG" <<<"$out" | grep >/dev/null -i "ambiguous" && grep "$A_OTHERPIN" <<<"$out" | grep >/dev/null "other"'
 cp "$FD/README.md" "$TMP/feat-after-first"
 out2="$(capture "$SLUG" --recapture)"; rc2=$?
 check "A4. a second capture exits 0, pins nothing new and leaves the fence as it was (got $rc2)" \
@@ -253,7 +253,7 @@ delegate "$W_AGENT" "$T_IN" "feature: agentTooling/$WOULD\\nbuild it"
 cp "$WFD/README.md" "$TMP/would-before"
 outw="$(capture --claim-check "$WOULD")"; rcw=$?
 check "K4. a delegate the capture would auto-claim counts as claimed (got $rcw: $outw)" \
-  '[[ $rcw -eq 0 ]] && grep "$W_AGENT" <<<"$outw" | grep -qi "would"'
+  '[[ $rcw -eq 0 ]] && grep "$W_AGENT" <<<"$outw" | grep >/dev/null -i "would"'
 check "K4b. ... and the check left the fence untouched" 'cmp -s "$TMP/would-before" "$WFD/README.md"'
 
 SESS="5e5e5e5e-0000-0000-0000-000000000003"
@@ -288,7 +288,7 @@ check "K7b. ... and the real capture of the same fixture agrees: exit 0, evidenc
 check "A5. the runner's headed delegate is not pinned (fence unchanged)" \
   'cmp -s "$TMP/ronly-before" "$RFD/README.md"'
 check "A5b. ... the capture says why, naming the runner parent" \
-  'grep "$R_DELEGATE" <<<"$outrc7" | grep -q "runner session"'
+  'grep "$R_DELEGATE" <<<"$outrc7" | grep >/dev/null "runner session"'
 check "A5c. ... and gives no \"pinned subagent matches no transcript\" warning" \
   '! grep -q "matches no transcript" <<<"$outrc7"'
 

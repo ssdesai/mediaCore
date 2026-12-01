@@ -106,13 +106,13 @@ fresh_copy "$COPY"
 echo "$COMMENT_EDIT" >> "$COPY/$SUBJECT"
 out="$(bash "$CHECKER" "$COPY" 2>&1)"; rc=$?
 check "B3a. a comment-only edit without a bump fails (rc $rc)" '[[ $rc -ne 0 ]]'
-check "B3b. ... naming the file" 'grep -F "FAIL" <<<"$out" | grep -qF "$SUBJECT"'
+check "B3b. ... naming the file" 'grep -F "FAIL" <<<"$out" | grep >/dev/null -F "$SUBJECT"'
 
 # ── B4. a body edit, unbumped ────────────────────────────────────────────────
 fresh_copy "$COPY"
 echo "$BODY_EDIT" >> "$COPY/$SUBJECT"
 out="$(bash "$CHECKER" "$COPY" 2>&1)"; rc=$?
-check "B4. a body edit without a bump fails (rc $rc)" '[[ $rc -ne 0 ]] && grep -F "FAIL" <<<"$out" | grep -qF "$SUBJECT"'
+check "B4. a body edit without a bump fails (rc $rc)" '[[ $rc -ne 0 ]] && grep -F "FAIL" <<<"$out" | grep >/dev/null -F "$SUBJECT"'
 
 # ── B5. bumped, hash not re-recorded ─────────────────────────────────────────
 fresh_copy "$COPY"
@@ -171,7 +171,7 @@ rerecord "$COPY" "$SUBJECT"
 out="$(bash "$CHECKER" "$COPY" 2>&1)"; rc=$?
 check "B9a. a hash re-recorded at an unchanged version fails (rc $rc)" '[[ $rc -eq 1 ]]'
 check "B9b. ... naming the file and the missing bump" \
-  'grep -F "FAIL" <<<"$out" | grep -F "$SUBJECT" | grep -qF "not a bump"'
+  'grep -F "FAIL" <<<"$out" | grep -F "$SUBJECT" | grep >/dev/null -F "not a bump"'
 
 # a bump with a new hash
 fresh_copy "$COPY"
@@ -187,7 +187,7 @@ set_version "$COPY/$SUBJECT" "$((SUBJECT_VERSION - 1))"
 rerecord "$COPY" "$SUBJECT"
 out="$(bash "$CHECKER" "$COPY" 2>&1)"; rc=$?
 check "B11. a version lower than the base's fails (rc $rc)" \
-  '[[ $rc -eq 1 ]] && grep -F "FAIL" <<<"$out" | grep -qF "backwards"'
+  '[[ $rc -eq 1 ]] && grep -F "FAIL" <<<"$out" | grep >/dev/null -F "backwards"'
 
 # a template the base does not have
 NEWBASE="$TMP/newbase"
@@ -244,7 +244,7 @@ echo "$COMMENT_EDIT" >> "$COPY/$SUBJECT"
 rerecord "$COPY" "$SUBJECT"
 out="$(fork_env)"; rc=$?
 check "B15b. an unbumped edit fails against the fork point though main moved (rc $rc)" \
-  '[[ $rc -eq 1 ]] && grep -F "FAIL" <<<"$out" | grep -F "$SUBJECT" | grep -qF "not a bump"'
+  '[[ $rc -eq 1 ]] && grep -F "FAIL" <<<"$out" | grep -F "$SUBJECT" | grep >/dev/null -F "not a bump"'
 
 # a branch that lowers the version below its fork point fails, without the "merge" advice
 fresh_copy "$COPY"
@@ -252,14 +252,14 @@ set_version "$COPY/$SUBJECT" "$((SUBJECT_VERSION - 1))"
 rerecord "$COPY" "$SUBJECT"
 out="$(fork_env)"; rc=$?
 check "B15c. a version below the fork point fails and does not tell the author to merge (rc $rc)" \
-  '[[ $rc -eq 1 ]] && grep -F "FAIL" <<<"$out" | grep -qF "backwards" && ! grep -F "FAIL" <<<"$out" | grep -qF "merge"'
+  '[[ $rc -eq 1 ]] && grep -F "FAIL" <<<"$out" | grep >/dev/null -F "backwards" && ! grep -F "FAIL" <<<"$out" | grep >/dev/null -F "merge"'
 
 # the tip fallback: with no shared history the stale copy is below main's tip and the
 # message says to merge (B11 above covers the fallback's other failure)
 fresh_copy "$COPY"
 out="$(TEMPLATE_BASE_REPO="$FORK" TEMPLATE_BASE_REF="$BASE_BRANCH" bash "$CHECKER" "$COPY" 2>&1)"; rc=$?
 check "B15d. without shared history it falls back to the tip, fails, and says to merge (rc $rc)" \
-  '[[ $rc -eq 1 ]] && grep -qF "compare point: tip" <<<"$out" && grep -F "FAIL" <<<"$out" | grep -qF "merge"'
+  '[[ $rc -eq 1 ]] && grep -qF "compare point: tip" <<<"$out" && grep -F "FAIL" <<<"$out" | grep >/dev/null -F "merge"'
 
 echo
 if (( fails > 0 )); then

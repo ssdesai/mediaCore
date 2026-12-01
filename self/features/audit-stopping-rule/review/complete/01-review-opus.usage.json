@@ -1,0 +1,55 @@
+{
+  "plan": "01-review-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "8e7a8835-47b4-436b-a713-99df2a7c0da8",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 19,
+  "duration_ms": 84860,
+  "total_cost_usd": 0.870212,
+  "usage": {
+    "input_tokens": 26,
+    "cache_creation_input_tokens": 65066,
+    "cache_read_input_tokens": 879100,
+    "output_tokens": 8688
+  },
+  "model_usage": {
+    "claude-opus-5-5": {
+      "inputTokens": 26,
+      "outputTokens": 8688,
+      "cacheReadInputTokens": 879100,
+      "cacheCreationInputTokens": 65066,
+      "webSearchRequests": 0,
+      "costUSD": 0.870212,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 3870,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 65066,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 13,
+    "Read": 4,
+    "Write": 1
+  },
+  "files_edited": [
+    "self/review-report.md"
+  ],
+  "edit_count": 1,
+  "attempts": [
+    {
+      "session_id": "8e7a8835-47b4-436b-a713-99df2a7c0da8",
+      "outcome": "complete",
+      "total_cost_usd": 0.870212,
+      "num_turns": 19,
+      "duration_ms": 84860
+    }
+  ]
+}

@@ -113,10 +113,10 @@ from roots import (
 # importing it here cannot close a cycle. The other candidate would have:
 # `capture_planning` is the module that reads this fence on every capture, and a
 # `manifest` -> `capture_planning` import would make the reader import its writer.
-# What is needed is the transcript lookup, and `routing.find_transcript` is the one
+# What is needed is the transcript lookup, and `routing.load_session_lines` is the one
 # copy of it that is not behind a capture (it globs `~/.claude/projects/*/<id>.jsonl`,
-# as `recover_attempts.py` does, because session ids are unique).
-from routing import find_transcript, load_lines
+# as `recover_attempts.py` does, because session ids are unique, and merges every copy).
+from routing import load_session_lines
 
 TEMPLATE_PATH = AGENT_TOOLING_DIR / "templates" / "plans" / "features" / "TEMPLATE.md"
 FENCE_RE = re.compile(r"```json\n(.*?)\n```", re.DOTALL)
@@ -478,13 +478,16 @@ def session_first_instant(session_id):
     The transcript is found the way `routing.find_transcript` finds a router's — a glob
     over every project directory rather than a lookup by launch directory — because the
     session a head belongs to is by definition one this feature did not launch, and the
-    directory it ran in is exactly what cannot be reconstructed from here."""
-    path = find_transcript(session_id)
-    if path is None:
-        return None
+    directory it ran in is exactly what cannot be reconstructed from here.
+
+    Every copy is read (`routing.load_session_lines`), not the first the glob lists: a
+    session whose working directory moved goes on in a second copy under another project
+    directory, which may sort first and holds only what came after the move — read alone,
+    it put `from` at the move and cut the session's head off a pinned capture
+    (self/features/cloud-claim-moved-cwd)."""
     moments = [
         moment
-        for moment in (to_instant(line.get("timestamp")) for line in load_lines(path))
+        for moment in (to_instant(line.get("timestamp")) for line in load_session_lines(session_id))
         if moment is not None
     ]
     return min(moments) if moments else None

@@ -20,7 +20,11 @@ silence:
            or a heredoc, a sequence mixing approved reads with a command only the
            human can judge, or a file authored through the shell (echo/printf redirected
            to a path, cat/tee fed literally, `sed -i`), whose rewrite is the Write or Edit
-           tool. Denied, with that rewrite as the reason: the answer goes in front of
+           tool; or a line the approval would take but for one shape outside the
+           simple line (a comment or a `#` in a word, a simple brace group, a bracket
+           pattern, an unquoted backslash, a lone `&`, a stray `;`, `**`, a word
+           starting with `=`: `grammar_rewrite_lines`), whose reason names the shape's
+           rewrite. Denied, with that rewrite as the reason: the answer goes in front of
            the model instead of spending an approval from the human. After
            OPAQUE_REWRITE_ATTEMPTS of them in one session the hook stops denying and
            returns "ask" instead, so the human sees only what the model could not fix;
@@ -34,18 +38,21 @@ silence:
            emitted for this class — that would override the permissions.allow rules a
            human wrote.
 
-Three shapes are denied outright before any of that, each read perfectly well and each
-always a mistake with a mechanical answer: a `cd` or `pushd` sharing the command with
-anything else; a git command that moves a ref, rewrites history or throws work away
-(LIFECYCLE.md → "The three rules", rule 2); and an assignment at command position whose
-own `$NAME` is used later on the same line, whose reason says to inline the literal. The
+Two shapes are denied outright before any of that, on a line in the simple line, where
+each is read exactly, from the commands the reader returns, and each is always a mistake
+with a mechanical answer: a `cd` or `pushd` sharing the line with any other command; and a
+git command that moves a ref, rewrites history or throws work away (LIFECYCLE.md → "The
+three rules", rule 2), behind an environment prefix or a wrapper too. Outside the simple
+line nothing is read, and a line that names git is denied whole, with what put it outside
+and how to write it inside as the reason; that deny does not decay into an "ask"
+(self/DESIGN-2026-11-19-hook-allowlist.md §3; README.md § The contract). The
 git deny's reason is chosen by profile (env_profile.py, imported beside policy.py): the
 local layout's locally, and in a Claude Code cloud container one naming the assigned
 branch and the started feature — where two more shapes are denied too, from policy.py's
 cloud-only entries: switching to another branch, and a push whose target is not the
 current one (README.md § The git shape, by profile).
 
-One more deny goes before those three, and it is not about shape: in a session that is an
+One more deny goes before those, and it is not about shape: in a session that is an
 orchestration record's `session` (hooks/orchestrator_role.py holds the rule) a Bash command
 that runs a lifecycle build script (BUILD_SCRIPTS), and an `Agent` call whose prompt opens
 with a `feature: <repo>/<slug>` header (an implementer brief, read by brief_header.parse —
@@ -60,6 +67,15 @@ line is not a brief header — `feature: <repo>/<slug>` or `feature: none — <r
 once in brief_header.py beside this file — is sent back naming that line, because cost
 attribution claims a delegate by it (README.md § The brief header).
 
+Three of its inputs are files an agent can change, and each is held so that an edit is no
+approval (self/features/hook-editable-inputs/; README.md § Editable inputs): a Bash line
+that is not approved and names a feature's rulings.md, a file under this directory, the
+vendored analysis/roots.py or a git directory's config or hooks is answered "ask", and "deny"
+under a headless runner, never left to the permission mode; the orchestrator's record move
+is decided here from the record's fences, with nothing of analysis/ run; and a git command
+is approved only when every key of the effective config is on the allowlist below
+(CONFIG_ALLOWED_KEYS).
+
 Its reason for existing is `permissions.blockReadsOutsideWorkingDirectories`: that
 fence stops any command whose paths resolve at run time, which is every
 `cd X && cmd` chain, even for `ls` inside the repo. CONVENTIONS.md § Shell commands
@@ -67,6 +83,10 @@ tells agents not to write that shape; this hook answers the ones that still do.
 
 Every approval rule below is a refusal, and the default is to refuse: a token the
 analysis does not understand makes the whole command fall through to the normal prompt.
+The approval reads a line through one reader, simple_line.py beside this file, judges only
+what that reader returned (never the raw text), and asks bash before it answers ALLOW
+(self/DESIGN-2026-11-19-hook-allowlist.md §1, §2; README.md § What is approved silently).
+The denies read through the same reader and take no reading of their own.
 The threat model is an agent that has read access to the repo and is trying to turn an
 auto-approved read into a read outside it, a write, or an execution — see
 README.md § What the audit found and closed for the cases that were found and closed.
@@ -83,7 +103,6 @@ import json
 import os
 import re
 import secrets
-import shlex
 import subprocess
 import sys
 
@@ -116,6 +135,14 @@ try:
     import shared_rules                                              # noqa: E402
 except Exception:
     shared_rules = None
+# The reader of the simple line (self/DESIGN-2026-11-19-hook-allowlist.md §1;
+# self/features/hook-allowlist-approval/): `command_allowed` approves from what
+# simple_line.py returns and from nothing else. Imported the same guarded way, and a copy of
+# hooks/ without it approves NOTHING — every deny and rewrite below still answers.
+try:
+    import simple_line                                               # noqa: E402
+except Exception:
+    simple_line = None
 # The brief header (self/features/delegate-cost-claims/): every Agent brief opens with the
 # line naming the feature its cost belongs to. Its one definition is brief_header.py beside
 # this file, which analysis/capture_planning.py reads too; imported the same guarded way, so
@@ -145,11 +172,24 @@ DENY_REASON = (
     "commands). A path after a chained cd resolves only at run time, so the call stops "
     "for approval. Run `cd <absolute path>` as its own Bash call and the command as the "
     "next one, or name every path absolutely and drop the cd.")
-ASSIGN_DENY_REASON = (
-    "allow-repo-commands: don't assign a path and then use it — a value decided at run "
-    "time is exactly what the reads fence cannot check (CONVENTIONS.md § Shell commands). "
-    "You already have the literal: inline it in each command, one command per call, "
-    "instead of NAME=value and $NAME.")
+# Outside the simple line, a line that names git is denied whole (design 2026-11-19 §3, rule
+# 3): the reason says what put it outside (the reader's own name for the condition, and the
+# word it stopped at) and how to write the line inside. Nothing of the lifecycle's: that
+# text is for a ref-moving command the hook has read.
+GIT_OUTSIDE_GRAMMAR_DENY_TEMPLATE = (
+    "allow-repo-commands: this line names git and is outside the simple line the hook reads "
+    "(CONVENTIONS.md § Shell commands): it holds %(condition)s%(where)s. A git command is "
+    "judged only on a line read exactly as the shell runs it, so this one is denied whole, "
+    "whatever it would have done, and sending it again changes nothing. Write it inside the "
+    "simple line: plain words, with single quotes around any word that holds a `$`, a "
+    "backtick, a backslash or another character the shell would read; a long or awkward "
+    "message as the heredoc word, `-m \"$(cat <<'EOF'`, then the message's lines, `EOF` on a "
+    "line of its own and `)\"`; one line, its commands joined only by `&&`, `||`, `;` or "
+    "`|`, with no comment (the Bash call's `description` carries the note); and a value a "
+    "`$(…)` would compute run first as its own call, its output written in as a literal.")
+GIT_OUTSIDE_GRAMMAR_WHERE = ", at %s"
+GIT_OUTSIDE_GRAMMAR_NO_READER = (
+    "a shape the hook has no reader for (hooks/simple_line.py did not load)")
 GIT_DENY_REASON = (
     "allow-repo-commands: this git command moves a ref, rewrites history or throws work "
     "away, and agents never do that (LIFECYCLE.md § The three rules, rule 2). "
@@ -241,8 +281,6 @@ BUILD_SCRIPT_LAUNCHERS = frozenset([
 # `find` launches only what follows these
 FIND_LAUNCH_FLAGS = frozenset(["-exec", "-execdir", "-ok", "-okdir"])
 FIND_EXEC_END = (";", "+", "\\;")
-# Shell keywords a command list starts with before its program (`do head "$f"`)
-BUILD_SCRIPT_LEAD_KEYWORDS = frozenset(["do", "then", "else", "elif", "if", "while", "until", "!", "{"])
 # The exempt forms of git and gh: subcommands that read, or that commit and push records.
 # Not exempt with a git global option before the subcommand (`git -c alias.x=… x`), nor with
 # a flag that runs a program (`git grep -O<prog>`, `push --receive-pack=<prog>`).
@@ -254,92 +292,27 @@ BUILD_SCRIPT_GH_EXEMPT = frozenset(["pr", "issue", "api", "repo", "release"])
 SED_PRINT_ONLY_RE = re.compile(r"^(?:[0-9]+|\$)?(?:,(?:[0-9]+|\$))?p$")
 SYNTAX_ONLY_FLAG = "-n"
 SYNTAX_ONLY_SHELLS = frozenset(["bash", "sh"])
-# A leading `NAME=value` word is an environment assignment, not the program
-ENV_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# An environment prefix as the one word it is written as, for a rule that reads words
+ENV_ASSIGNMENT_FORM = "%s=%s"
 # Characters that make a word a pattern bash may expand into a build script's name: a glob,
 # a brace group, or a parameter/command substitution (each read as "anything" — `*`).
 BUILD_SCRIPT_GLOB_CHARS = frozenset("*?[")
 BUILD_SCRIPT_WILDCARD = "*"
 BUILD_SCRIPT_EXPANSION_RE = re.compile(r"[@+!?*]\([^()]*\)|\{[^{}]*\}|\$\{[^}]*\}|\$\([^)]*\)?|\$[A-Za-z0-9_@*#?$!-]+|`[^`]*`?|\$\\")
-# ANSI-C and locale quoting in the raw line, replaced by the wildcard before the line is read:
-# shlex would otherwise drop the `$'` and leave escapes it does not decode (round 1, F8b)
-ANSI_C_QUOTE_RE = re.compile(r"\$'(?:[^'\\]|\\.)*'?|\$\"(?:[^\"\\]|\\.)*\"?")
-# An extended glob (`@(…)`, `+(…)`, `!(…)`, `?(…)`, `*(…)`), which shlex would split at its
-# parentheses: read as the wildcard before the line is tokenized
+# An extended glob (`@(…)`, `+(…)`, `!(…)`, `?(…)`, `*(…)`)
 EXTGLOB_RE = re.compile(r"[@+!?*]\([^()]*\)")
-# A whole-argument heredoc substitution, `"$(cat <<'EOF'\n…\nEOF\n)"` — the shape Claude
-# Code writes commit messages and PR bodies in — read as its body (round 1, F10)
-# — but only where the body ends as bash ends it (`heredoc_body_span`): the head here, the
-# tail after the terminator line, and nothing in between to match (hook-audit-gaps, B1)
-HEREDOC_ARGUMENT_START = "\"$(cat <<"
-HEREDOC_ARGUMENT_HEAD_RE = re.compile(
-    r"\"\$\(cat <<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2\n")
-# (a line continuation may sit before the `)` and before the `"`: bash deletes both there)
-HEREDOC_ARGUMENT_TAIL_RE = re.compile(r"(?:\s|\\\n)*\)(?:\\\n)*\"")
-HEREDOC_ARGUMENT_STRICT_TAIL = ")\""
-# `<<-` strips leading tabs from every body line and from the terminator line
-HEREDOC_STRIP_TABS_FLAG = "-"
-HEREDOC_TAB = "\t"
-# What may stand between a whole-argument heredoc's `<<` and its delimiter, and a character
-# of that delimiter (HEREDOC_ARGUMENT_HEAD_RE's own word)
-HEREDOC_ARGUMENT_FILL = HEREDOC_STRIP_TABS_FLAG + " " + HEREDOC_TAB
-HEREDOC_WORD_CHAR_RE = re.compile(r"[A-Za-z0-9_]")
-# How a heredoc body's own line continuations are read (`comment_and_heredoc_free`'s `joins`).
-# Bash joins a body line that ends in an ODD run of backslashes with the next one BEFORE it
-# looks for the terminator, when the delimiter is unquoted (`EO\⏎F` ends a `<<EOF` body; with
-# `<<'EOF'` it is two body lines) — the parser's reading. A backtick substitution's text has
-# had every such continuation deleted before any heredoc in it is read, a quoted delimiter's
-# body included, and the walk knows only that a backtick came before the operator — so that
-# is a second reading. The third joins nothing, which is how this hook read every body until
-# round 3 (escalations/02-audit-opus.md, R2-1): kept beside the other two, so that a line it
-# denied by reading a body as written is still denied.
-HEREDOC_JOINS_PARSER, HEREDOC_JOINS_BACKTICK, HEREDOC_JOINS_AS_WRITTEN = "parser", "backtick", "written"
-# A backslash escaped by another: a run of backslashes before a line break continues the line
-# only when one is left over after these
-ESCAPED_BACKSLASH = "\\\\"
-# Inside backticks bash halves every such pair when it takes the substitution's text, and
-# deletes a continuation as it does; the substitution's own parser then reads what is left.
-# So there a run before a line break, modulo this, is: 1 or 3 — a continuation, deleted with
-# its last backslash; 2 — `\⏎` once halved, a continuation to the inner parser, deleted with
-# both; 0 — none. The shortest of the second kind is `\\⏎`
-BACKTICK_ESCAPE_CYCLE = len(ESCAPED_BACKSLASH) * 2
-BACKTICK_CONTINUATION = ESCAPED_BACKSLASH + "\n"
-# `heredoc_body_span`'s `joins`: the run of backslashes before a line break whose every
-# multiple is NO continuation in the body — never one (a quoted delimiter); an odd run is one
-# (an unquoted delimiter, and a quoted one inside backticks); the backtick cycle (an unquoted
-# delimiter inside backticks)
-HEREDOC_JOIN_NEVER, HEREDOC_JOIN_ODD, HEREDOC_JOIN_BACKTICK = 0, len(ESCAPED_BACKSLASH), BACKTICK_ESCAPE_CYCLE
-# A heredoc delimiter holding one of these is not read, and its body not placed: bash keeps a
-# `$(…)` or backtick span whole, blanks included, reads `$"x"` as `x` and `$'x'` decoded, and
-# takes a carriage return for a character of the word (`<<EOF\r` ends at a line `EOF\r`).
-# A plain `$x` or `${x}` is the literal it is to bash.
-HEREDOC_DELIMITER_UNREAD_RE = re.compile(r"[`\r]|\$[(\"']")
-# Where a `<<` may be a shift and no heredoc: anywhere after an arithmetic opener (`((`, `$[`),
-# or inside a word that opened a subscript (`a[1<<2]=5`). Its "body" is not placed.
-HEREDOC_SHIFT_RE = re.compile(r"\(\(|\$\[|\[[^\s();<>|&]*$")
-# A brace: of a `${…}` expansion, where a `#` is the expansion's own operator or text and
-# never a comment, and of a brace group
-BRACE_OPEN, BRACE_CLOSE = "{", "}"
-# What a whole-argument heredoc stands as in `judged_text`: an empty quoted word
-HEREDOC_ARGUMENT_STAND_IN = "\"\""
-# A `{x..y[..step]}` brace sequence — letters or integers — and its step when none is given
-BRACE_SEQUENCE_RE = re.compile(r"^(-?[0-9]+|[A-Za-z])\.\.(-?[0-9]+|[A-Za-z])(?:\.\.(-?[0-9]+))?$")
-BRACE_SEQUENCE_STEP = 1
-# What a git command whose braces expand past MAX_BRACE_WORDS is judged as: the first of the
-# subcommands that always mutate. A git command that cannot be read is not passed on.
+# What a git command that cannot be read (a pattern for its location or its subcommand) is
+# judged as: the first of the subcommands that always mutate. It is not passed on.
 GIT_UNREADABLE_ARGS = (policy.GIT_ALWAYS_MUTATING[0],)
-# A carriage return is no blank to bash (`a\r#b` is one word), though the lexer here splits on it
+# A carriage return is no blank to bash (`a\r#b` is one word)
 CARRIAGE_RETURN = "\r"
-# The redirects that feed a command a FILE on a descriptor (`N<` and `N<>` are these with the
-# descriptor dropped): a shell fed a build script that way runs it
-REDIRECT_INPUT_FILE_OPS = frozenset(["<", "<>"])
+# The redirect that feeds a command a FILE (the only input form the simple line holds): a
+# shell fed a build script that way runs it
+REDIRECT_INPUT_FILE_OPS = frozenset(["<"])
 # A bracket expression (`[h]`, `[^x]`, `[!x]`, `[[:alpha:]]`) matches one character, and is read
 # as `?`: fnmatch knows neither bash's `[^…]` nor a POSIX class, and would match neither
 BUILD_SCRIPT_BRACKET_RE = re.compile(r"\[[!^]?\]?(?:\[[:.=][^\]]*[:.=]\]|[^\]])*\]")
 BUILD_SCRIPT_ANY_CHARACTER = "?"
-# The words of a line read as text: split at blanks and at every operator character, so a
-# pattern glued to one (`true;./run-p*.sh;true`) is still a word of its own
-BUILD_SCRIPT_TEXT_SPLIT_RE = re.compile(r"[\s();<>|&]+")
 # Filters that never run what they read or are handed on stdin: beside an exempt reader that
 # names a build script they launch nothing (`grep -c x run-plans.sh | sort`). Every other
 # non-exempt command may (`cat run-plans.sh | unshare sh`): the launcher list is never
@@ -349,14 +322,6 @@ BUILD_SCRIPT_FILTERS = frozenset(["sort", "uniq", "cut", "tr", "tee"])
 BUILD_SCRIPT_FILTER_EXEC_FLAGS = ("--co",)
 # git's `-O<pager>` inside a cluster of short flags (`git grep -nO./x`)
 BUILD_SCRIPT_GIT_EXEC_SHORT = "O"
-# The placeholder a heredoc body is parked under while the line is read: a fresh random
-# token per call, so a command cannot spell one itself (security audit round 2, N4)
-HEREDOC_PLACEHOLDER = "__heredoc_%s_%d__"
-HEREDOC_PLACEHOLDER_RE_TEMPLATE = r"__heredoc_%s_(\d+)__"
-HEREDOC_TOKEN_BYTES = 8
-# What quoting does to a line that cannot be tokenized: removed, so `./run-pla""ns.sh` and
-# `./run-pla\ns.sh` read as the name they spell
-BUILD_SCRIPT_QUOTING_RE = re.compile(r"[\"'\\]")
 # A backslash-newline: deleted from the line before it is read, as bash deletes it
 LINE_CONTINUATION = "\\\n"
 # Characters that glue a pattern to the code around it inside one argument (`system("./run-p*.sh")`)
@@ -367,8 +332,8 @@ FIND_PLACEHOLDER = "{}"
 # Project root resolution
 PROJECT_DIR_ENV = "CLAUDE_PROJECT_DIR"
 
-# Chain detection. A directory change sharing a command with anything else is denied.
-# Unlike the approval analysis, a line break separates commands here, as it does in bash.
+# Chain detection. A directory change sharing a line with any other command is denied,
+# read from the reader's commands (`chains_chdir`).
 CHDIR_PROGRAMS = frozenset(["cd", "pushd"])
 CHAIN_PUNCTUATION = "();<>|&\n"
 CHAIN_WHITESPACE = " \t\r"
@@ -377,60 +342,35 @@ CHAIN_WHITESPACE = " \t\r"
 # After a `)` bash starts one only where the paren closed a subshell or a `case` pattern
 # (`a=(x)#b` and `$(x)#b` are one word), which the doubt below covers.
 COMMENT_PREDECESSORS = frozenset(CHAIN_WHITESPACE + CHAIN_PUNCTUATION) - frozenset(CARRIAGE_RETURN)
-# What puts a `#` that may start a comment IN DOUBT: one of these anywhere in the text the walk
-# has kept before it, quoted or not (a placed heredoc body and a whole-argument heredoc are
-# not kept). Past an opener the walk cannot say whether bash is inside an arithmetic
-# expression, a subscript, a pattern or a nested quote, where a `#` after a blank is text
-# (`$((1 #b))`, `a[1 #b]=5`, `"$(echo " #")"`), or whether a `)` closed a word. A comment in
-# doubt is read both ways, each one on its own — dropped, and kept as the commands it may be —
-# and a line with more than MAX_COMMENT_DOUBTS is not read finely at all (hook-audit-gaps
-# NOTES.md, coordinator ruling 7)
-COMMENT_DOUBT_OPENERS = frozenset("([{`")
-MAX_COMMENT_DOUBTS = 5
-# The readings a caller of `heredoc_body_span` may ask for of a RUN-ON line — a body line
-# inside a substitution that begins with the delimiter and is not the delimiter alone (`EOF)`,
-# `EOF )`, `EOFS)`, `EOF x)`: bash 5.2 ends a `$(…)` heredoc there when a `)` follows on the
-# line, and runs the rest of it), or, in a backtick substitution, one holding a backtick (the
-# substitution's text ends there, and the body with it). Body text (the main parser; an older
-# bash inside `$(…)`); the end of the body at a line that begins with the delimiter; or the
-# end of the body at a line's backtick. With none asked for, such a body is not placed at
-# all. A body may hold several run-on lines and end at any of them: each is tried in turn,
-# and a body with more than MAX_RUN_ON_LINES is not read finely
-HEREDOC_RUN_ON_IS_BODY, HEREDOC_RUN_ON_ENDS, HEREDOC_RUN_ON_BACKTICK = "body", "ends", "backtick"
-MAX_RUN_ON_LINES = 4
 SUBSHELL_OPEN, SUBSHELL_CLOSE = "(", ")"
 # A `(` directly after a word ending in this opens a command substitution
 SUBSTITUTION_PREFIX = "$"
-# `$$` is the shell's PID: the quote or brace after it is a plain one (`$$'a\'`, `$${x`)
-PID_PARAMETER = SUBSTITUTION_PREFIX * 2
 REDIRECT_CHARS = frozenset("<>")
 HEREDOC_OPERATOR = "<<"
-HERESTRING_OPERATOR = "<<<"
 # The environment variable that makes git ignore `refs/replace/`, and the value that sets it
 GIT_NO_REPLACE_ENV, GIT_NO_REPLACE_ON = "GIT_NO_REPLACE_OBJECTS", "1"
 
-# Comments. shlex starts a comment at a `#` anywhere, bash only at the start of a word, so
-# `ls x#; rm -rf src` would lex as `ls x`. Both analyses turn shlex comments off: the
-# approval analysis then checks every word bash runs (a real comment's words included),
-# and chain detection does not judge a command with a `#` in it at all.
-SHLEX_NO_COMMENTERS = ""
+# Comments. Nothing here reads one: a `#` outside quotes is outside the simple line, where
+# nothing is approved and no shape deny is taken.
 COMMENT_CHAR = "#"
 
-# Shell structure. shlex splits runs of PUNCTUATION into their own tokens; any such
-# token that is not a recognised separator (`|&`, `;;`, `(`, `>&`, ...) is refused.
-SUBCOMMAND_SEPARATORS = frozenset(["&&", "||", ";", "|", "&"])
-PUNCTUATION = frozenset("();<>|&")
-# Redirect forms that name no real file, matched as whole words (a separator may follow)
-HARMLESS_REDIRECT_RE = re.compile(
-    r"(?<!\S)(?:2>&1|[12]?>>?\s*/dev/null|&>\s*/dev/null)(?![^\s;|&])")
-# Characters the shell acts on outside single quotes: redirection, variable and
-# command substitution. Inside single quotes they are literal.
-SHELL_ACTIVE_CHARS = frozenset("<>$`")
+# The approvable tier (self/DESIGN-2026-11-19-hook-allowlist.md §1, "Two tiers"): what
+# `command_allowed` asks of the commands simple_line.py returned, before the per-command
+# rules. The redirects that name no real file are `2>&1` and an output redirect whose
+# target is /dev/null, written bare.
+HARMLESS_OUTPUT_OPERATORS = frozenset([">", ">>", "1>", "1>>", "2>", "2>>", "&>"])
+HARMLESS_REDIRECT_TARGET = "/dev/null"
 QUOTE_SINGLE, QUOTE_DOUBLE, ESCAPE = "'", '"', "\\"
-ANSI_C_QUOTE_PREFIX = "$"   # `$'…'`: a quote whose backslashes escape
-# Text the analysis cannot see through even when quoted: parent traversal, line breaks,
-# and a NUL, which bash truncates at while this analysis would read past it
+# Text no word of an approved line may hold, quoted or not: parent traversal, line breaks,
+# and a NUL (which the reader refuses anywhere)
 UNANALYSABLE = ("..", "\n", "\r", "\x00")
+# A word's unquoted `*` and `?` (simple_line's Word.wild), as the regex each stands for inside
+# one path component. A name is matched as text, where `?` is one character (a UTF-8
+# shell), and as bytes, where it is one byte (a shell in the C locale); a leading dot is
+# matched like any character, which covers a session that sets `dotglob`.
+PATTERN_REGEX = {"*": "[^/]*", "?": "[^/]"}
+# Past this many paths a pattern is not judged, and approves nothing
+MAX_PATTERN_MATCHES = 4096
 # A token beginning with this expands to a home directory
 TILDE = "~"
 FLAG_PREFIX = "-"
@@ -438,10 +378,11 @@ FLAG_PREFIX = "-"
 OPTION_PREFIXES = ("-", "+")
 FLAG_VALUE_SEP = "="
 
-# Brace expansion. Only a simple group — `{` + comma-separated alternatives, at least one
-# comma, no brace, whitespace, quote, `$`, backtick or backslash inside, + `}` — is
-# expanded; any other brace in a word refuses. A raw word ends at unquoted whitespace or
-# one of RAW_WORD_BREAKS.
+# Brace expansion, for the reason a brace group is sent back with (neither side expands
+# one to judge it: an unquoted brace is outside the simple line). Only a simple
+# group — `{` + comma-separated alternatives, at least one comma, no brace, whitespace,
+# quote, `$`, backtick or backslash inside, + `}` — is expanded; any other brace in a word
+# refuses. A raw word ends at unquoted whitespace or one of RAW_WORD_BREAKS.
 BRACE_CHARS = frozenset("{}")
 BRACE_ALTERNATIVE_SEP = ","
 BRACE_GROUP_RE = re.compile(r"\{[^{}\s'\"$`\\,]*(?:,[^{}\s'\"$`\\,]*)+\}")
@@ -496,6 +437,18 @@ GIT_READ_ONLY_SUBCOMMANDS = frozenset([
     "blame", "branch", "describe", "diff", "log", "ls-files", "rev-parse",
     "shortlog", "show", "stash", "status", "worktree",
 ])
+# The options that verify a signature run the program a `gpg.*` key names, and those keys are
+# on the config allowlist (CONFIG_ALLOWED_SECTIONS), so no approved read may carry one:
+# `--show-signature` by any unique prefix, a `%G` placeholder anywhere in a word, and the
+# ref-filter `signature` atom in any letter case inside a `--format=` or `--sort=` value
+# (`git branch '--format=%(signature:grade)'`, `--sort=signature`: git verifies each branch
+# tip to print or order by it). (self/features/hook-editable-inputs/, item 3; review round
+# 1, item 1.)
+GIT_SIGNATURE_OPTION = "--show-signature"
+GIT_SIGNATURE_FORMAT = "%G"
+GIT_SIGNATURE_ATOM = "signature"
+# The two options whose value is a ref-filter format or sort key
+GIT_REF_FILTER_OPTIONS = ("--format=", "--sort=")
 # Which `stash` subcommands read (`list`, `show`) is the table's answer too, for the same
 # reason as `worktree` below
 GIT_STASH = policy.GIT_STASH
@@ -509,7 +462,7 @@ GIT_BRANCH_ALLOWED_FLAGS = frozenset([
     "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--list",
     "--show-current", "--merged", "--no-merged", "--color", "--no-color",
 ])
-GIT_BRANCH_ALLOWED_FLAG_PREFIXES = ("--format=", "--sort=")
+GIT_BRANCH_ALLOWED_FLAG_PREFIXES = GIT_REF_FILTER_OPTIONS
 # Global options between `git` and the subcommand that the APPROVAL side reads past to
 # reach it. Before this, only the deny side skipped them, so `-C` read as the subcommand,
 # matched no read-only name, and `git -C <a path in the root> status` — the commonest
@@ -647,6 +600,8 @@ GIT_BRANCH_REF_PREFIX = "refs/heads/"
 GIT_REFSPEC_FORCE_PREFIX = "+"
 GIT_REFSPEC_SEPARATOR = ":"
 LONG_FLAG_PREFIX = "--"
+# `--x`: the shortest prefix of a long option git would take
+GIT_LONG_PREFIX_MIN = 3
 # The git calls, each bounded: a hook that hangs stalls every Bash call in the session.
 # `rev-parse --show-toplevel --symbolic-full-name HEAD` answers the checkout's root and
 # its branch in one process (`HEAD` alone on a detached HEAD).
@@ -677,6 +632,120 @@ GIT_PROBE_PUSH_URLS = ("remote", "get-url", "--push", "--all", OWN_PUSH_REMOTE)
 GIT_PROBE_CONFIG_LIST = ("config", "--list", "-z")
 CONFIG_RECORD_SEPARATOR = "\0"
 CONFIG_VALUE_SEPARATOR = "\n"
+# ── The config allowlist (self/features/hook-editable-inputs/, item 3) ──────────────────
+# Every git command the hook approves silently — the read-only forms and the cloud's
+# own-branch push — runs against whatever the effective config holds, and a config is a
+# file an agent can write. So the approval is made only when EVERY key of the effective
+# config (`git config --list -z`: system, global, the repository's, `config.worktree`,
+# every included file, and the environment's GIT_CONFIG_COUNT scope) is one this table
+# names: an allowlist the hook owns, in place of a denylist of the keys someone thought of.
+# A key is on it when, whatever its value, no approved command runs a program for it, writes
+# a file for it, or talks to another host because of it; the few keys whose VALUE decides
+# that are pinned to values (CONFIG_VALUE_RULES). Anything else — an unknown key, a key a
+# newer git adds — approves nothing, and the command prompts as it would have with no hook.
+# The names are listed a second time without values (`--name-only`), so a key whose
+# subsection holds a line break cannot pass as a shorter key with a value.
+GIT_PROBE_CONFIG_NAMES = GIT_PROBE_CONFIG_LIST + ("--name-only",)
+CONFIG_KEY_SEPARATOR = "."
+# `section.variable`, no subsection; git lists both lower-case
+CONFIG_ALLOWED_KEYS = frozenset("""
+    core.repositoryformatversion core.filemode core.bare core.logallrefupdates
+    core.ignorecase core.precomposeunicode core.symlinks core.autocrlf core.eol core.safecrlf
+    core.quotepath core.abbrev core.editor core.excludesfile core.attributesfile
+    core.checkstat core.trustctime core.untrackedcache core.preloadindex core.fscache
+    core.longpaths core.commitgraph core.multipackindex core.splitindex core.compression
+    core.loosecompression core.whitespace core.commentchar core.commentstring
+    core.sparsecheckout core.sparsecheckoutcone core.protecthfs core.protectntfs
+    core.bigfilethreshold core.deltabasecachelimit core.packedgitlimit
+    core.packedgitwindowsize core.fsync core.fsyncmethod core.fsyncobjectfiles
+    core.warnambiguousrefs
+    extensions.worktreeconfig extensions.objectformat extensions.refstorage
+    extensions.preciousobjects
+    user.name user.email user.signingkey user.useconfigonly
+    author.name author.email committer.name committer.email
+    init.defaultbranch sequence.editor interactive.singlekey
+    commit.gpgsign commit.verbose commit.template commit.cleanup commit.status
+    tag.gpgsign tag.sort tag.forcesignannotated
+    pull.rebase pull.ff
+    push.default push.autosetupremote push.negotiate push.useforceifincludes
+    fetch.prune fetch.prunetags fetch.parallel fetch.writecommitgraph fetch.fsckobjects
+    fetch.output fetch.showforcedupdates fetch.negotiationalgorithm
+    transfer.fsckobjects receive.fsckobjects transfer.credentialsinurl
+    merge.conflictstyle merge.ff merge.autostash merge.tool merge.guitool merge.log
+    merge.stat merge.renames merge.renamelimit merge.verbosity merge.defaulttoupstream
+    rebase.autostash rebase.autosquash rebase.updaterefs rebase.stat
+    rebase.abbreviatecommands rebase.missingcommitscheck rebase.reschedulefailedexec
+    rebase.forkpoint rebase.backend
+    rerere.enabled rerere.autoupdate
+    diff.renames diff.algorithm diff.colormoved diff.colormovedws diff.mnemonicprefix
+    diff.noprefix diff.context diff.interhunkcontext diff.renamelimit diff.tool
+    diff.guitool diff.wserrorhighlight diff.indentheuristic diff.statgraphwidth
+    diff.statnamewidth diff.submodule diff.ignoresubmodules diff.autorefreshindex
+    diff.dirstat diff.relative diff.suppressblankempty
+    log.date log.decorate log.abbrevcommit log.follow log.showroot log.mailmap
+    log.excludedecoration log.initialdecorationset log.graphcolors log.diffmerges
+    status.short status.branch status.showuntrackedfiles status.submodulesummary
+    status.relativepaths status.showstash status.aheadbehind status.renames
+    status.renamelimit status.displaycommentprefix
+    branch.autosetuprebase branch.autosetupmerge branch.sort
+    help.autocorrect help.format
+    credential.interactive credential.usehttppath credential.username
+    protocol.version feature.manyfiles feature.experimental
+    index.version index.threads index.sparse index.skiphash index.recordendofindexentry
+    index.recordoffsettable
+    pack.threads pack.usesparse pack.windowmemory pack.window pack.depth pack.compression
+    pack.writereverseindex pack.usebitmaps
+    gc.auto gc.autodetach gc.autopacklimit gc.pruneexpire gc.reflogexpire
+    gc.reflogexpireunreachable gc.writecommitgraph gc.worktreepruneexpire gc.cruftpacks
+    maintenance.auto maintenance.strategy maintenance.repo
+    i18n.commitencoding i18n.logoutputencoding
+    blame.ignorerevsfile blame.coloring blame.markignoredlines blame.markunblamablelines
+    blame.date blame.showemail blame.showroot blame.blankboundary
+    grep.linenumber grep.column grep.patterntype grep.extendedregexp grep.fullname
+    grep.threads grep.fallbacktonoindex
+    stash.showpatch stash.showstat stash.showincludeuntracked
+    checkout.defaultremote checkout.workers checkout.guess checkout.thresholdforparallelism
+    worktree.guessremote versionsort.suffix apply.whitespace
+    safe.directory safe.barerepository lfs.repositoryformatversion github.user
+""".split())
+# Sections whose every variable is allowed, with a subsection or without: colours, advice
+# and column settings hold no program and no path; `gpg.*` names the programs that sign and
+# verify, which no approved command does (the signature options are refused,
+# GIT_SIGNATURE_OPTION, and `push.gpgsign` and `log.showsignature` are on no list here);
+# `difftool.*` and `mergetool.*` are read by those two commands alone.
+CONFIG_ALLOWED_SECTIONS = frozenset(["color", "advice", "column", "gpg", "difftool",
+                                     "mergetool", "oh-my-zsh"])
+# `section.<subsection>.variable`: the variables allowed under any subsection
+CONFIG_ALLOWED_SUBSECTION_VARS = {
+    "branch": frozenset(["remote", "merge", "rebase", "description", "vscode-merge-base",
+                         "gh-merge-base", "github-pr-owner-number"]),
+    "remote": frozenset(["url", "fetch", "prune", "prunetags", "tagopt"]),
+    "url": frozenset(["insteadof", "pushinsteadof"]),
+    "credential": frozenset(["username", "usehttppath"]),
+    "lfs": frozenset(["access"]),
+}
+# Read-only commands talk to no remote, so the keys that matter only to a transfer are
+# allowed for them and stay refused for the push (OWN_PUSH_PRESENT_KEYS, the `http.*` rule):
+# every `credential.*` and `http.*` variable, the include directives (the included file's own
+# keys are in the listing and are judged like any other), and the push's own routing.
+CONFIG_READ_ONLY_KEYS = frozenset(["include.path", "remote.pushdefault", "core.sshcommand",
+                                   "core.askpass", "push.followtags"])
+CONFIG_READ_ONLY_SECTIONS = frozenset(["credential", "http"])
+CONFIG_READ_ONLY_SUBSECTION_VARS = {"includeif": frozenset(["path"]),
+                                    "branch": frozenset(["pushremote"])}
+# Keys allowed for some values only. An alias that is no shell command (git runs a `!` value
+# through the shell); `pager.<cmd>` as a boolean, never a command; git-lfs's filter exactly
+# as `git lfs install` writes it, with or without `--skip`.
+CONFIG_ALIAS_SECTION = "alias"
+CONFIG_ALIAS_SHELL_PREFIX = "!"
+CONFIG_PAGER_SECTION = "pager"
+CONFIG_BOOLEAN_VALUES = frozenset(["true", "false", "yes", "no", "on", "off", "1", "0"])
+CONFIG_VALUE_RULES = {
+    "filter.lfs.clean": frozenset(["git-lfs clean -- %f"]),
+    "filter.lfs.smudge": frozenset(["git-lfs smudge -- %f", "git-lfs smudge --skip -- %f"]),
+    "filter.lfs.process": frozenset(["git-lfs filter-process", "git-lfs filter-process --skip"]),
+    "filter.lfs.required": CONFIG_BOOLEAN_VALUES,
+}
 # A key present at all means a prompt: each redirects a push, runs a program, or names a
 # file the tree could change between the probe and the push. `remote.origin.*` is the remote
 # this approval pushes to (OWN_PUSH_REMOTE). `credential.helper`, `credential.<sub>.helper`
@@ -852,9 +921,6 @@ GIT_CLOUD_ATTACH_TEMPLATE = (
 #
 # `NAME=` at the start of a word, the shell's own assignment shape.
 ASSIGNMENT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
-# Builtins that take assignments as their arguments, so `export X=/p` is still an
-# assignment at command position rather than a command being given a value.
-ASSIGNMENT_BUILTINS = frozenset(["export"])
 # `$NAME` and `${NAME}`, and the special and positional parameters — `$?`, `$$`, `$!`,
 # `$#`, `$*`, `$@`, `$-`, `$0`…`$9`, `${10}` — which the shell decides at run time just
 # the same. Not `$(…)`, which starts with `(` and matches nothing here.
@@ -1098,7 +1164,6 @@ COMPOUND_KEYWORDS = frozenset(["for", "while", "until", "if", "case", "select"])
 SUBSTITUTION_OPEN = "$("
 BACKTICK = "`"
 PIPE_CHAR = "|"
-OR_OPERATOR = "||"
 # An input redirect from a file. On an interpreter it IS the script — `ls | python3 <
 # a.py` runs a.py, which anyone can open — so a member carrying one is not a pipe into an
 # interpreter with no script. A heredoc or herestring is `<<`/`<<<`, never this.
@@ -1170,6 +1235,56 @@ BRACE_REWRITE_REASON = (
     "%s carries a brace this analysis will not expand — a quote or a backslash mixed "
     "into the word, a nested group, or more words than the cap. Expand it yourself, or "
     "write a script to the scratchpad with the Write tool and run it by name.")
+# Shapes that were approved and are outside the simple line (self/DESIGN-2026-11-19-hook-
+# allowlist.md §1, "What is approved today and falls outside"). Each is sent back only when
+# the line would be approved with the shape rewritten (`grammar_rewrite_lines`), and the
+# reason names that rewrite.
+GRAMMAR_COMMENT_REWRITE_REASON = (
+    "this line carries a comment, and the hook approves only a line it reads whole, which "
+    "has no `#` outside quotes. Drop the comment (the Bash call's `description` carries "
+    "the note), or single-quote a word that holds `#`.")
+GRAMMAR_HASH_REWRITE_REASON = (
+    "%s holds a `#` outside quotes, which a reader may take for a comment where the shell "
+    "reads text. If it is part of the word, single-quote the word; if it was meant as a "
+    "comment, drop it (the Bash call's `description` carries the note).")
+GRAMMAR_BRACE_REWRITE_REASON = (
+    "%s is a brace group, which this hook no longer expands for you. Expand it yourself: "
+    "write %s.")
+GRAMMAR_BRACKET_REWRITE_REASON = (
+    "%s holds a bracket pattern, which this hook and the shells do not read alike. Either "
+    "name the file, or use `*` / `?`, the two patterns the hook reads.")
+GRAMMAR_BACKSLASH_REWRITE_REASON = (
+    "%s holds a backslash outside quotes, which is no part of a line this hook approves: "
+    "single-quote the word instead, where every character is itself.")
+GRAMMAR_AMPERSAND_REWRITE_REASON = (
+    "this line holds a lone `&`, a job nothing here follows. Run the call in the background "
+    "instead (the Bash tool's `run_in_background`), and send one command per call.")
+GRAMMAR_SEPARATOR_REWRITE_REASON = (
+    "this line holds a separator with no command on one side of it, which the shells do not "
+    "all read alike: drop the separator.")
+GRAMMAR_DOUBLE_STAR_REWRITE_REASON = (
+    "%s holds `**`, which recurses in zsh and under bash's `globstar` and nowhere else. To "
+    "search a tree use `find <dir> -name '<pattern>'`; to match one directory, one `*`.")
+GRAMMAR_EQUALS_REWRITE_REASON = (
+    "%s starts with `=`, which zsh expands to the path of the program it names. If the `=` "
+    "is text, quote it, or write the path you mean.")
+# What a repair writes, and the most repairs one line is given before it is left alone
+GRAMMAR_BLANKS = " \t"
+# What a comment may hold for the line to have been approved while the approval read the
+# comment's words as arguments: plain word characters and blanks. A quote, a `$`, an operator
+# or a bracket in it refused the line then, and the line keeps the verdict it has.
+GRAMMAR_COMMENT_PLAIN_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./:@%+,=# \t")
+GRAMMAR_SEPARATOR_CHARS = ";|&"
+GRAMMAR_COMMAND_SEPARATOR = ";"
+GRAMMAR_ANY_CHARACTER = "?"
+GRAMMAR_WORD_JOIN = " "
+GRAMMAR_REPAIR_MAX_STEPS = 8
+BRACKET_OPEN, BRACKET_CLOSE = "[", "]"
+BRACKET_NEGATIONS = "!^"                  # `[!a]`, `[^a]`: a `]` right after either is a member
+# Inside a bracket expression none of these is read here: the pattern is left alone
+BRACKET_UNREAD_INSIDE = frozenset("[/'\"\\ \t\n\r")
+
 PARENT_PATH_REWRITE_REASON = (
     "%s names a path through a `..` component, so where it reads depends on where it "
     "runs. Write the path from the project root.")
@@ -1301,667 +1416,30 @@ def program_name(token):
     return RUNNER_ALIASES.get(base, base) if base in RUNNER_BASENAMES else token
 
 
-def never_judged(text):
-    """True when no deny or rewrite may judge the line — the guard every one of them
-    keeps, for the two places the readers here would not read it as the shell does.
-
-    A `#` outside quotes and unescaped is either a comment, whose text the shell never
-    runs, or a mid-word literal the readers cannot place against a heredoc
-    (`cat a#<<EOF`); either way a deny would be a guess. A `#` inside single or double
-    quotes or behind a backslash is a literal to the shell and to every reader here, so
-    `grep -n '^#' f` is judged like `grep -n '^x' f`. A line whose quotes never close
-    counts when it holds a `#` at all, since where the quote was meant to end cannot be
-    known.
-
-    A `$'…'` that escapes a quote (`$'\\''`) is the other, `#` or no `#`. That is ANSI-C
-    quoting: the backslash makes the quote a character, and every reader here — shlex
-    among them — ends the quote at it instead. So `ls $'\\'' # '; cd x` had its comment
-    read as quoted and a `cd` the shell never runs denied (review round 1,
-    escalations/01), and `echo $'\\''` was told to close a quote that is closed. Any `$`
-    before the quote counts: bash reads `$$'…'` as the PID and a plain quote, zsh as a
-    `$` and an ANSI-C one, and a line the two read differently is not one to deny. A
-    `$'…'` with no such escape ends where a plain quote does, and is read as one."""
-    in_single = in_double = in_ansi = escaped = after_dollar = False
-    for ch in text:
-        literal = escaped
-        if escaped:
-            if in_ansi and ch == QUOTE_SINGLE:
-                return True
-            escaped = False
-        elif in_ansi:
-            if ch == ESCAPE:
-                escaped = True
-            elif ch == QUOTE_SINGLE:
-                in_ansi = False
-        elif ch == ESCAPE and not in_single:
-            escaped = True
-        elif ch == QUOTE_SINGLE and not in_double:
-            if after_dollar:
-                in_ansi = True
-            else:
-                in_single = not in_single
-        elif ch == QUOTE_DOUBLE and not in_single:
-            in_double = not in_double
-        elif ch == COMMENT_CHAR and not (in_single or in_double):
-            return True
-        after_dollar = (ch == ANSI_C_QUOTE_PREFIX and not literal
-                        and not (in_single or in_double or in_ansi))
-    return (in_single or in_double or in_ansi) and COMMENT_CHAR in text
-
-
-# A redirect's file descriptor: an ASCII digit run no bigger than a C int (bash reads a
-# larger one as an ordinary word), or a `{name}` variable redirect (`{fd}>file`).
-MAX_DESCRIPTOR = 2147483647
-VARIABLE_DESCRIPTOR_RE = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*\}")
-# What stands in for an operator character that is quoted or escaped while the line is
-# lexed: private-use characters, which shlex reads as part of a word.
-MASK_BASE = 0xE000
-MASKED_PUNCTUATION = {ch: chr(MASK_BASE + i) for i, ch in enumerate(CHAIN_PUNCTUATION)}
-UNMASKED_PUNCTUATION = {mask: ch for ch, mask in MASKED_PUNCTUATION.items()}
-# The fail-closed rule (`fails_closed`): a line holding the word `case` or one of
-# FAIL_CLOSED_MARKERS (below the operators), quoted or not, together with a git word is not
-# read finely — it is never approved, and the deny side denies only
-# what its one plain reading finds (self/features/orchestration-record-fixes/NOTES.md)
-CASE_WORD_RE = re.compile(r"(?<![A-Za-z0-9_])case(?![A-Za-z0-9_])")
+# "Names git" (`names_git`), the test of the outside-grammar git deny: the word, looked for
+# in the raw text
 GIT_WORD_RE = re.compile(r"(?<![A-Za-z0-9_])git(?![A-Za-z0-9_])")
 # Quote and backslash characters, deleted before looking for the git word (`g""it`, `g\it`)
 GIT_WORD_DROPPED_CHARS = str.maketrans("", "", "\"'\\")
-# Operators, longest first, as bash reads them left to right (`&&>x` is `&&` then `>`)
-OPERATOR_KIND_REDIRECT, OPERATOR_KIND_SEPARATOR, OPERATOR_KIND_PAREN = (
-    "redirect", "separator", "paren")
 PROCESS_SUBSTITUTION_OPENERS = ("<(", ">(")
-FAIL_CLOSED_MARKERS = (SUBSTITUTION_PREFIX + SUBSHELL_OPEN, BACKTICK, HEREDOC_OPERATOR) + \
-    PROCESS_SUBSTITUTION_OPENERS
 # The unreadable-ledger fail-closed rule (`unreadable_ledger_refuses`): with the role ledger
-# unreadable, a raw command holding any of these — a substitution, a heredoc or herestring,
-# ANSI-C or locale quoting, a `${…}` expansion — is refused outright rather than read for a
-# build script (rounds 12-13 of orchestration-record-fixes; its NOTES.md)
-UNREADABLE_LEDGER_MARKERS = FAIL_CLOSED_MARKERS + (
-    SUBSTITUTION_PREFIX + QUOTE_SINGLE, SUBSTITUTION_PREFIX + QUOTE_DOUBLE,
-    SUBSTITUTION_PREFIX + "{")
+# unreadable, a line outside the simple line is refused outright, and so is a raw command
+# holding any of these — a substitution, a heredoc or herestring, ANSI-C or locale quoting,
+# a `${…}` expansion. All but the heredoc word are outside the grammar already; the markers
+# stay so that the word is refused too, and as the rule's second net (rounds 12-13 of
+# orchestration-record-fixes; its NOTES.md)
+UNREADABLE_LEDGER_MARKERS = (
+    (SUBSTITUTION_PREFIX + SUBSHELL_OPEN, BACKTICK, HEREDOC_OPERATOR)
+    + PROCESS_SUBSTITUTION_OPENERS
+    + (SUBSTITUTION_PREFIX + QUOTE_SINGLE, SUBSTITUTION_PREFIX + QUOTE_DOUBLE,
+       SUBSTITUTION_PREFIX + "{"))
 UNREADABLE_LEDGER_REASON = (
     "allow-repo-commands: this checkout's orchestrator role ledger cannot be read, so every "
-    "session here is refused building, and a command holding a substitution, a heredoc or "
-    "herestring, $'…' or $\"…\" quoting or a ${…} expansion is refused outright rather than "
-    "read for one. Repair the checkout's .git or its orchestrator ledger, or run the command "
-    "without the substitution or heredoc (literal words; the Write tool for a long message).")
-PUNCTUATION_OPERATORS = (
-    ("&>>", OPERATOR_KIND_REDIRECT), ("<<<", OPERATOR_KIND_REDIRECT),
-    ("<(", OPERATOR_KIND_PAREN), (">(", OPERATOR_KIND_PAREN),
-    ("&&", OPERATOR_KIND_SEPARATOR), ("||", OPERATOR_KIND_SEPARATOR),
-    ("|&", OPERATOR_KIND_SEPARATOR), (";;", OPERATOR_KIND_SEPARATOR),
-    ("&>", OPERATOR_KIND_REDIRECT), (">>", OPERATOR_KIND_REDIRECT),
-    (">&", OPERATOR_KIND_REDIRECT), (">|", OPERATOR_KIND_REDIRECT),
-    ("<<", OPERATOR_KIND_REDIRECT), ("<&", OPERATOR_KIND_REDIRECT),
-    ("<>", OPERATOR_KIND_REDIRECT), (">", OPERATOR_KIND_REDIRECT),
-    ("<", OPERATOR_KIND_REDIRECT), (";", OPERATOR_KIND_SEPARATOR),
-    ("|", OPERATOR_KIND_SEPARATOR), ("&", OPERATOR_KIND_SEPARATOR),
-    ("\n", OPERATOR_KIND_SEPARATOR), ("(", OPERATOR_KIND_PAREN),
-    (")", OPERATOR_KIND_PAREN),
-)
-
-
-class QuotedWord(str):
-    """A word made only of operator characters that was quoted or escaped in the line
-    (`';'`, `"|"`, `\\;`): bash hands it to the program as an argument, never as a separator
-    or a redirect (self/features/orchestration-record-fixes/NOTES.md, the audit's F1)."""
-
-
-def is_operator_token(token):
-    """True when `token`, from `chain_tokens`, is a run of operators the shell acts on."""
-    return (bool(token) and not isinstance(token, QuotedWord)
-            and all(ch in CHAIN_PUNCTUATION for ch in token))
-
-
-def mask_quoted_punctuation(command):
-    """`command` with every operator character that is inside quotes or behind a backslash
-    swapped for a private-use stand-in of the same width, so the lexer cannot read it as an
-    operator; `chain_tokens` swaps them back in the words it returns. An unbalanced quote
-    leaves the rest of the line masked, and the lexer refuses it anyway. A substitution is no
-    scope here: `"$(…)"` stays one quoted word, and a line holding one is the fail-closed
-    rule's (`fails_closed`), never read finely."""
-    out, quote, index = [], None, 0
-    while index < len(command):
-        ch = command[index]
-        index += 1
-        if quote == QUOTE_SINGLE:
-            if ch == QUOTE_SINGLE:
-                quote = None
-                out.append(ch)
-            else:
-                out.append(MASKED_PUNCTUATION.get(ch, ch))
-        elif ch == ESCAPE:
-            out.append(ch)
-            if index < len(command):
-                out.append(MASKED_PUNCTUATION.get(command[index], command[index]))
-                index += 1
-        elif quote == QUOTE_DOUBLE:
-            if ch == QUOTE_DOUBLE:
-                quote = None
-                out.append(ch)
-            else:
-                out.append(MASKED_PUNCTUATION.get(ch, ch))
-        elif ch in (QUOTE_SINGLE, QUOTE_DOUBLE):
-            quote = ch
-            out.append(ch)
-        else:
-            out.append(ch)
-    return "".join(out)
-
-
-def is_heredoc_operator(token):
-    """True when `token`, from `chain_tokens`, holds a heredoc's `<<` the shell acts on — never
-    a quoted or escaped `'<<'`/`\\<\\<` (a `QuotedWord`) or a `<<<` herestring, which is a
-    plain redirect (round 8's B1: either one switched every git deny on the line off)."""
-    return is_operator_token(token) and (OPERATOR_KIND_REDIRECT, HEREDOC_OPERATOR) in \
-        punctuation_pieces(token)
-
-
-def heredoc_body_line(text, at, joins):
-    """`(indexes, end)` for the body line that begins at `text[at]`: the index in `text` of
-    each character bash reads on it, and of the line break that ends it (-1 at the end of the
-    text). With `joins` (HEREDOC_JOIN_ODD), a line ending in an odd run of backslashes goes on
-    in the next one, its last backslash and the break deleted, as bash reads an unquoted
-    delimiter's body: `EO\\⏎F` is the line `EOF`, and `EO\\\\⏎F` (an escaped backslash) is
-    two lines. With HEREDOC_JOIN_BACKTICK that one is joined as well, both backslashes
-    deleted (BACKTICK_ESCAPE_CYCLE)."""
-    indexes = []
-    while True:
-        end = text.find(LINE_BREAK_NEWLINE, at)
-        stop = len(text) if end < 0 else end
-        left = (stop - at - len(text[at:stop].rstrip(ESCAPE))) % joins if joins else 0
-        dropped = left % len(ESCAPED_BACKSLASH) or left
-        if end < 0 or not dropped:
-            return indexes + list(range(at, stop)), end
-        indexes.extend(range(at, stop - dropped))
-        at = end + 1
-
-
-def heredoc_body_span(text, start, delimiter, strip_tabs, run_on=None, in_backtick=False,
-                      skip=0, ended=None, joins=HEREDOC_JOIN_NEVER):
-    """`(terminator_start, resume)` for the heredoc whose body begins at `text[start]`, or None
-    when the end cannot be placed exactly as bash places it — THE one place a heredoc body's
-    extent is computed (the deny readers' `judged_text` and the whole-argument readers'
-    `heredoc_argument_at` both ask it). A body ends only at a line holding the delimiter and
-    nothing else (leading tabs stripped under `<<-`): `terminator_start` is that line's first
-    character and `resume` the first character after it, where the command goes on. A RUN-ON
-    line — one that begins with the delimiter and goes on, whatever follows it (`EOF)`, `EOF;`,
-    `EOF )`, `EOFS)`, `EOF x)`) — is body text to the main parser, but is where bash 5.2 ends
-    a `$(…)` heredoc and runs the rest of the line whenever a `)` follows on it; which
-    characters may come between is not asked (round 1 asked, and `EOF )` hid a command:
-    escalations/01-audit-opus.md, E1). With `in_backtick`, a line holding a backtick is one
-    too: a backtick substitution's text, and its heredoc, end at the backtick. A run-on line,
-    and a delimiter that is never found (bash runs to the end of the input), is not placed, so
-    the caller reads the text as commands rather than hide them in a body (hook-audit-gaps,
-    B1). A caller that knows more says how to read a run-on line with `run_on`:
-    HEREDOC_RUN_ON_IS_BODY, the plain body line it is to the main parser and to an older
-    bash's `$(…)`; HEREDOC_RUN_ON_ENDS, bash 5.2's `$(…)` reading — the body ends at a line
-    that begins with the delimiter and `resume` is the character after the delimiter, so the
-    rest of the line is read; or HEREDOC_RUN_ON_BACKTICK — it ends at a line's backtick, and
-    `resume` is the backtick. Each of the last two takes the other's line for body, and the
-    first `skip` lines of its own as well: bash ends the body at the first run-on line a `)`
-    follows on, which need not be the first run-on line (`EOFS⏎EOF git push …)`). A body
-    ended at a run-on line is noted in `ended`, so a caller trying each line in turn knows
-    when none is left.
-
-    With `joins` each line is read as bash reads an UNQUOTED delimiter's body: joined with the
-    next where it ends in a line continuation (`heredoc_body_line`), before the tabs are
-    stripped and before it is compared — `EO\\⏎F`, `E\\⏎O\\⏎F`, `EOF\\⏎` and an empty line,
-    and `⇥EO\\⏎F` under `<<-` each end the body, and `x\\⏎EOF` does not
-    (escalations/02-audit-opus.md, R2-1). The caller knows whether the delimiter was quoted,
-    and says which runs of backslashes join (HEREDOC_JOIN_NEVER, _ODD, _BACKTICK)."""
-    if not delimiter:
-        return None
-    at = start
-    while at < len(text):
-        indexes, end = heredoc_body_line(text, at, joins)
-        line = "".join(text[i] for i in indexes)
-        if strip_tabs:
-            line = line.lstrip(HEREDOC_TAB)
-        if line == delimiter:
-            return at, (len(text) if end < 0 else end + 1)
-        # where a run-on line may stop being body: after the delimiter, or at the backtick
-        cuts = {HEREDOC_RUN_ON_ENDS: len(delimiter) if line.startswith(delimiter) else -1,
-                HEREDOC_RUN_ON_BACKTICK: line.find(BACKTICK) if in_backtick else -1}
-        if cuts.get(run_on, -1) >= 0:
-            if not skip:
-                if ended is not None:
-                    ended.append(at)
-                return at, indexes[len(indexes) - len(line) + cuts[run_on]]
-            skip -= 1
-        if end < 0 or (run_on is None and max(cuts.values()) >= 0):
-            return None
-        at = end + 1
-    return None
-
-
-def heredoc_delimiter(command, at, in_backtick=False):
-    """`(delimiter, strip_tabs, end, quoted)` for the word after a `<<` that ended at
-    `command[at]` (an attached `-` is `<<-`), read as bash reads a delimiter: quotes and
-    backslashes removed, and `quoted` when it held any — bash then joins no line of the body.
-    A line continuation is deleted wherever bash deletes one first: before the `-`, between
-    the operator and the word, inside the word and inside its double quotes, and after it
-    (`<<\\⏎EOF`, `<<E\\⏎OF`, `<<"E\\⏎OF"`, `<<'EOF'\\⏎`) — `in_backtick`, inside its single
-    quotes too — and it quotes nothing. None when there is no word, a quote never closes, or
-    the word holds what bash reads differently (HEREDOC_DELIMITER_UNREAD_RE)."""
-    def joined(index):
-        while True:
-            if command.startswith(LINE_CONTINUATION, index):
-                index += len(LINE_CONTINUATION)
-            elif in_backtick and command.startswith(BACKTICK_CONTINUATION, index):
-                index += len(BACKTICK_CONTINUATION)
-            else:
-                return index
-
-    at = joined(at)
-    strip_tabs = command.startswith(HEREDOC_STRIP_TABS_FLAG, at)
-    index = joined(at + 1 if strip_tabs else at)
-    while index < len(command) and command[index] in CHAIN_WHITESPACE:
-        index = joined(index + 1)
-    word, quoted = [], False
-    while index < len(command):
-        ch = command[index]
-        if ch in (QUOTE_SINGLE, QUOTE_DOUBLE):
-            close = command.find(ch, index + 1)
-            if close < 0:
-                return None
-            piece = command[index + 1:close]
-            word.append(piece if ch == QUOTE_SINGLE and not in_backtick
-                        else piece.replace(LINE_CONTINUATION, ""))
-            index, quoted = joined(close + 1), True
-        elif ch == ESCAPE:
-            word.append(command[index + 1:index + 2])
-            index, quoted = joined(index + 2), True
-        elif ch in CHAIN_WHITESPACE or ch in CHAIN_PUNCTUATION:
-            break
-        else:
-            word.append(ch)
-            index = joined(index + 1)
-    delimiter = "".join(word)
-    if not delimiter or HEREDOC_DELIMITER_UNREAD_RE.search(
-            command[at:index + 1].replace(LINE_CONTINUATION, "")):
-        return None
-    return delimiter, strip_tabs, index, quoted
-
-
-def comment_and_heredoc_free(command, keep_bodies=False, run_on=None, flips=(), doubts=None,
-                             drop_pid=False, skip=0, ended=None, joins=HEREDOC_JOINS_PARSER,
-                             open_heads=False):
-    """The line as bash reads it with its non-commands removed — each unquoted comment (a `#`
-    that starts a word, through the end of its line) and each heredoc's body and terminator
-    line, the operator and its delimiter word kept — or None when a body cannot be placed:
-    `heredoc_body_span` finds no end; `heredoc_delimiter` does not read the delimiter; the
-    `<<` may be a shift (HEREDOC_SHIFT_RE, or inside `${…}`); or a substitution opens between
-    the operator and the end of its line, which bash may read through before any body (`cat
-    <<EOF $(echo a⏎cmd⏎EOF⏎)` runs cmd). With `keep_bodies` no heredoc is looked for: only
-    comments go, and the bodies stay to be read as commands. One walk, because the two are
-    tangled: an apostrophe in a comment must not open a quote, and a body is not scanned for
-    quotes or comments at all.
-
-    A heredoc with no substitution opener (`$(`, `<(`, `>(`, a backtick) anywhere before its
-    operator is the main parser's, and ends only at its terminator line (`EOF)` is body).
-    After one, a run-on body line is read as `run_on` and `skip` say (`heredoc_body_span`,
-    which is told when a backtick came before the operator, and notes in `ended` a body it
-    ends at such a line): unplaced by default, and `judged_texts` asks for every reading.
-
-    A line continuation (`\\⏎`, outside single and ANSI-C quotes) is deleted, as bash deletes
-    it, so the characters around it are neighbours: `git pu\\⏎sh` is a push, `a \\⏎#b` holds a
-    comment and `a\\⏎#b` none. Inside a comment bash deletes none, and neither does this walk,
-    which has left the comment behind by then: the line after `ls # x \\⏎` is a command.
-    It is deleted from the line itself, BEFORE the walk tests what it is looking at, so no
-    test here reads a construct bash has already joined as two pieces (round 3,
-    escalations/02-audit-opus.md, R2-2): an operator (`<\\⏎<EOF`, `<<\\⏎<`), a delimiter
-    (`heredoc_delimiter`), a substitution opener (`<\\⏎(`, `$\\⏎(`), an arithmetic opener or
-    a subscript before a `<<` (`(\\⏎(`, `$\\⏎[`, `a[1\\⏎<<2]`), `$\\⏎{`, `$\\⏎'`, and a
-    whole-argument heredoc's head and tail (`"$\\⏎(cat <<'EOF'⏎`). Inside backticks one is
-    deleted inside single and ANSI-C quotes too — bash deletes it from a backtick
-    substitution's text before it reads the quotes there — and so is the `\\\\⏎` bash halves
-    to one for the substitution's own parser (BACKTICK_ESCAPE_CYCLE). A body's own
-    continuations are `heredoc_body_span`'s: joined where the delimiter is unquoted, and as
-    `joins` says (HEREDOC_JOINS_PARSER) — `judged_texts` asks for each reading.
-
-    A `#` may be a comment where bash may start one: after an UNESCAPED blank or operator
-    (`a\\ #b` is one word), outside `${…}`, and inside backticks only as far as the closing
-    backtick. It is dropped for certain only when none of COMMENT_DOUBT_OPENERS is in the
-    text kept before it. Past one it is IN DOUBT: this walk drops it too, appends its index
-    to `doubts`, and keeps the Nth one as text when `flips[N]` is true — `judged_texts` asks
-    for every combination, so the deny side never rests on the guess.
-
-    A whole-argument `"$(cat <<'EOF' … )"` (`heredoc_argument_at`) — a quoted
-    delimiter, so its body is text, and nothing substituted before it, so the quote state
-    here is bash's — is one word whatever quotes its body holds, and stands as `""`. `$'…'`
-    is walked as the ANSI-C quote it is, its `\\'` no end (the lexer does not read that, and
-    `never_judged` holds such a line back) — after an ODD run of `$` only: `$$` is the PID, so
-    `$$'a\\'` is a plain quote and `$${x` opens no expansion. With `drop_pid` that PID is left
-    out of the text returned, so no later reader takes its quote for an ANSI-C one: the git
-    deny's reading (`judged_texts`), since bash runs what follows such a quote; the
-    chained-`cd` deny does not ask for it, and keeps leaving a line zsh reads differently
-    alone. A line whose quotes never close is returned as it came, and a last backslash that
-    escapes nothing is dropped. Nothing else here follows a substitution's scope, as
-    `mask_quoted_punctuation` does not: any other `"$(…)"` is one quoted word.
-
-    A whole-argument head that is NOT stood in — an unquoted delimiter, a `)"` that does not
-    follow the terminator, a substitution before it — is one quoted word too, whatever bash
-    runs after its body (`echo "$(cat <<EOF⏎EOF⏎cmd⏎)"` runs cmd). With `open_heads` it is
-    read as the substitution it is instead: its `"` and the next `"` are dropped, so its
-    heredoc is placed like any other and what follows the body is read as commands.
-    `judged_texts` asks for both (escalations/02-review-opus.md, the third reproduction)."""
-    out, pending, index, written = [], [], 0, command
-    in_single = in_double = in_ansi = in_backtick = escaped = literal = opened = False
-    expansion_depth = dollars = 0
-    doubts = [] if doubts is None else doubts
-    operator_end = 0    # where the first pending heredoc's operator and delimiter end
-
-    def substituted(start, end):
-        # A substitution opener in command[start:end], quoted or not. Whether it has closed
-        # again is not asked: a `case` pattern's `)` and a quote nested in `"$(…)"` would each
-        # fool a count, and reading too much as "inside" only reads more text as commands.
-        return any(marker in command[start:end] for marker in FAIL_CLOSED_MARKERS
-                   if marker != HEREDOC_OPERATOR)
-
-    def kept():
-        # The text kept so far: what a `#` is judged against, since a deleted continuation, a
-        # dropped comment and a placed body are not its neighbours
-        return "".join(out)
-
-    def join(at):
-        # Delete the line continuations at command[at:], where the caller knows bash deletes
-        # them: what follows is then the neighbour of what came before, for every test here.
-        # One is the last backslash of an odd run and the line break after it; inside
-        # backticks, outside the quotes there, also the last TWO of a run bash halves to one
-        # (BACKTICK_ESCAPE_CYCLE), seen from the run's start
-        nonlocal command
-        while True:
-            start = end = at
-            while command.startswith(ESCAPE, end):
-                end += 1
-            while command.startswith(ESCAPE, start - 1, start):
-                start -= 1
-            if end == at or not command.startswith(LINE_BREAK_NEWLINE, end):
-                return
-            if end - at == len(ESCAPE) and (end - start) % len(ESCAPED_BACKSLASH):
-                cut = len(ESCAPE)
-            elif in_backtick and not (in_single or in_ansi) and at == start and \
-                    (end - start) % BACKTICK_ESCAPE_CYCLE == len(ESCAPED_BACKSLASH):
-                cut = len(ESCAPED_BACKSLASH)
-            else:
-                return
-            command = command[:end - cut] + command[end + 1:]
-
-    def join_head(at):
-        # ... through the head of a whole-argument heredoc, `"$(cat <<-'EOF'⏎`, whose `"` is
-        # at command[at - 1]: between its characters, inside a double-quoted delimiter and
-        # after the delimiter — never inside a single-quoted one, where bash deletes none
-        for expected in HEREDOC_ARGUMENT_START[1:]:
-            join(at)
-            if not command.startswith(expected, at):
-                return
-            at += 1
-        join(at)
-        while command[at:at + 1] and command[at] in HEREDOC_ARGUMENT_FILL:
-            at += 1
-            join(at)
-        quote = command[at:at + 1]
-        if quote == QUOTE_SINGLE:
-            at = command.find(quote, at + 1)
-        else:
-            if quote == QUOTE_DOUBLE:
-                at += 1
-                join(at)
-            while HEREDOC_WORD_CHAR_RE.match(command, at):
-                at += 1
-                join(at)
-        if at > 0 and quote in (QUOTE_SINGLE, QUOTE_DOUBLE) and command.startswith(quote, at):
-            join(at + 1)
-
-    while index < len(command):
-        if not escaped and (in_backtick or not (in_single or in_ansi)):
-            # a line continuation, deleted as bash deletes it — here, where the walk has left
-            # every comment it reads behind — and deleted from an operator the walk is about
-            # to look ahead for (`<\⏎<`, `<<\⏎<`), which bash reads joined
-            join(index)
-            if command.startswith(REDIRECT_CHARS_IN, index):
-                join(index + len(REDIRECT_CHARS_IN))
-                if command.startswith(HEREDOC_OPERATOR, index):
-                    join(index + len(HEREDOC_OPERATOR))
-            if index == len(command):
-                break
-        ch = command[index]
-        # whether the character before this one was escaped, and whether this one is
-        after_literal, literal = literal, escaped
-        # the run of unescaped `$` that ends right before this character: an odd one leaves a
-        # `$` for the quote or brace after it, an even one is PIDs (`$$`) and leaves none
-        after_dollars = dollars
-        dollars = dollars + 1 if ch == SUBSTITUTION_PREFIX and not escaped else 0
-        if escaped:
-            escaped = False
-        elif in_single:
-            in_single = ch != QUOTE_SINGLE
-        elif ch == ESCAPE:
-            escaped = True
-        elif in_ansi:
-            in_ansi = ch != QUOTE_SINGLE
-        elif in_double:
-            in_double = ch != QUOTE_DOUBLE
-        elif ch == QUOTE_SINGLE:
-            # `$'…'` is ANSI-C quoting: a backslash escapes in it, the quote included
-            in_ansi = after_dollars % len(PID_PARAMETER) == 1
-            in_single = not in_ansi
-            if in_single and after_dollars and drop_pid:
-                del out[-after_dollars:]    # `$$'…'`: the PID goes, the plain quote stays
-        elif ch == QUOTE_DOUBLE:
-            join_head(index + 1)
-            head = HEREDOC_ARGUMENT_HEAD_RE.match(command, index)
-            found = head and head.group(2) and not substituted(0, index) and \
-                heredoc_argument_at(command, index, run_on=run_on, skip=skip, ended=ended)
-            if found:
-                out.append(HEREDOC_ARGUMENT_STAND_IN)
-                index = found[1]
-                continue
-            if opened or (head and open_heads):
-                # the `"` of a head this reading opens, or the next `"` after one — taken
-                # for the one that closes it: neither is kept, and what lies between is
-                # read as the substitution it is, its heredoc placed like any other
-                opened = not opened
-                index += 1
-                continue
-            in_double = True
-        elif ch == BACKTICK:
-            in_backtick = not in_backtick
-        elif ch == BRACE_OPEN and after_dollars % len(PID_PARAMETER) == 1:
-            # only a `${` nests: `${x:-{}` ends at its first `}` (escalations/01-review-opus.md)
-            expansion_depth += 1
-        elif ch == BRACE_CLOSE and expansion_depth:
-            expansion_depth -= 1
-        elif ch == COMMENT_CHAR and not expansion_depth and not after_literal and (
-                not kept() or kept()[-1] in COMMENT_PREDECESSORS
-                or (in_backtick and kept()[-1] == BACKTICK)):
-            flipped = False
-            if COMMENT_DOUBT_OPENERS.intersection(kept()):
-                doubts.append(index)
-                flipped = any(flips[len(doubts) - 1:len(doubts)])
-            if not flipped:
-                ends = [command.find(end, index) for end in
-                        ((LINE_BREAK_NEWLINE, BACKTICK) if in_backtick else (LINE_BREAK_NEWLINE,))]
-                index = min([end for end in ends if end >= 0] or [len(command)])
-                continue
-        elif (not keep_bodies and command.startswith(HEREDOC_OPERATOR, index)
-              and not command.startswith(HERESTRING_OPERATOR, index)
-              and not command.startswith(HERESTRING_OPERATOR, max(index - 1, 0))):
-            if expansion_depth or HEREDOC_SHIFT_RE.search(command, 0, index):
-                return None
-            parsed = heredoc_delimiter(command, index + len(HEREDOC_OPERATOR), in_backtick)
-            if parsed is None:
-                return None
-            delimiter, strip_tabs, end, quoted = parsed
-            operator_end = operator_end if pending else end
-            ticked = BACKTICK in command[:index]
-            pending.append((delimiter, strip_tabs,
-                            run_on if substituted(0, index) else HEREDOC_RUN_ON_IS_BODY, ticked,
-                            # which of the body's lines are joined at their continuations
-                            HEREDOC_JOIN_NEVER if joins == HEREDOC_JOINS_AS_WRITTEN else
-                            (HEREDOC_JOIN_ODD, HEREDOC_JOIN_BACKTICK)[not quoted]
-                            if ticked and joins == HEREDOC_JOINS_BACKTICK else
-                            (HEREDOC_JOIN_ODD, HEREDOC_JOIN_NEVER)[quoted]))
-            word = command[index:end]   # kept as bash reads it, its continuations deleted
-            for continuation in ((BACKTICK_CONTINUATION,) if in_backtick else ()) + (LINE_CONTINUATION,):
-                word = word.replace(continuation, "")
-            out.append(word)
-            index = end
-            continue
-        elif ch == LINE_BREAK_NEWLINE and pending:
-            if substituted(operator_end, index):
-                return None
-            out.append(ch)
-            index += 1
-            for delimiter, strip_tabs, mode, ticked, body_joins in pending:
-                span = heredoc_body_span(command, index, delimiter, strip_tabs, mode, ticked,
-                                         skip, ended, body_joins)
-                if span is None:
-                    return None
-                index = span[1]
-            pending = []
-            continue
-        out.append(ch)
-        index += 1
-    if in_single or in_double or in_ansi:
-        # ... as a TornReading when this walk had built a reading of it by then
-        return TornReading(written) if "".join(out) != written else written
-    if escaped:
-        out.pop()   # the line's last character, a backslash that escapes nothing: bash runs
-        #             the command without it, and the lexer refuses the whole line with it
-    return "".join(out)
-
-
-class TornReading(str):
-    """The line as it came, from a `comment_and_heredoc_free` that BUILT a reading of it — a
-    comment dropped, a body placed, a whole-argument heredoc stood in or opened, a line
-    continuation deleted — and then found that reading's quotes never close. To every reader
-    it is the line it equals; `judged_texts` alone asks which kind it was handed, because the
-    reading is one bash may make and no reader can lex: bash had run everything before the
-    open quote by the time it met it (escalations/03-audit-opus.md, R3-1)."""
-
-
-def torn_reading(text, reread):
-    """True when `text`, a reading `comment_and_heredoc_free` made, is a built reading that
-    does not tokenize — THE one test of it, asked of every reading `judged_texts` takes, so
-    that none is dropped quietly: the line is then denied (`judged_texts` for a line that
-    names git, `does_not_tokenize` for any other). `reread()` is the same reading with its
-    `$$` kept: a line whose only change is a dropped PID was not built, and stays the line
-    `never_judged` holds back (`grep $$'\\'#' f`, which bash and zsh read differently)."""
-    return isinstance(text, TornReading) and isinstance(reread(), TornReading)
-
-
-# Ruling 45's opened head as bash reads it (escalations/03-audit-opus.md, R3-2): blanks and
-# line breaks after the `$(`, blanks between `cat` and the `<<`, and a line continuation
-# between any two of its characters. `judged_texts` respells each one HEREDOC_ARGUMENT_START
-# for the opened reading, so `"$( cat <<EOF` is opened as `"$(cat <<EOF` is. Text before the
-# `$(` (`"x$(cat <<EOF`) is not this head: any other `"$(…)"` stays the one word it was.
-CONTINUATIONS_PATTERN = r"(?:\\\n)*"
-HEREDOC_OPENED_HEAD_RE = re.compile(CONTINUATIONS_PATTERN.join(
-    ("\"", r"\$", r"\((?:[ \t\n]|\\\n)*c", "a", r"t(?:[ \t]|\\\n)*<", "<")))
-
-
-def judged_texts(command, torn=None):
-    """The texts the deny side's readers lex: every reading bash may make of the line, each a
-    `comment_and_heredoc_free`, and a deny is owed when any of them holds one. One, when every
-    body is placed and no comment is in doubt. Inside a substitution a run-on body line is
-    read each way — not placed, as body text (an older bash), and as the end of the body
-    (bash 5.2), at the first such line and at each later one in turn — and each comment in
-    doubt is read both ways, in every combination: dropped first, then each one kept. When
-    no reading places a body, the line with only its comments removed: its body lines read as
-    commands (a deny may then fire on text bash would have taken for a body, which is the
-    cost of never hiding one). A line with more comments in doubt than MAX_COMMENT_DOUBTS, or
-    more run-on lines in a body than MAX_RUN_ON_LINES, is not read: when it names git it is
-    judged as a git command that cannot be read (GIT_UNREADABLE_ARGS), and otherwise
-    OverflowError is raised — a run to the build-script judge, no deny to the others.
-
-    A line that holds a heredoc and a line continuation is read with each reading of a body's
-    own continuations as well (HEREDOC_JOINS_PARSER first: bash's), and one that holds a
-    whole-argument heredoc's head (`"$(cat <<`, in any spelling of HEREDOC_OPENED_HEAD_RE)
-    with that head opened as well as closed (`open_heads`): every combination, the walk's own
-    first. The operator, the head and the git word are looked for with every continuation
-    deleted, which only ever finds more.
-
-    A built reading that does not tokenize (`torn_reading`) is never dropped quietly: it is
-    noted in `torn`, and a line with one that names git is judged as a git command that
-    cannot be read, like a line past a cap. Any other keeps its texts — the readers here
-    cannot lex that one — and takes the tokenize deny (`does_not_tokenize`). Two readings
-    are left out, each a guess the walk makes beside bash's own reading rather than a
-    placement: a comment in doubt kept as text (the reading that drops it is asked), and the
-    bodies read as commands when none could be placed."""
-    texts = []
-    torn = [] if torn is None else torn
-    joined = command.replace(LINE_CONTINUATION, "")
-    join_modes = (HEREDOC_JOINS_PARSER,) + (
-        (HEREDOC_JOINS_BACKTICK, HEREDOC_JOINS_AS_WRITTEN)
-        if joined != command and HEREDOC_OPERATOR in joined else ())
-    # the line each reading walks: as written, and with every opened head respelled
-    lines = ((command, False),) + (
-        ((HEREDOC_OPENED_HEAD_RE.sub(HEREDOC_ARGUMENT_START, command), True),)
-        if HEREDOC_OPENED_HEAD_RE.search(command) else ())
-    readings = [(line, dict(joins=joins, open_heads=open_heads))
-                for line, open_heads in lines for joins in join_modes]
-
-    def unread():
-        # What a line that cannot be read is judged as: a git command that cannot be read
-        # when it names git, and None when there is no git to refuse
-        if GIT_WORD_RE.search(joined.translate(GIT_WORD_DROPPED_CHARS)):
-            return [" ".join((GIT_PROGRAM,) + GIT_UNREADABLE_ARGS)]
-        return None
-
-    def read(built=True, **how):
-        # every reading of the comments in doubt: the walk's own first, then each one flipped
-        todo = [(reading, ()) for reading in reversed(readings)]
-        while todo:
-            ((line, reading), flips), doubts = todo.pop(), []
-            how_read = dict(reading, flips=flips, **how)
-            text = comment_and_heredoc_free(line, doubts=doubts, drop_pid=True, **how_read)
-            if len(doubts) > MAX_COMMENT_DOUBTS:
-                raise OverflowError(command)
-            # ... and a reading that holds a whole-argument head nothing here reads is noted
-            # with them, whichever reading it is (`unread_head`)
-            if unread_head(text or "") or built and not any(flips) and torn_reading(
-                    text, lambda: comment_and_heredoc_free(line, **how_read)):
-                torn.append(text)
-            if text is not None and text not in texts:
-                texts.append(text)
-            todo.extend(((line, reading), flips + (False,) * (at - len(flips)) + (True,))
-                        for at in range(len(flips), len(doubts)))
-
-    try:
-        read()
-        if HEREDOC_OPERATOR in joined:
-            read(run_on=HEREDOC_RUN_ON_IS_BODY)
-            for run_on in (HEREDOC_RUN_ON_ENDS, HEREDOC_RUN_ON_BACKTICK):
-                # ... ending at the first run-on line, then at the second, until a reading
-                # finds none left to end at
-                skip, ended = 0, [None]
-                while ended:
-                    if skip > MAX_RUN_ON_LINES:
-                        raise OverflowError(command)
-                    ended = []
-                    read(run_on=run_on, skip=skip, ended=ended)
-                    skip += 1
-        if not texts:
-            read(built=False, keep_bodies=True)
-    except OverflowError:
-        if unread() is None:
-            raise       # no git to refuse: the build-script judge takes a reading that fails
-            #             for a run (`build_script_denial`), and the other denies let it be
-        return unread()
-    # A line NO reading of which is judged — none tokenizes, or `never_judged` holds each one
-    # back for its ANSI-C quote, as `command_words` does — AND whose syntax bash itself
-    # refuses (`bash_refuses`) is judged the same way, built or not and whatever `<<` or `#`
-    # it holds: bash ran every complete line before the one it could not parse (`git push -f
-    # origin y⏎echo '#`, `git push -f origin y⏎echo $'\'' "`, a PR body whose terminator was
-    # dropped — escalations/05-audit-opus.md and 06-audit-opus.md, B1). A line bash parses
-    # keeps the verdict its texts get: shlex refuses `$'it\'s'` and `"$(echo "it's")"`, and
-    # bash reads both (escalations/06-review-opus.md). Bash is asked last, and only about a
-    # line that names git and that nothing here judges; its answer can only add this deny.
-    unjudged = all(never_judged(text.replace(COMMENT_CHAR, "")) or chain_tokens(text) is None
-                   for text in texts)
-    return (torn or unjudged and unread() and bash_refuses(command)) and unread() or texts
+    "session here is refused building, and a command outside the simple line the hook reads "
+    "(CONVENTIONS.md § Shell commands), or one holding a substitution or a heredoc, is refused "
+    "outright rather than read for one. Repair the checkout's .git or its orchestrator ledger, "
+    "or run the command as plain literal words, one line, no substitution and no heredoc (the "
+    "Write tool for a long message).")
 
 
 # `bash_refuses` asks bash whether a line parses. `bash -n` reads commands and executes none:
@@ -1976,7 +1454,7 @@ BASH_SYNTAX_ENV = {"PATH": "/usr/bin:/bin"}
 BASH_SYNTAX_TIMEOUT_SECONDS = 5
 # A NUL cannot reach a shell inside an argument, and bash drops one it reads from stdin
 BASH_UNREADABLE_CHAR = "\0"
-# One hook call reads `judged_texts` many times: bash is asked once per line
+# Bash is asked once per line in a hook call
 BASH_REFUSALS = {}
 
 
@@ -1986,14 +1464,14 @@ def bash_refuses(command):
     Fails closed: no bash on BASH_SYNTAX_ENV's PATH, a timeout, a NUL or a character that
     does not encode, a non-zero exit, and any output at all count as refused — a heredoc
     that runs to the end of the line exits 0 with a warning, and bash ran what came before
-    it. The answer only ever ADDS the unreadable-git deny to a line no reading here judges
-    (`judged_texts`); it approves nothing and switches no other deny off.
+    it. The answer only ever WITHDRAWS an approval (`command_allowed` and the orchestrator's
+    record-move ALLOW in `main()` ask it last); it approves nothing, and no deny asks it.
 
     The bash asked is the system's, with no options set — not the shell the session runs,
     which may be another version, or zsh, with aliases and `shopt`s of its own (`git add
     !(x)` parses there under extglob and not here, whatever `shopt -s` the line itself
-    holds: nothing is executed). What this bash wrongly refuses is one more deny on a line
-    nothing here could read; what it wrongly accepts keeps the verdict it had unasked."""
+    holds: nothing is executed). What this bash wrongly refuses is one approval withheld;
+    what it wrongly accepts keeps the verdict it had unasked."""
     if command not in BASH_REFUSALS:
         try:
             done = subprocess.run(BASH_SYNTAX_ARGV, input=command.encode(), env=BASH_SYNTAX_ENV,
@@ -2005,302 +1483,56 @@ def bash_refuses(command):
     return BASH_REFUSALS[command]
 
 
-# What follows a whole-argument head's `<<`, taken crudely: the `-` and blanks, then everything
-# up to the next blank or operator character. Not bash's delimiter word — a quoted blank or
-# operator cuts it short — and it need not be: `unread_head` asks only whether it is the plain
-# word HEREDOC_ARGUMENT_HEAD_RE reads.
-HEREDOC_HEAD_WORD_RE = re.compile("[%s]*[^%s]*" % (
-    re.escape(HEREDOC_ARGUMENT_FILL), re.escape(CHAIN_PUNCTUATION + CHAIN_WHITESPACE)))
 
 
-def unread_head(text):
-    """True when `text` holds a whole-argument heredoc's head (`"$(cat <<`, in any spelling of
-    HEREDOC_OPENED_HEAD_RE) whose delimiter is NOT the bare or fully quoted identifier
-    HEREDOC_ARGUMENT_HEAD_RE reads: partly quoted (`E'O'F`, `E"O"F`, `''EOF`), backslash-quoted
-    (`\\EOF`, `E\\OF`), empty (`''`, `""`) or no identifier (`E-F`, `123`, `'E O F'`, `'E)F'`).
-    Bash reads each as a delimiter; no reading here stands such a head in or opens it, so the
-    line was one quoted word whatever bash ran after the body (escalations/04-audit-opus.md,
-    R4-1). It is not read for a message at all: `judged_texts` notes the reading as torn, which
-    is the git deny for a line that names git and the tokenize deny for any other. The
-    delimiter word is not parsed — a commit message never spells one that way. A herestring
-    (`"$(cat <<<x)"`) is no head."""
-    return any(
-        not text.startswith(REDIRECT_CHARS_IN, head.end()) and not HEREDOC_ARGUMENT_HEAD_RE.match(
-            HEREDOC_ARGUMENT_START + HEREDOC_HEAD_WORD_RE.match(text, head.end()).group()
-            + LINE_BREAK_NEWLINE)
-        for head in HEREDOC_OPENED_HEAD_RE.finditer(text))
-
-
-def tears_a_reading(command):
-    """True when a reading bash may make of the line is built and does not tokenize, or holds
-    a whole-argument head nothing here reads (`judged_texts`' `torn`). A line past a cap is
-    not read, and is not this."""
-    torn = []
+def read_line(command):
+    """The line's commands as `simple_line` reads them — the words bash runs — or None for a
+    line outside the grammar, and for every line when the reader did not load: nothing is
+    judged on a guess."""
+    if simple_line is None:
+        return None
     try:
-        judged_texts(command, torn)
-    except OverflowError:
-        pass
-    return bool(torn)
-
-
-def judged_text(command):
-    """The first of `judged_texts`, for a caller that reads one text."""
-    return judged_texts(command)[0]
-
-
-def heredoc_argument_at(text, at, strict=False, run_on=None, skip=0, ended=None):
-    """`(body, end)` for the whole-argument heredoc substitution `"$(cat <<'EOF'⏎…⏎EOF⏎)"`
-    spelled at `text[at]` — `end` is the index after its closing `)"` — or None. The body ends
-    at `heredoc_body_span`'s terminator line and the `)"` must follow it, so the audit's
-    `EOF)" ; cmd ; echo "⏎EOF⏎)"` is not one (hook-audit-gaps, B1) — unless the caller asks
-    for one of the readings of that run-on line (`run_on`, `skip` and `ended`, as
-    `heredoc_body_span` takes them). `strict` is the orchestrator's reading: a quoted
-    delimiter, no `<<-`, no body line that begins with the delimiter and goes on, and the `)"`
-    on the very next line. An unquoted delimiter's body is joined at its line continuations
-    before its end is looked for, as bash joins it."""
-    head = HEREDOC_ARGUMENT_HEAD_RE.match(text, at)
-    if not head or (strict and (head.group(1) or not head.group(2))):
+        return simple_line.simple_line(command)
+    except Exception:   # a reader that fails has read nothing
         return None
-    span = heredoc_body_span(text, head.end(), head.group(3), bool(head.group(1)), run_on,
-                             skip=skip, ended=ended,
-                             joins=HEREDOC_JOIN_NEVER if head.group(2) else HEREDOC_JOIN_ODD)
-    if span is None:
+
+
+def names_git(command):
+    """True when the line names git: GIT_WORD_RE over the text with its line continuations
+    and its quote and backslash characters deleted (`g""it`, `g\\it`, `gi\\⏎t`). The test
+    of rule 3, which looks at no spelling: an over-match denies a line that is outside the
+    grammar already."""
+    text = command.replace(LINE_CONTINUATION, "").translate(GIT_WORD_DROPPED_CHARS)
+    return bool(GIT_WORD_RE.search(text))
+
+
+def outside_grammar_git_reason(command):
+    """Rule 3's deny for a line outside the grammar: its reason when the line names git, else
+    None. The condition is the reader's own name for what put the line outside, with the
+    word it stopped at when that is a word."""
+    if not names_git(command):
         return None
-    terminator_start, resume = span
-    if strict:
-        if not text.startswith(HEREDOC_ARGUMENT_STRICT_TAIL, resume):
-            return None
-        tail_end = resume + len(HEREDOC_ARGUMENT_STRICT_TAIL)
+    refused = None
+    if simple_line is not None:
+        try:
+            refused = simple_line.refusal_at(command)
+        except Exception:
+            refused = None
+    if refused is None:
+        condition, where = GIT_OUTSIDE_GRAMMAR_NO_READER, ""
     else:
-        tail = HEREDOC_ARGUMENT_TAIL_RE.match(text, resume)
-        if not tail:
-            return None
-        tail_end = tail.end()
-    return text[head.end():max(head.end(), terminator_start - 1)], tail_end
+        condition, at = refused
+        where = ""
+        if 0 <= at < len(command) and not command[at].isspace():
+            where = GIT_OUTSIDE_GRAMMAR_WHERE % quoted_word_at(command, at)
+    return GIT_OUTSIDE_GRAMMAR_DENY_TEMPLATE % {"condition": condition, "where": where}
 
 
-def replace_heredoc_arguments(command, replace):
-    """`command` with each whole-argument heredoc substitution (`heredoc_argument_at`) replaced
-    by `replace(body)`."""
-    out, at = [], 0
-    while True:
-        start = command.find(HEREDOC_ARGUMENT_START, at)
-        if start < 0:
-            break
-        found = heredoc_argument_at(command, start)
-        if found is None:
-            out.append(command[at:start + 1])
-            at = start + 1
-            continue
-        out.append(command[at:start])
-        out.append(replace(found[0]))
-        at = found[1]
-    out.append(command[at:])
-    return "".join(out)
-
-
-def judged_tokens(text):
-    """`chain_tokens` for the deny side's readers, over one of `judged_texts`: comments and
-    heredoc bodies left out, everything else read — the heredoc's own line (`git push origin
-    main <<EOF`, `cat <<EOF; git push …`) and every command AFTER its body (`cat <<EOF⏎x⏎EOF⏎git
-    push origin main`), so a heredoc never switches a deny off; the fail-closed rule keeps the
-    line from approval. When no body could be placed the text holds them, read as commands;
-    when that does not lex (a body holding an apostrophe), its first line is read if it holds
-    the heredoc. None when nothing can be read."""
-    tokens = chain_tokens(text)
-    if tokens is None and LINE_BREAK_NEWLINE in text:
-        tokens = chain_tokens(text.split(LINE_BREAK_NEWLINE, 1)[0])
-        if tokens is None or not any(is_heredoc_operator(t) for t in tokens):
-            return None
-    return tokens
-
-
-def punctuation_pieces(run):
-    """`run`, a token of operator characters, as `[(kind, operator)]` read the way bash
-    does, left to right and longest first: `;>x`'s `;>` is a separator and a redirect, and
-    only the redirect takes the word after it as its target (the audit's F2)."""
-    pieces, index = [], 0
-    while index < len(run):
-        for operator, kind in PUNCTUATION_OPERATORS:
-            if run.startswith(operator, index):
-                pieces.append((kind, operator))
-                index += len(operator)
-                break
-        else:
-            # A character of CHAIN_PUNCTUATION with no operator of its own — read as a
-            # separator rather than spin here forever (self/tests/hook-cloud-profile.sh
-            # asserts every character has a one-character operator)
-            pieces.append((OPERATOR_KIND_SEPARATOR, run[index]))
-            index += 1
-    return pieces
-
-
-def is_bare_descriptor(command, start, token):
-    """True when `token` is spelled in `command` at `start` exactly, as a whole unquoted
-    word: preceded by the line start, whitespace or an operator, never a quote or a
-    backslash. Only that is a redirect's file descriptor — bash reads `'2'>x`, `\\2>x` and
-    `x2>y` as an argument, so dropping the digit would shift every word after it (`git -C
-    '1'>/dev/null push origin main` read as `-C push`), and so is a digit run past a C int
-    (`99999999999>x`) — self/features/orchestration-record-fixes/NOTES.md, the audit's
-    bypass 2 and F5. A `{name}` is a descriptor too (`{fd}>x`, F4)."""
-    if start < 0 or command[start:start + len(token)] != token:
-        return False
-    if token.isascii() and token.isdigit():
-        if int(token) > MAX_DESCRIPTOR:
-            return False
-    elif not VARIABLE_DESCRIPTOR_RE.fullmatch(token):
-        return False
-    return start == 0 or command[start - 1] in CHAIN_WHITESPACE or command[start - 1] in CHAIN_PUNCTUATION
-
-
-def chain_tokens(command):
-    """The line as the deny side's readers lex it — words, and runs of CHAIN_PUNCTUATION
-    as their own tokens — or None when it does not tokenize.
-
-    A redirect's file descriptor is the operator's, never a word of the command: in
-    `git push origin feat 2>&1`, bash hands git `push origin feat`, and the `2` is part of
-    `2>&1`. shlex splits it off as a word of its own, so it is dropped here — a word of
-    digits that the lexer ended on the `<` or `>` right after it, with no space between
-    (`2 >&1` keeps its `2`, as bash does). Kept, the `2` read as a refspec, and in a cloud
-    container `git push -u origin <current branch> 2>&1 | tail -3` was refused as a push of
-    a second branch named `2` (self/features/ablation-harness-fixes/)."""
-    # Quoted and escaped operator characters are masked first: shlex drops the quoting, so
-    # a quoted `';'` would otherwise come back as a separator and `'>'` as a redirect.
-    masked = mask_quoted_punctuation(command)
-    lexer = shlex.shlex(masked, posix=True, punctuation_chars=CHAIN_PUNCTUATION)
-    lexer.whitespace = CHAIN_WHITESPACE
-    lexer.whitespace_split = True
-    lexer.commenters = SHLEX_NO_COMMENTERS
-    tokens = []
-    try:
-        while True:
-            token = lexer.get_token()
-            if token == lexer.eof:
-                break
-            # shlex ends a word by READING the character after it — pushed back when it is
-            # punctuation — so the stream's position is one past the character that ended it.
-            ended_on = lexer.instream.tell() - 1
-            if (0 <= ended_on < len(masked) and masked[ended_on] in REDIRECT_CHARS
-                    and is_bare_descriptor(masked, ended_on - len(token), token)):
-                continue
-            word = token.translate(str.maketrans(UNMASKED_PUNCTUATION))
-            if word != token and all(ch in CHAIN_PUNCTUATION for ch in word):
-                word = QuotedWord(word)
-            tokens.append(word)
-    except ValueError:
-        return None
-    return tokens
-
-
-def chains_chdir(command):
-    """True when a cd or pushd shares the command with any other command. What it cannot
-    tokenize, a heredoc whose body cannot be placed (`heredoc_body_span`), and anything
-    `never_judged` holds back (a `#` inside a word, a `$'…'` escaping a quote) is never judged
-    a chain: a deny must not fire on a guess. Comments and heredoc bodies are not read, and
-    what follows a body is (`ls;<<EOF cat⏎x⏎EOF⏎cd /tmp && ls`)."""
-    text = comment_and_heredoc_free(command)
-    if text is None or never_judged(text):
-        return False
-    tokens = chain_tokens(text)
-    if tokens is None:
-        return False
-    # A `$(…)` substitution is its own scope: a cd inside it moves no path the outer
-    # command resolves (`x=$(cd dir && pwd)` is how a path is made absolute), so nothing
-    # in it is a head, and the word after it is back where the `$(` left off. A plain
-    # `(…)` subshell is not: its cd moves the commands beside it.
-    heads, at_head, redirect_target, prev_word = [], True, False, ""
-    open_parens = []  # (is_substitution, at_head when it opened), innermost last
-    for t in tokens:
-        if is_operator_token(t):
-            for i, (kind, operator) in enumerate(punctuation_pieces(t)):
-                if kind == OPERATOR_KIND_REDIRECT:
-                    redirect_target = True
-                elif kind == OPERATOR_KIND_SEPARATOR:
-                    redirect_target = False
-                    at_head = True
-                elif operator in PROCESS_SUBSTITUTION_OPENERS:
-                    # `<(…)` / `>(…)`: a word of the command, with a scope of its own
-                    open_parens.append((True, at_head))
-                    redirect_target = False
-                    at_head = True
-                elif operator == SUBSHELL_OPEN:
-                    is_substitution = i == 0 and prev_word.endswith(SUBSTITUTION_PREFIX)
-                    open_parens.append((is_substitution, at_head))
-                    at_head = True
-                elif open_parens:
-                    is_substitution, at_open = open_parens.pop()
-                    at_head = at_open if is_substitution else False
-                else:
-                    at_head = True
-            prev_word = ""
-            continue
-        prev_word = t
-        if redirect_target:
-            redirect_target = False
-        elif at_head:
-            if not any(is_substitution for is_substitution, _ in open_parens):
-                heads.append(t)
-            at_head = False
-    return len(heads) > 1 and any(h in CHDIR_PROGRAMS for h in heads)
-
-
-def command_words(command):
-    """Every command on the line as its own word list — across separators, subshells and
-    `$(…)` substitutions alike, since a deny is owed wherever the command runs. None when
-    the line cannot be judged: text that does not tokenize, or one `never_judged` holds
-    back — `chains_chdir`'s guards, for the same reason: a deny must not fire on a guess. A
-    comment and a heredoc's body are not read (`judged_text`); its own line and everything
-    after the body are. An unbalanced quote inside a comment therefore hides nothing
-    (hook-audit-gaps, A: `git push origin main # '`).
-
-    One plain reading: every operator ends a command, a paren included, and a quoted word —
-    `"$(…)"` among them — is one word. It does not follow shell grammar into substitutions,
-    `case` arms or heredoc bodies, and it does not try to: a line holding any of those and a
-    git word is the fail-closed rule's (`fails_closed`), which never approves it, so what this
-    reading misses there is a prompt, never an allow. What it does find is denied
-    (`echo $(true) git push origin main` is, as on `origin/main`). Rounds 4 to 8 of
-    orchestration-record-fixes stacked a scoped and a crude reading on this one; each was met
-    by the next grammar shape, and they are gone (its NOTES.md)."""
-    # Every reading of the line (`judged_texts`), one after another: a command is owed its
-    # deny when any reading bash may make of the line holds it. The walk has taken each
-    # reading's comments out, so a `#` still in it is the literal bash reads (`a#b`, `$#`,
-    # `${x#y}`) and is kept from `never_judged`, whose `#` guard is for text no walk has read
-    # (`git push --force origin x a#b` lost its deny to that `#`); its other guard holds.
-    tokens = []
-    for text in judged_texts(command):
-        reading = None if never_judged(text.replace(COMMENT_CHAR, "")) else judged_tokens(text)
-        if reading is not None:
-            tokens.extend(reading + [LINE_BREAK_NEWLINE])
-    if not tokens:
-        return None
-
-    commands, current, at_head, redirect_target = [], [], True, False
-
-    def flush():
-        if current:
-            commands.append(list(current))
-            del current[:]
-
-    for t in tokens:
-        if is_operator_token(t):
-            for kind, _operator in punctuation_pieces(t):
-                if kind == OPERATOR_KIND_REDIRECT:
-                    redirect_target = True
-                    continue
-                redirect_target = False
-                flush()
-                at_head = True
-            continue
-        if redirect_target:
-            redirect_target = False
-        elif at_head:
-            flush()
-            current.append(t)
-            at_head = False
-        else:
-            current.append(t)
-    flush()
-    return commands
+def chains_chdir(commands):
+    """True when a cd or pushd shares the line with any other command: the reader's
+    commands, so the first word is the program bash runs, an environment prefix read past."""
+    return len(commands) > 1 and any(
+        command.words and command.words[0].value in CHDIR_PROGRAMS for command in commands)
 
 
 def git_subcommand_args(words):
@@ -2331,8 +1563,34 @@ def bundles_push_force(token):
     return False
 
 
+def abbreviates(word, flags):
+    """True when `word` is a long option git would read as one of `flags`: any prefix of the
+    flag's name at least GIT_LONG_PREFIX_MIN characters long, a `=value` set aside (`--force-w`,
+    `--har`). Git takes a prefix only when it is unique among the subcommand's options; which
+    are is not known here, so every prefix counts, and an ambiguous one git would refuse is
+    denied with the rest."""
+    if not word.startswith(LONG_FLAG_PREFIX):
+        return False
+    name = word.split(FLAG_VALUE_SEP, 1)[0]
+    return len(name) >= GIT_LONG_PREFIX_MIN and any(
+        flag.startswith(LONG_FLAG_PREFIX) and flag.startswith(name) for flag in flags)
+
+
+def bundles_short_flag(word, flags):
+    """True when `word` is a cluster of short flags holding the letter of one of `flags`
+    (`-qb` for `-b`): git reads a cluster letter by letter."""
+    if not word.startswith(FLAG_PREFIX) or word.startswith(LONG_FLAG_PREFIX):
+        return False
+    letters = {flag[len(FLAG_PREFIX):] for flag in flags
+               if not flag.startswith(LONG_FLAG_PREFIX) and len(flag) == len(FLAG_PREFIX) + 1}
+    return any(letter in letters for letter in word[len(FLAG_PREFIX):])
+
+
 def git_mutates(args):
-    """True when these subcommand tokens move a ref, rewrite history or throw work away."""
+    """True when these subcommand tokens move a ref, rewrite history or throw work away. A
+    flag is read as git reads it in the two spellings the table does not list: a long option
+    abbreviated (`abbreviates`), and a short one inside a cluster on `push`, `checkout` and
+    `switch` (`bundles_push_force`, `bundles_short_flag`)."""
     if not args:
         return False
     subcommand, rest = args[0], args[1:]
@@ -2346,18 +1604,23 @@ def git_mutates(args):
         return any(a in GIT_PUSH_FORCE_FLAGS
                    or a.split(FLAG_VALUE_SEP, 1)[0] == GIT_PUSH_FORCE_LEASE_FLAG
                    or bundles_push_force(a)
+                   or abbreviates(a, GIT_PUSH_FORCE_FLAGS + (GIT_PUSH_FORCE_LEASE_FLAG,))
                    for a in rest)
     if subcommand == GIT_RESET:
-        return GIT_RESET_MUTATING_FLAG in rest
+        return GIT_RESET_MUTATING_FLAG in rest or any(
+            abbreviates(a, (GIT_RESET_MUTATING_FLAG,)) for a in rest)
     if subcommand == GIT_WORKTREE:
         positional = [a for a in rest if not a.startswith(FLAG_PREFIX)]
         return bool(positional) and positional[0] not in GIT_WORKTREE_SAFE
     if subcommand == GIT_CHECKOUT:
-        return any(a in GIT_CHECKOUT_BRANCH_FLAGS for a in rest)
+        return any(a in GIT_CHECKOUT_BRANCH_FLAGS or bundles_short_flag(a, GIT_CHECKOUT_BRANCH_FLAGS)
+                   for a in rest)
     if subcommand == GIT_SWITCH:
-        return any(a in GIT_SWITCH_BRANCH_FLAGS for a in rest)
+        return any(a in GIT_SWITCH_BRANCH_FLAGS or bundles_short_flag(a, GIT_SWITCH_BRANCH_FLAGS)
+                   for a in rest)
     if subcommand == GIT_BRANCH:
-        if any(a in GIT_BRANCH_MUTATING_FLAGS for a in rest):
+        if any(a in GIT_BRANCH_MUTATING_FLAGS or abbreviates(a, GIT_BRANCH_MUTATING_FLAGS)
+               for a in rest):
             return True
         # `--list`/`-l` turns every positional into a glob to filter the listing by, so
         # `git branch --list 'feat*'` reads and moves nothing. The mutating flags are
@@ -2379,93 +1642,42 @@ def git_mutates(args):
     return False
 
 
-def brace_sequence(body):
-    """The members of a `{x..y[..step]}` sequence — letters or integers, in either direction —
-    or None when `body` is no sequence (bash leaves those braces as written). Numbers are not
-    zero-padded: no git flag is a number. Raises OverflowError past MAX_BRACE_WORDS."""
-    match = BRACE_SEQUENCE_RE.match(body)
-    if not match or match.group(1).isalpha() != match.group(2).isalpha():
-        return None
-    letters = match.group(1).isalpha()
-    low, high = [ord(end) if letters else int(end) for end in match.group(1, 2)]
-    step = abs(int(match.group(3) or BRACE_SEQUENCE_STEP)) or BRACE_SEQUENCE_STEP
-    span = range(low, high + 1, step) if low <= high else range(low, high - 1, -step)
-    if len(span) > MAX_BRACE_WORDS:
-        raise OverflowError(body)
-    return [chr(member) if letters else str(member) for member in span]
+def git_location_is_pattern(words):
+    """True when a `-C`, `--git-dir` or `--work-tree` among the git command's global options
+    takes a value holding an unquoted `*` or `?` — the only patterns the grammar holds — or
+    the subcommand's own word does: which directory git runs in, or which subcommand, is
+    then whatever the pattern matches, and the command cannot be read."""
+    rest = words[1:]
+    while rest and rest[0].value.startswith(FLAG_PREFIX):
+        flag = rest[0].value.split(FLAG_VALUE_SEP, 1)[0]
+        attached = FLAG_VALUE_SEP in rest[0].value
+        takes_value = flag in GIT_GLOBAL_VALUE_FLAGS and not attached
+        if flag in GIT_GLOBAL_LOCATION_OPTIONS and (
+                rest[0].wild if attached else bool(rest[1:2] and rest[1].wild)):
+            return True
+        rest = rest[2:] if takes_value else rest[1:]
+    return bool(rest and rest[0].wild)
 
 
-def brace_words(word):
-    """Every word bash's brace expansion makes of `word`, in bash's order — the git deny's
-    reading (`expanded_argv` is the approval's: simple groups, and None for the rest, which an
-    approval refuses and a deny must still read). The leftmost group that expands — comma
-    alternatives at its own depth, or a sequence (`brace_sequence`) — is replaced by each
-    alternative and the result expanded again, so nested and repeated groups are read; a group
-    that does not expand (`{a}`, `{}`, an unclosed `{`) stays as written. The word comes from
-    the lexer with its quoting gone, so a quoted group is expanded as well: more words to
-    judge, never fewer. Raises OverflowError past MAX_BRACE_WORDS."""
-    start = word.find(BRACE_OPEN)
-    while start >= 0:
-        depth, commas, end = 0, [], -1
-        for at in range(start, len(word)):
-            if word[at] == BRACE_OPEN:
-                depth += 1
-            elif word[at] == BRACE_CLOSE:
-                depth -= 1
-                if not depth:
-                    end = at
-                    break
-            elif word[at] == BRACE_ALTERNATIVE_SEP and depth == 1:
-                commas.append(at)
-        if end >= 0:
-            cuts = [start] + commas + [end]
-            alternatives = [word[a + 1:b] for a, b in zip(cuts, cuts[1:])] if commas else \
-                brace_sequence(word[start + 1:end])
-            if alternatives is not None:
-                words = []
-                for alternative in alternatives:
-                    words.extend(brace_words(word[:start] + alternative + word[end + 1:]))
-                    if len(words) > MAX_BRACE_WORDS:
-                        raise OverflowError(word)
-                return words
-        start = word.find(BRACE_OPEN, start + 1)
-    return [word]
-
-
-def git_commands(command):
-    """`(words, args)` for every git command on the line the deny may judge: `args` are
-    the tokens after `git` and its global options. Empty when the line cannot be judged
-    (`command_words`' guards)."""
-    commands = command_words(command)
-    if commands is None:
-        return []
+def git_commands(commands):
+    """`(words, args)` for every git command among the reader's commands: `args` are the
+    tokens after `git` and its global options. Every word that is `git` starts one, whatever
+    program leads the command — `env git …`, `command git …`, `sudo git …`, `xargs git …` —
+    and the cost is `echo git push --force origin x`, denied; an environment prefix is no
+    word, so it is read past. A git command whose location or subcommand is a pattern cannot
+    be read, and is judged as one that mutates (GIT_UNREADABLE_ARGS), never passed on."""
     judged = []
-    for words in commands:
-        # A brace word is judged as bash will expand it (`brace_words`): skipping it let
-        # `git branch -D old {a,b}` through to a prompt, and bash runs that (hook-audit-gaps,
-        # F2). Each word is replaced in place by its expansion, empty words dropped as bash
-        # drops them; a word that expands to nothing is kept as written (a quoted `'{,}'` is
-        # that word to bash). Past the cap the command cannot be read, and a git command that
-        # cannot be read is judged as one that mutates, never passed on.
-        if any(ch in BRACE_CHARS for word in words for ch in word):
-            try:
-                words = [made for word in words
-                         for made in ([w for w in brace_words(word) if w] or [word])]
-            except (OverflowError, RecursionError):
-                if git_subcommand_args(words) is not None or \
-                        any(ch in BRACE_CHARS for ch in words[0]):
-                    judged.append((words, list(GIT_UNREADABLE_ARGS)))
+    for command in commands:
+        for index, word in enumerate(command.words):
+            if os.path.basename(word.value) != GIT_PROGRAM:
                 continue
-        args = git_subcommand_args(words)
-        if args is not None:
+            tail = command.words[index:]
+            words = [each.value for each in tail]
+            args = git_subcommand_args(words)
+            if git_location_is_pattern(tail):
+                args = list(GIT_UNREADABLE_ARGS)
             judged.append((words, args))
     return judged
-
-
-def mutates_git_refs(command):
-    """True when any command on the line is a ref-moving git command. Independent of the
-    root, the cwd and the profile: the shape is wrong wherever it runs."""
-    return any(git_mutates(args) for _, args in git_commands(command))
 
 
 def profile_is_cloud():
@@ -2963,12 +2175,13 @@ def cloud_git_deny_reason(words, cwd, args=None):
                                             "feature": feature_text}
 
 
-def git_denial(command, cwd):
+def git_denial(commands, cwd):
     """The git deny's reason when the line carries a git command to refuse, else None.
     Locally: the ref-moving shapes, with GIT_DENY_REASON, as before, and a push naming
     `main`, with GIT_PUSH_PROTECTED_DENY_REASON — no git probe on either. In the cloud: the
-    same shapes and the table's cloud-only ones, with the cloud reason."""
-    commands = git_commands(command)
+    same shapes and the table's cloud-only ones, with the cloud reason. `commands` are the
+    reader's (`read_line`): the words bash runs."""
+    commands = git_commands(commands)
     if not commands:
         return None
     mutating = [(words, args) for words, args in commands if git_mutates(args)]
@@ -2990,40 +2203,9 @@ def git_denial(command, cwd):
     return None
 
 
-def assigned_names(command):
-    """`{NAME: offset}` for every variable assigned at command position on this line.
-
-    A command whose words are *all* assignments is an assignment command (`X=/p`,
-    `export X=/p A=1`); one with anything else after them is a command with an
-    environment prefix (`X=1 make`), which decides nothing the shell then re-reads on
-    the same line and is never denied. The offset is where the assignment is spelled, so
-    a use can be required to come after it.
-
-    Empty when the line cannot be judged: `command_words` returns None for text that does
-    not tokenize or that `never_judged` holds back (a comment and a heredoc's body are not
-    read; what follows a body is), because a deny must not fire on a guess.
-    """
-    commands = command_words(command)
-    if commands is None:
-        return {}
-    text = judged_text(command)         # offsets are the ones `uses_own_assignment` reads
-    names = {}
-    for words in commands:
-        rest = list(words)
-        while rest and rest[0] in ASSIGNMENT_BUILTINS:
-            rest = rest[1:]
-        matches = [ASSIGNMENT_RE.match(word) for word in rest]
-        if not matches or not all(matches):
-            continue
-        for match in matches:
-            names.setdefault(match.group(1), text.find(match.group(1) + FLAG_VALUE_SEP))
-    return names
-
-
 def active_var_uses(text):
     """`[(NAME, offset)]` for every `$NAME` the shell will expand — anywhere but inside
-    single quotes or behind a backslash, the same reading `shell_active_outside_quotes`
-    gives a `$`. `echo '$X'` is a literal string and is not a use."""
+    single quotes or behind a backslash. `echo '$X'` is a literal string and is not a use."""
     uses = []
     in_single = in_double = escaped = False
     index = 0
@@ -3045,21 +2227,6 @@ def active_var_uses(text):
                 continue
         index += 1
     return uses
-
-
-def uses_own_assignment(command):
-    """True when a name assigned at command position is dereferenced later on the line — in
-    any reading `judged_texts` returns, each with its own offsets, as the assignment is found
-    in any (escalations/02-audit-opus.md, R2-3: the use was looked for in the first reading
-    alone, where a comment in doubt is dropped — `a=(x)#b; X=/p; cat $X/f`)."""
-    names = assigned_names(command)
-    if not names:
-        return False
-    for text in judged_texts(command):
-        for name, offset in active_var_uses(text):
-            if name in names and offset > text.find(name + FLAG_VALUE_SEP):
-                return True
-    return False
 
 
 # ── Reading what the approval analysis could not ──────────────────────────────
@@ -3391,41 +2558,16 @@ def one_line_compound(words):
 
 
 def does_not_tokenize(command):
-    """True when no reader here can split the line into words — an unterminated quote,
-    or a token shlex refuses.
+    """True when the reader stopped at a quote left open: the line cannot be split into
+    words, so nothing can say which it runs. The reader knows that it stopped there, and at
+    nothing earlier it refuses, so no raw-text guard excuses the line and none is needed: a
+    `#`, a `<<` or a `$'…'` before the quote is what the reader stopped at instead.
 
-    This is the seventh opaque shape and the plainest of them: a command nothing can
-    even lex is a command nothing can judge, and before this it fell through to the
-    human's prompt like any other refusal, costing an approval and teaching nothing.
-    The fix is not a script in the scratchpad, so it gets its own reason
-    (UNREADABLE_DENY_REASON) naming the quote.
-
-    The two guards the other denies keep hold here as well, and for the same reason: a
-    heredoc's body and the text after a `#` are data, not a command line, so an
-    apostrophe in either is nobody's business — `cat <<'EOF' … don't … EOF` writes a
-    file and is not a command that will not parse. They are looked for in the RAW text,
-    since a line that will not tokenize cannot be asked where its quotes are — which is
-    why `never_judged` counts any `#` on a line whose quotes never close. Its other
-    case matters most here: shlex refuses `echo $'\\''`, which the shell runs.
-
-    One line they do not excuse: a reading the walk BUILT — the comment dropped, the body
-    placed, as bash does — whose quotes then never close (`tears_a_reading`). Bash has run
-    what came before the quote, no reader here can lex the reading, and a line that names
-    no git has no other deny to take (escalations/03-audit-opus.md, R3-1).
-    """
-    if tears_a_reading(command):
-        return True
-    if HEREDOC_OPERATOR in command or never_judged(command):
+    This is the seventh opaque shape and the plainest: the fix is no script in the
+    scratchpad, so it has its own reason (UNREADABLE_DENY_REASON), naming the quote."""
+    if simple_line is None:
         return False
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=CHAIN_PUNCTUATION)
-    lexer.whitespace = CHAIN_WHITESPACE
-    lexer.whitespace_split = True
-    lexer.commenters = SHLEX_NO_COMMENTERS
-    try:
-        list(lexer)
-    except ValueError:
-        return True
-    return False
+    return simple_line.refusal(command) == simple_line.OPEN_QUOTE
 
 
 def is_opaque(command):
@@ -3493,11 +2635,10 @@ def opaque_deny_reason(command):
 # it has read. A file whose CONTENT is written in the command does have one — the Write
 # or Edit tool — and is judged ahead of all of these (`authoring_reason_lines`).
 #
-# The two guards the three shape denies keep hold here as well, and for the same reason —
-# a deny must not fire on a guess. A heredoc's body lines and the text after a `#` are
-# data, not a command line, so a line carrying either is judged on the shapes above
-# alone: `cat <<'EOF' … cd x … EOF` writes a file and is not a relative `cd`, and
-# `ls src # X=/p; cat $X` is a comment and is not a variable the shell will expand.
+# One raw-text guard holds here: a heredoc's body lines are data, not a command line, so a
+# line carrying a heredoc operator is judged on the shapes above alone (`cat <<'EOF' … cd x
+# … EOF` writes a file and is not a relative `cd`). A comment sets no line aside: these are
+# raw-text tests on a line outside the grammar, and `ls src # X=/p; cat $X` is sent back.
 
 
 def member_text(words):
@@ -3699,7 +2840,7 @@ def rewrite_reason_lines(command, cwd, root):
     Called only once the approval analysis has declined and the seven opaque shapes have
     passed, so everything here is a command that used to print nothing.
     """
-    if HEREDOC_OPERATOR in command or never_judged(command):
+    if HEREDOC_OPERATOR in command:
         return []
     lines = []
     if carries_line_break(command):
@@ -3974,12 +3115,8 @@ def authoring_reason_lines(command):
 
     On a line carrying a heredoc only the text before the first line break is judged: the
     body is data, so a Markdown body full of `> quote` lines is never read as redirects.
-    A member `never_judged` holds back (an unquoted `#`, a `$'…'` escaping a quote) means
-    the line is not judged, the guard every rewrite keeps.
     """
     members = redirect_members(command, stop_at_line_break=HEREDOC_OPERATOR in command)
-    if any(never_judged(member.text) for _sep, member in members):
-        return []
     lines, previous = [], None
     for sep, member in members:
         if authors_a_file(sep, member, previous):
@@ -3989,6 +3126,181 @@ def authoring_reason_lines(command):
                 lines.append(line)
         previous = member
     return lines
+
+
+def raw_word_span(text, at):
+    """(start, end) of the raw word holding index `at`, quote and backslash characters kept:
+    a word ends at unquoted whitespace or one of RAW_WORD_BREAKS."""
+    start, in_single, in_double, escaped = 0, False, False, False
+    for index, ch in enumerate(text):
+        if escaped:
+            escaped = False
+        elif ch == ESCAPE and not in_single:
+            escaped = True
+        elif ch == QUOTE_SINGLE and not in_double:
+            in_single = not in_single
+        elif ch == QUOTE_DOUBLE and not in_single:
+            in_double = not in_double
+        elif not (in_single or in_double) and (ch.isspace() or ch in RAW_WORD_BREAKS):
+            if index > at:
+                return start, index
+            start = index + 1
+    return start, len(text)
+
+
+def quoted_word_at(text, at):
+    """The raw word holding index `at`, quoted for a reason and cut like any member."""
+    start, end = raw_word_span(text, at)
+    return MEMBER_QUOTE % member_text([text[start:end]])
+
+
+# The repairs. Each takes the line and the index the reader stopped at (`simple_line.
+# refusal_at`: everything before it was read exactly) and answers (the line with that one
+# shape rewritten, the reason line), or None when the shape is not one it rewrites. The
+# brace repair answers a third text, the line with the word as a literal: the approval
+# judged a brace word both ways, and a line is "approved today" only when both passed.
+
+
+def repair_comment(text, at):
+    """A `#` that starts a word begins a comment: the rest of the line goes, when it is
+    plain words (GRAMMAR_COMMENT_PLAIN_CHARS). One inside a word is text: it is
+    single-quoted where it stands."""
+    if at == 0 or text[at - 1] in COMMENT_PREDECESSORS:
+        if not GRAMMAR_COMMENT_PLAIN_CHARS.issuperset(text[at:]):
+            return None
+        return text[:at].rstrip(GRAMMAR_BLANKS), GRAMMAR_COMMENT_REWRITE_REASON
+    return (text[:at] + QUOTE_SINGLE + COMMENT_CHAR + QUOTE_SINGLE + text[at + 1:],
+            GRAMMAR_HASH_REWRITE_REASON % quoted_word_at(text, at))
+
+
+def repair_backslash(text, at):
+    """The character a backslash escapes, quoted instead. A line continuation is the line
+    break shape's, and a backslash at the end of the line escapes nothing."""
+    escaped = text[at + 1:at + 2]
+    if not escaped or escaped in LINE_BREAK_CHARS:
+        return None
+    quote = QUOTE_DOUBLE if escaped == QUOTE_SINGLE else QUOTE_SINGLE
+    return (text[:at] + quote + escaped + quote + text[at + 2:],
+            GRAMMAR_BACKSLASH_REWRITE_REASON % quoted_word_at(text, at))
+
+
+def repair_brace(text, at):
+    """A word of simple groups and no quoting, replaced by its expansion as bash makes it.
+    Anything else — a quote or a backslash in the word, nesting, `{}`, `{a}`, `{a..c}`, past
+    the cap — is BRACE_REWRITE_REASON's or a prompt, as before."""
+    start, end = raw_word_span(text, at)
+    word = text[start:end]
+    if QUOTING_CHARS.intersection(word) or BRACE_EMPTY_GROUP in word:
+        return None
+    expanded = expand_braces(word)
+    if not expanded or expanded == [word] or any(BRACE_CHARS.intersection(w) for w in expanded):
+        return None
+    replacement = GRAMMAR_WORD_JOIN.join(expanded)
+    return (text[:start] + replacement + text[end:],
+            GRAMMAR_BRACE_REWRITE_REASON % (MEMBER_QUOTE % member_text([word]),
+                                            MEMBER_QUOTE % member_text([replacement])),
+            text[:start] + QUOTE_SINGLE + word + QUOTE_SINGLE + text[end:])
+
+
+def repair_bracket(text, at):
+    """A bracket expression read as any one character, which matches at least what the
+    expression does: the line is sent back only when even that stays inside the root."""
+    if text[at] != BRACKET_OPEN:
+        return None
+    first = at + 1 + (text[at + 1:at + 2] in BRACKET_NEGATIONS and at + 1 < len(text))
+    close = text.find(BRACKET_CLOSE, first + 1)
+    if close < 0 or BRACKET_UNREAD_INSIDE.intersection(text[at + 1:close]):
+        return None
+    return (text[:at] + GRAMMAR_ANY_CHARACTER + text[close + 1:],
+            GRAMMAR_BRACKET_REWRITE_REASON % quoted_word_at(text, at))
+
+
+def repair_ampersand(text, at):
+    """A trailing `&` dropped; one between two commands read as the `;` the old reader took
+    it for. `|&` is another operator and is left alone."""
+    if at and text[at - 1] == PIPE_CHAR:
+        return None
+    rest = text[at + 1:]
+    if rest.strip(GRAMMAR_BLANKS):
+        return text[:at] + GRAMMAR_COMMAND_SEPARATOR + rest, GRAMMAR_AMPERSAND_REWRITE_REASON
+    return text[:at].rstrip(GRAMMAR_BLANKS), GRAMMAR_AMPERSAND_REWRITE_REASON
+
+
+def repair_empty_command(text, at):
+    """A separator with no command after it at the end of the line, or with none before it
+    (`; ls`, `ls ; ; ls`), dropped. Separators that touch are another token (`;;`, `|||`)."""
+    if at >= len(text):
+        kept = text.rstrip(GRAMMAR_BLANKS)
+        separator = next((sep for sep in simple_line.SEPARATORS if kept.endswith(sep)), None)
+        if separator is None:
+            return None
+        return (kept[:len(kept) - len(separator)].rstrip(GRAMMAR_BLANKS),
+                GRAMMAR_SEPARATOR_REWRITE_REASON)
+    separator = simple_line.separator_at(text, at)
+    if separator is None or (at and text[at - 1] in GRAMMAR_SEPARATOR_CHARS):
+        return None
+    return text[:at] + text[at + len(separator):], GRAMMAR_SEPARATOR_REWRITE_REASON
+
+
+def repair_double_star(text, at):
+    """`**` read as the one `*` it is to a bash without `globstar`."""
+    return text[:at] + text[at + 1:], GRAMMAR_DOUBLE_STAR_REWRITE_REASON % quoted_word_at(text, at)
+
+
+def repair_equals(text, at):
+    """The `=` that opens a word, single-quoted."""
+    return (text[:at] + QUOTE_SINGLE + FLAG_VALUE_SEP + QUOTE_SINGLE + text[at + 1:],
+            GRAMMAR_EQUALS_REWRITE_REASON % quoted_word_at(text, at))
+
+
+# The reader's condition for each shape of the design's table, and its repair
+GRAMMAR_REPAIRS = {} if simple_line is None else {
+    simple_line.COMMENT: repair_comment,
+    simple_line.UNQUOTED_BACKSLASH: repair_backslash,
+    simple_line.BRACE: repair_brace,
+    simple_line.BRACKET: repair_bracket,
+    simple_line.AMPERSAND: repair_ampersand,
+    simple_line.EMPTY_COMMAND: repair_empty_command,
+    simple_line.DOUBLE_STAR: repair_double_star,
+    simple_line.EQUALS_START: repair_equals,
+}
+
+
+def grammar_rewrite_lines(command, cwd, root):
+    """One reason line per shape that put an otherwise approvable line outside the simple
+    line: a comment or a `#` in a word, a simple brace group, a bracket pattern, an unquoted
+    backslash, a lone `&`, a separator with no command beside it, `**`, a word starting
+    with `=` — the shapes the approval read until it read through `simple_line`.
+
+    Each shape the reader stops at is rewritten in turn, at most GRAMMAR_REPAIR_MAX_STEPS
+    repairs in all, and the reasons are given only when every line that results is one
+    `command_allowed` approves (a brace word leaves two: its expansion, and the word as a
+    literal): the rewrite the reason names is then one that ends in an approval. On any
+    other line the shape changes nothing, and the line keeps the verdict it had. The
+    repaired texts are never run and never approved; they only decide whether to speak.
+    """
+    if simple_line is None or not root or cwd is None:
+        return []
+    pending, readable, lines = [command], [], []
+    for _step in range(GRAMMAR_REPAIR_MAX_STEPS):
+        if not pending:
+            break
+        text = pending.pop()
+        refused = simple_line.refusal_at(text)
+        if refused is None:
+            readable.append(text)
+            continue
+        condition, at = refused
+        repair = GRAMMAR_REPAIRS.get(condition)
+        repaired = repair(text, at) if repair else None
+        if repaired is None:
+            return []
+        pending.extend(repaired[:1] + repaired[2:])
+        if repaired[1] not in lines:
+            lines.append(repaired[1])
+    if pending or not lines:
+        return []
+    return lines if all(command_allowed(text, cwd, root) for text in readable) else []
 
 
 def command_verdict(command, cwd, root):
@@ -4007,6 +3319,15 @@ def command_verdict(command, cwd, root):
                 return VERDICT_ALLOW, DECISION_REASON
         except Exception:   # any analysis failure is a refusal, never an approval
             pass
+    # A shape the approval used to read and the simple line does not hold, on a line that
+    # would be approved without it: sent back with that rewrite, ahead of every other
+    # reason, since it is the one rewrite known to end in an approval.
+    try:
+        outside = grammar_rewrite_lines(command, cwd, root)
+    except Exception:       # an analysis failure is never a deny
+        outside = []
+    if outside:
+        return VERDICT_REWRITE, REASON_PREFIX + REASON_LINE_SEPARATOR.join(outside)
     # A file authored through the shell, judged after ALLOW has declined and BEFORE the
     # opaque shapes: `tee f <<'EOF'` is a heredoc into something other than `cat`, and its
     # rewrite is the Write tool rather than a script in the scratchpad. Only the members
@@ -4074,7 +3395,7 @@ def bump_attempts(path):
 
 def clear_attempts(path):
     """A command this analysis could read puts the caller back at zero, whether it was
-    approved, refused or denied for one of the three older shapes."""
+    approved, refused or denied by one of the shape denies."""
     if not path:
         return
     try:
@@ -4328,70 +3649,10 @@ def harness_entry_allowed(program_token, prog, args, cwd, root):
     return False
 
 
-def shell_active_outside_quotes(text):
-    """True when a SHELL_ACTIVE_CHARS character sits where the shell will act on it:
-    anywhere but inside single quotes or behind a backslash. Unbalanced quotes count
-    as active, since the shell's reading of them cannot be predicted here."""
-    in_single = in_double = escaped = False
-    for ch in text:
-        if escaped:
-            escaped = False
-        elif ch == ESCAPE and not in_single:
-            escaped = True
-        elif ch == QUOTE_SINGLE and not in_double:
-            in_single = not in_single
-        elif ch == QUOTE_DOUBLE and not in_single:
-            in_double = not in_double
-        elif ch in SHELL_ACTIVE_CHARS and not in_single:
-            return True
-    return in_single or in_double
-
-
-def raw_words(text):
-    """The command's words as bash splits them, quote and backslash characters kept —
-    shlex drops the quotes, and whether a brace was quoted is the question asked here."""
-    words, current = [], []
-    in_single = in_double = escaped = False
-    for ch in text:
-        if escaped:
-            escaped = False
-        elif ch == ESCAPE and not in_single:
-            escaped = True
-        elif ch == QUOTE_SINGLE and not in_double:
-            in_single = not in_single
-        elif ch == QUOTE_DOUBLE and not in_single:
-            in_double = not in_double
-        elif not (in_single or in_double) and (ch.isspace() or ch in RAW_WORD_BREAKS):
-            if current:
-                words.append("".join(current))
-                current = []
-            continue
-        current.append(ch)
-    if current:
-        words.append("".join(current))
-    return words
-
-
 def single_quoted_word(word):
     body = word[1:-1]
     return (len(word) > 1 and word.startswith(QUOTE_SINGLE) and word.endswith(QUOTE_SINGLE)
             and QUOTE_SINGLE not in body and QUOTE_DOUBLE not in body)
-
-
-def braces_simple(text):
-    """True when every brace in the command is one bash reads literally (a wholly
-    single-quoted word) or part of a simple group this analysis expands exactly as bash
-    does. Quoting or escaping mixed into a braced word changes bash's reading, so it
-    refuses; a single substitution pass leaves the outer braces of a nested group behind,
-    so nesting refuses too."""
-    for word in raw_words(text):
-        if not any(ch in BRACE_CHARS for ch in word) or single_quoted_word(word):
-            continue
-        if any(ch in QUOTING_CHARS for ch in word):
-            return False
-        if any(ch in BRACE_CHARS for ch in BRACE_GROUP_RE.sub("", word)):
-            return False
-    return True
 
 
 def expand_braces(token):
@@ -4418,18 +3679,6 @@ def expanded_argv(parts):
             return None
         argv.extend(words)
     return argv
-
-
-def split_subcommands(tokens):
-    groups, current = [], []
-    for token in tokens:
-        if token in SUBCOMMAND_SEPARATORS:
-            groups.append(current)
-            current = []
-        else:
-            current.append(token)
-    groups.append(current)
-    return [g for g in groups if g]
 
 
 def value_confined(value, cwd, root):
@@ -4527,11 +3776,30 @@ def git_location_args(args):
     return args
 
 
+def verifies_a_signature(args):
+    """True when a git read's words ask for a signature check: GIT_SIGNATURE_OPTION or any
+    prefix of it git would take, GIT_SIGNATURE_FORMAT inside any word, or GIT_SIGNATURE_ATOM
+    in any letter case inside a GIT_REF_FILTER_OPTIONS value. Git then runs the program
+    `gpg.program` or `gpg.<format>.program` names."""
+    for word in args:
+        if GIT_SIGNATURE_FORMAT in word:
+            return True
+        if word.startswith(GIT_REF_FILTER_OPTIONS) and GIT_SIGNATURE_ATOM in word.casefold():
+            return True
+        name = word.split(FLAG_VALUE_SEP, 1)[0]
+        if name.startswith(LONG_FLAG_PREFIX) and len(name) >= GIT_LONG_PREFIX_MIN and \
+                GIT_SIGNATURE_OPTION.startswith(name):
+            return True
+    return False
+
+
 def git_allowed(args):
     args = git_location_args(args)
     if not args or args[0] not in GIT_READ_ONLY_SUBCOMMANDS:
         return False
     if any(flag_forbidden("git", a) for a in args[1:]):
+        return False
+    if verifies_a_signature(args[1:]):
         return False
     if args[0] == "worktree":
         return len(args) >= 2 and args[1] in GIT_WORKTREE_READ_ONLY
@@ -4690,6 +3958,104 @@ def read_uses_own_gitdir(args, cwd, root):
     return real in gitdirs or os.path.dirname(real) == worktrees
 
 
+def config_records(location, git_dir=None):
+    """`[(key, value)]` for the effective config of a git command run in `location` (with
+    `--git-dir=<git_dir>` when given), value None for a key with no value; None when either
+    listing fails or the two do not agree. `git config --list -z` prints `key\nvalue\0`, so
+    the keys are listed again alone (GIT_PROBE_CONFIG_NAMES) and each record must be its key,
+    or its key, a line break and a value: a key holding a line break is no key."""
+    lead = (GIT_DIR_FLAG + FLAG_VALUE_SEP + git_dir,) if git_dir is not None else ()
+    listings = []
+    for argv in (GIT_PROBE_CONFIG_NAMES, GIT_PROBE_CONFIG_LIST):
+        text = git_probe_text(location, *(lead + argv))
+        if text is None:
+            return None
+        parts = text.split(CONFIG_RECORD_SEPARATOR)
+        if parts.pop() != "":
+            return None
+        listings.append(parts)
+    names, records = listings
+    if len(names) != len(records):
+        return None
+    found = []
+    for name, record in zip(names, records):
+        if not name or CONFIG_VALUE_SEPARATOR in name:
+            return None
+        if record == name:
+            found.append((name, None))
+        elif record.startswith(name + CONFIG_VALUE_SEPARATOR):
+            found.append((name, record[len(name) + len(CONFIG_VALUE_SEPARATOR):]))
+        else:
+            return None
+    return found
+
+
+def config_key_allowed(key, value, for_push):
+    """True when the config allowlist names `key` (as git lists it: section and variable
+    lower-case, the subsection as written) with this `value` — the table above
+    CONFIG_ALLOWED_KEYS. `for_push` leaves out the keys allowed for read-only commands
+    alone."""
+    section, separator, rest = key.partition(CONFIG_KEY_SEPARATOR)
+    if not separator or not section or not rest:
+        return False
+    subsection, has_subsection, variable = rest.rpartition(CONFIG_KEY_SEPARATOR)
+    if not variable:
+        return False
+    if key in CONFIG_VALUE_RULES:
+        return (value if value is not None else "true") in CONFIG_VALUE_RULES[key]
+    if not has_subsection:
+        if section == CONFIG_ALIAS_SECTION:
+            return value is not None and not value.startswith(CONFIG_ALIAS_SHELL_PREFIX)
+        if section == CONFIG_PAGER_SECTION:
+            return value is None or value.lower() in CONFIG_BOOLEAN_VALUES
+        if key in CONFIG_ALLOWED_KEYS or section in CONFIG_ALLOWED_SECTIONS:
+            return True
+        if section == OWN_PUSH_HTTP_SECTION and variable in OWN_PUSH_HTTP_SAFE_VARS:
+            return True
+        return not for_push and (key in CONFIG_READ_ONLY_KEYS
+                                 or section in CONFIG_READ_ONLY_SECTIONS)
+    if section in CONFIG_ALLOWED_SECTIONS:
+        return True
+    if variable in CONFIG_ALLOWED_SUBSECTION_VARS.get(section, ()):
+        return True
+    if section == OWN_PUSH_HTTP_SECTION and variable in OWN_PUSH_HTTP_SAFE_VARS:
+        return True
+    return not for_push and (section in CONFIG_READ_ONLY_SECTIONS
+                             or variable in CONFIG_READ_ONLY_SUBSECTION_VARS.get(section, ()))
+
+
+def config_allows(location, git_dir=None, for_push=False):
+    """True when every key of the effective config a git command run in `location` reads is
+    on the allowlist (`config_key_allowed`). A listing that fails, times out or does not
+    parse is False: nothing is approved against a config the hook could not read."""
+    if not location:
+        return False
+    records = config_records(location, git_dir)
+    if records is None:
+        return False
+    return all(config_key_allowed(key, value, for_push) for key, value in records)
+
+
+def read_config_allows(args, cwd, root):
+    """`config_allows` for a read-only git command (`args`, the words after `git`, already
+    approved by `git_allowed` and `read_uses_own_gitdir`), asked where the command runs: past
+    every `-C`, and with its `--git-dir` when it gives one."""
+    read = read_location_options(args, cwd, root)
+    if read is None:
+        return False
+    location, git_dir = read
+    return config_allows(location, git_dir)
+
+
+def move_config_allows(cwd):
+    """`config_allows` for the orchestrator's record move, run from `cwd`, against the keys
+    allowed for a push. Never raises: a failure approves nothing."""
+    try:
+        return config_allows(cwd, for_push=True)
+    except Exception:   # a probe that fails approves nothing
+        return False
+
+
 def own_push_config_allows(root):
     """True when the effective config in `root` (`git config --list -z`: system, global, the
     repo's own, `config.worktree`, includes and the environment's command-line scope) holds
@@ -4706,6 +4072,10 @@ def own_push_config_allows(root):
     if any(os.environ.get(name) for name in OWN_PUSH_ASKPASS_ENVS):
         return False
     if any(name in os.environ for name in OWN_PUSH_HELPER_ENVS):
+        return False
+    # ... and every key is one the allowlist names for a push (hook-editable-inputs, item 3);
+    # the rules below are the ones this approval had before it, each kept
+    if not config_allows(root, for_push=True):
         return False
     text = git_probe_text(root, *GIT_PROBE_CONFIG_LIST)
     if text is None:
@@ -4906,7 +4276,9 @@ def runner_allowed(head, cwd, root):
 
 
 def subcommand_allowed(parts, cwd, root):
-    if not parts or any(all(ch in PUNCTUATION for ch in p) for p in parts):
+    """The per-command rules, over one command's words as the reader returned them: the
+    program lists, `token_confined`, the git and runner forms."""
+    if not parts:
         return False
 
     # An assignment at command position is an ENVIRONMENT PREFIX: bash runs the NEXT
@@ -4948,7 +4320,8 @@ def subcommand_allowed(parts, cwd, root):
     if prog == "git":
         if git_allowed(args):
             try:
-                return read_uses_own_gitdir(args, cwd, root)
+                return read_uses_own_gitdir(args, cwd, root) and \
+                    read_config_allows(args, cwd, root)
             except Exception:   # a read of the tree that fails approves nothing
                 return False
         try:
@@ -4960,79 +4333,144 @@ def subcommand_allowed(parts, cwd, root):
     return runner_allowed([prog] + args, cwd, root)
 
 
-def expansion_allowed(parts, cwd, root):
-    """Both the literal tokens and their brace expansion must pass: the literal pass
-    keeps a quoted `'{-a,-v}'` from approving what its expansion would, and the expanded
-    pass checks every word bash will see, including a `~` that only appears after
-    expansion."""
-    expanded = expanded_argv(parts)
-    if not expanded or any(w.startswith(TILDE) for w in expanded):
-        return False
-    return subcommand_allowed(parts, cwd, root) and subcommand_allowed(expanded, cwd, root)
-
-
-def quoted_separator_word(text):
-    """True when a quoted or escaped word is nothing but operator characters (`';'`, `"|"`,
-    `\\&`). Bash hands that to the program as an argument; shlex, with the quoting gone,
-    reads it as a separator, so the words after it would be judged as a command of their
-    own — `git push origin <current> ';' ls :main` allowed as two reads while bash runs one
-    push of `:main` (the audit's bypass 1, self/features/orchestration-record-fixes/
-    NOTES.md). Such a line is never approved; it goes to the human. The word is read the way
-    shlex de-quotes it, so `'\\('` and `'\\|'` (a backslash, then the character: a grep
-    pattern) are ordinary words and stay approved (the audit's F6)."""
-    return any(isinstance(token, QuotedWord) for token in chain_tokens(text) or [])
-
-
-def fails_closed(command):
-    """The fail-closed rule: True when the line holds a git word and a `$(…)`, a backtick, a
-    `<(`/`>(`, a `<<` (heredoc or herestring) or the word `case` — anywhere, quoted or not.
-    Such a line is not read finely: it is never approved, and the deny side refuses only what
-    `command_words`' one plain reading finds, so what that reading misses is a prompt. The
-    outcome is a prompt rather than a rewrite deny so that `git commit -m "$(cat <<'EOF' …
-    EOF)"` keeps working (self/features/orchestration-record-fixes/NOTES.md); a push names
-    its branch as a literal (`git push -u origin <branch>`), and `git push -u origin "$(git
-    branch --show-current)"` is this prompt locally and the cloud's push deny, which reads
-    the words. The git word is looked for
-    with quotes and backslashes deleted (`g""it`, `g\\it`); an over-match only prompts more."""
-    if not GIT_WORD_RE.search(command.translate(GIT_WORD_DROPPED_CHARS)):
-        return False
-    return (any(marker in command for marker in FAIL_CLOSED_MARKERS)
-            or bool(CASE_WORD_RE.search(command)))
+def names_git_push(parts):
+    """True when `parts` is `git push …` with nothing between — the only spelling
+    `own_push_allowed` approves."""
+    return bool(parts) and program_name(parts[0]) == GIT_PROGRAM and parts[1:2] == [GIT_PUSH]
 
 
 def is_git_push(parts):
-    """True when `parts`, as written or brace-expanded, is `git push …` with nothing between —
-    the only spelling `own_push_allowed` approves."""
-    for words in (parts, expanded_argv(parts) or []):
-        if words and program_name(words[0]) == GIT_PROGRAM and words[1:2] == [GIT_PUSH]:
-            return True
-    return False
+    """`names_git_push` for a member's RAW words, as written or brace-expanded: the reading
+    `own_push_alone_reason` names a rewrite from. No approval reads it."""
+    return any(names_git_push(words) for words in (parts, expanded_argv(parts) or []))
+
+
+def harmless_redirect(redirect):
+    """True for the two redirects an approved line may carry: `2>&1`, and an output redirect
+    whose target is `/dev/null` written bare — read as a redirect the reader returned, where
+    a regex once deleted the text from the line (and from inside a quote with it)."""
+    if redirect.operator == simple_line.DUPLICATE_STDERR:
+        return True
+    return (redirect.operator in HARMLESS_OUTPUT_OPERATORS
+            and redirect.target.raw == HARMLESS_REDIRECT_TARGET)
+
+
+def written_literally(word):
+    """True when the word was written wholly inside one pair of single quotes with no double
+    quote in it: the one spelling in which the approval has ever admitted a brace."""
+    return (word.raw == QUOTE_SINGLE + word.value + QUOTE_SINGLE
+            and QUOTE_DOUBLE not in word.value)
+
+
+def component_patterns(component, indexes):
+    """(text regex, bytes regex) for one path component whose characters at `indexes` are
+    unquoted `*` or `?`; every other character is itself."""
+    as_text, as_bytes = [], []
+    for index, ch in enumerate(component):
+        if index in indexes:
+            as_text.append(PATTERN_REGEX[ch])
+            as_bytes.append(PATTERN_REGEX[ch].encode())
+        else:
+            as_text.append(re.escape(ch))
+            as_bytes.append(re.escape(os.fsencode(ch)))
+    return (re.compile("".join(as_text), re.DOTALL), re.compile(b"".join(as_bytes), re.DOTALL))
+
+
+def pattern_matches(word, cwd):
+    """Every existing path the word names once the shell expands its pattern from `cwd`:
+    `*` and `?` at the reader's `wild` indexes, matched one path component at a time against
+    what each directory holds, hidden names included; every other character, a quoted `*`
+    among them, is itself. None when `cwd` is not absolute, or past MAX_PATTERN_MATCHES."""
+    path = word.value if word.value.startswith(os.sep) else os.path.join(cwd, word.value)
+    if not path.startswith(os.sep):
+        return None
+    shift = len(path) - len(word.value)
+    wild = frozenset(index + shift for index in word.wild)
+    bases, position = [os.sep], 0
+    for component in path.split(os.sep):
+        start, position = position, position + len(component) + len(os.sep)
+        if not component:
+            continue
+        indexes = frozenset(index - start for index in wild if start <= index < position)
+        if not indexes:
+            bases = [os.path.join(base, component) for base in bases]
+            continue
+        as_text, as_bytes = component_patterns(component, indexes)
+        found = []
+        for base in bases:
+            try:
+                names = os.listdir(base)
+            except OSError:         # not a directory, not there, not readable: no match
+                continue
+            found += [os.path.join(base, name) for name in names
+                      if as_text.fullmatch(name) or as_bytes.fullmatch(os.fsencode(name))]
+            if len(found) > MAX_PATTERN_MATCHES:
+                return None
+        bases = found
+    return [match for match in bases if os.path.lexists(match)]
+
+
+def pattern_confined(word, cwd, root):
+    """True when every path the word's pattern matches resolves inside the root, wherever the
+    word starts. `token_confined` still judges the word after this, as it always has."""
+    matches = pattern_matches(word, cwd)
+    return matches is not None and all(inside(match, root) for match in matches)
+
+
+def approvable(commands, cwd, root):
+    """The design's "Approvable" tier, over the commands the reader returned: no environment
+    prefix; no redirect but the two harmless ones; no heredoc word; no `..`, line break or
+    NUL in any word, quoted or not; every pattern confined to the root. And three things
+    today's rules refuse that the tier does not name, kept so that reading through the
+    reader only narrows: an empty word, a word that de-quotes to a leading `~`, and a brace
+    anywhere but in a wholly single-quoted word."""
+    for command in commands:
+        if command.env or not all(harmless_redirect(each) for each in command.redirects):
+            return False
+        for word in command.words:
+            if word.heredoc or not word.value or word.value.startswith(TILDE):
+                return False
+            if any(text in word.value for text in UNANALYSABLE):
+                return False
+            if BRACE_CHARS.intersection(word.value) and not written_literally(word):
+                return False
+            if word.wild and not pattern_confined(word, cwd, root):
+                return False
+    return True
+
+
+def literal_braces_allowed(parts, cwd, root):
+    """A refusal kept from the reader this one replaced, so that the change only narrows.
+
+    The only brace the tier lets through is one in a wholly single-quoted word, which the
+    shell passes as it is written and which `subcommand_allowed` has already judged that
+    way. The old approval judged such a word a second time as if its group expanded, and
+    refused `cat '{a,/etc/passwd}'` for the path the expansion names. That second pass is
+    kept here as a refusal only: it approves nothing the literal reading did not."""
+    if not any(BRACE_CHARS.intersection(word) for word in parts):
+        return True
+    expanded = expanded_argv(parts)
+    if not expanded or any(word.startswith(TILDE) for word in expanded):
+        return False
+    return subcommand_allowed(expanded, cwd, root)
 
 
 def command_allowed(command, cwd, root):
-    if any(bad in command for bad in UNANALYSABLE):
-        return False
-    if fails_closed(command):
-        return False
-    stripped = HARMLESS_REDIRECT_RE.sub("", command)
-    if shell_active_outside_quotes(stripped) or not braces_simple(stripped):
-        return False
-    if quoted_separator_word(stripped):
-        return False
+    """True when the line may run with no prompt: ALLOW, and the only thing that answers it.
 
-    lexer = shlex.shlex(stripped, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    lexer.commenters = SHLEX_NO_COMMENTERS
-    try:
-        tokens = list(lexer)
-    except ValueError:
+    The line is read by `simple_line` and by nothing else — no shlex, no walk over the raw
+    text — and everything below judges what the reader returned: the approvable tier, then
+    the per-command rules over each command's words. A line outside the grammar is never
+    approved. Bash is asked last, about a line that has passed everything, and a refusal
+    withdraws the approval (`bash_refuses`: no bash, a timeout or any output approve
+    nothing), so a reader that admitted an unbalanced line costs a prompt and not an
+    approval (self/DESIGN-2026-11-19-hook-allowlist.md §1, §2)."""
+    if simple_line is None:
         return False
-    if any(t.startswith(TILDE) for t in tokens):
+    commands = simple_line.simple_line(command)
+    if commands is None or not approvable(commands, cwd, root):
         return False
-
-    groups = split_subcommands(tokens)
-    if not groups:
-        return False
+    groups = [[word.value for word in each.words] for each in commands]
     # A cd is approved only on its own. Claude Code re-checks every path a hook-approved
     # command reads against the reads fence, which cannot follow a cd, so approving a
     # chain approves nothing: it stops for the human anyway, and the model is never told
@@ -5042,12 +4480,13 @@ def command_allowed(command, cwd, root):
         return False
     # The own-branch push is a write, approved only as the whole command: one write per Bash
     # call, nothing else on the line (self/features/hook-silent-allow-sweep/, item 4)
-    if len(groups) > 1 and any(is_git_push(parts) for parts in groups):
+    if len(groups) > 1 and any(names_git_push(parts) for parts in groups):
         return False
-    for parts in groups:
-        if not expansion_allowed(parts, cwd, root):
-            return False
-    return True
+    if not all(subcommand_allowed(parts, cwd, root) for parts in groups):
+        return False
+    if not all(literal_braces_allowed(parts, cwd, root) for parts in groups):
+        return False
+    return not bash_refuses(command)
 
 
 def names_build_script(word):
@@ -5134,95 +4573,32 @@ def launch_positions(words):
     return words
 
 
-def fed_files(line):
-    """The words an input redirect feeds a command on the line as a FILE — the target of a
-    `<` or `<>`, its descriptor dropped (`chain_tokens`), comments and heredoc bodies left out
-    (`judged_texts`, every reading). Empty when the line does not tokenize."""
-    fed, feeds = [], False
-    for token in [t for text in judged_texts(line) for t in (chain_tokens(text) or [])]:
-        if is_operator_token(token):
-            kind, operator = punctuation_pieces(token)[-1]
-            feeds = kind == OPERATOR_KIND_REDIRECT and operator in REDIRECT_INPUT_FILE_OPS
-        elif feeds:
-            fed.append(token)
-            feeds = False
-    return fed
-
-
-def invokes_build_script(command, as_written=False):
-    """True when the line may run one of BUILD_SCRIPTS (the reading is set out above
-    BUILD_SCRIPT_READERS). A line that does not tokenize even after its whole-argument
-    heredocs are read as text, or another heredoc, is read as text with its quoting removed,
-    any name in it a run.
-
-    The line is judged twice, and is a run when either reading is one: with every line
-    continuation deleted, as bash deletes it (`./run-pla\\⏎ns.sh` names the script;
-    hook-audit-gaps, B), and `as_written` — inside a comment bash deletes none, so the line
-    after `ls # x \\⏎` is a command, and deleting the break first hid it in the comment
-    (escalations/01-audit-opus.md, E2). Which backslash sits in a comment is not asked."""
-    if not as_written:
-        return any(invokes_build_script(text, as_written=True) for text in
-                   dict.fromkeys((command.replace(LINE_CONTINUATION, ""), command)))
-    bodies = []
-    token = secrets.token_hex(HEREDOC_TOKEN_BYTES)
-    placeholder_re = re.compile(HEREDOC_PLACEHOLDER_RE_TEMPLATE % token)
-
-    def keep_body(body):
-        bodies.append(body)
-        return "\"%s\"" % (HEREDOC_PLACEHOLDER % (token, len(bodies) - 1))
-
-    line = replace_heredoc_arguments(command, keep_body)
-    line = ANSI_C_QUOTE_RE.sub(BUILD_SCRIPT_WILDCARD, line)
-    line = EXTGLOB_RE.sub(BUILD_SCRIPT_WILDCARD, line)
-    # A heredoc left on the line is read as text, as `command_words` once refused it: that
-    # reading stops at a heredoc's body, and a build script after the body would go unread
-    # (round 9's audit: `cat <<EOF⏎x⏎EOF⏎./run-plans.sh …`). Only a real `<<` operator is one —
-    # a quoted `'a<<'` or a `<<<` keeps the tokenized reading, which catches a glob the text
-    # scan cannot (round 10's audit: `echo 'a<<' ; ./run-p*.sh`); a line that does not lex
-    # takes the text scan
-    tokens = chain_tokens(line)
-    heredoc = tokens is None or any(is_heredoc_operator(t) for t in tokens)
-    groups = None if heredoc else command_words(line)
-    if groups is None:
-        # The text scan reads a pattern as a run when it is the ANSI-C reading's, or when the
-        # line holds no heredoc — a line that does not lex (`./run-p*.sh --self x \`, a quote
-        # in a comment) is no reason to let a glob through (hook-audit-gaps, A and B); after a
-        # real heredoc's body a glob is still not read (self/tests/hook-cloud-profile.sh, H4)
-        patterns = bool(ANSI_C_QUOTE_RE.search(command)) or HEREDOC_OPERATOR not in command
-        text = BUILD_SCRIPT_QUOTING_RE.sub("", ANSI_C_QUOTE_RE.sub(BUILD_SCRIPT_WILDCARD, command))
-        # ... word by word, an operator ending a word as a blank does: `true;./run-p*.sh;true # '`
-        return any(names_build_script(word) or (patterns and pattern_matches_build_script(word))
-                   for word in BUILD_SCRIPT_TEXT_SPLIT_RE.split(text))
-
-    def body_of(word):
-        def body(match):
-            index = int(match.group(1))
-            return bodies[index] if index < len(bodies) else match.group(0)
-        return placeholder_re.sub(body, word)
-
-    # A file an input redirect FEEDS a command (`bash < run-plans.sh`, `<>`, `N<`, before the
-    # program or after it) is read like a name in an exempt reader: text to `cat < run-plans.sh`
-    # and `bash -n < run-plans.sh`, a run as soon as the line holds a command that may launch —
+def invokes_build_script(commands):
+    """True when a line in the grammar may run one of BUILD_SCRIPTS (the reading is set out
+    above BUILD_SCRIPT_READERS), judged on the reader's commands: an environment prefix as
+    the `NAME=value` it is, each word the literal bash passes, each `<` target a file fed to
+    its command. A line outside the grammar never reaches this (`unreadable_ledger_refuses`)."""
+    # A file an input redirect FEEDS a command (`bash < run-plans.sh`, before the program or
+    # after it) is read like a name in an exempt reader: text to `cat < run-plans.sh` and
+    # `bash -n < run-plans.sh`, a run as soon as the line holds a command that may launch —
     # the same script piped in (`cat run-plans.sh | bash`) is the same run (hook-audit-gaps,
-    # phase 3 (a)). `command_words` drops every redirect's target, so they are read here.
-    named_in_exempt = any(mentions_build_script_pattern(w) for w in fed_files(line))
+    # phase 3 (a))
+    fed = [redirect.target.value for command in commands for redirect in command.redirects
+           if redirect.target is not None and redirect.operator in REDIRECT_INPUT_FILE_OPS]
+    named_in_exempt = any(mentions_build_script_pattern(word) for word in fed)
     launches = False
-    for words in groups:
-        words = list(words)
-        assignments = []
-        while words and ENV_ASSIGNMENT_RE.match(words[0]):
-            assignments.append(words.pop(0))
-        while words and words[0] in BUILD_SCRIPT_LEAD_KEYWORDS:
-            words.pop(0)
+    for command in commands:
         # GIT_EXTERNAL_DIFF=./run-plans.sh git diff — and a pattern, which the shell git hands
         # the value to expands: GIT_EDITOR='./run-p*.sh' git commit
-        if any(mentions_build_script_pattern(w) for w in assignments):
+        if any(mentions_build_script_pattern(ENV_ASSIGNMENT_FORM % (assignment.name, assignment.value))
+               for assignment in command.env):
             return True
+        words = [word.value for word in command.words]
         if not words:
             continue
         if exempt_from_build_judge(words):
             named_in_exempt = named_in_exempt or any(
-                names_build_script(body_of(w)) or mentions_build_script_pattern(w) for w in words)
+                mentions_build_script_pattern(w) for w in words)
             continue
         # Any command that is neither exempt nor a plain filter may launch what a reader
         # beside it names: the launcher list cannot be complete on this side of a pipe either
@@ -5230,7 +4606,7 @@ def invokes_build_script(command, as_written=False):
         if words[0] not in BUILD_SCRIPT_FILTERS or any(
                 w.startswith(BUILD_SCRIPT_FILTER_EXEC_FLAGS) for w in words[1:]):
             launches = True
-        if any(names_build_script(body_of(w)) for w in words):
+        if any(names_build_script(w) for w in words):
             return True
         if any(pattern_matches_build_script(w) for w in launch_positions(words)):
             return True
@@ -5276,11 +4652,12 @@ def orchestrator_reason(payload):
 # a `&&` / `||` / `;` list — must match one; anything else is denied with the role reason and
 # this list. Every word must be a plain literal: no `$`, backtick, glob, brace, tilde,
 # backslash, process substitution or redirect outside quotes, except `2>&1` and `> /dev/null`.
-# Two expansions are recognised BY THE TOKENIZER, never by a search of the raw line (round 4
-# of the audit's findings, R1): a quoted-delimiter heredoc substitution and the quoted
-# `"$(git branch --show-current)"`, each only where an unquoted `"` starts a fresh word and the
-# closing `)"` ends it, and each standing as one placeholder word, valid only as a commit
-# message / PR title or body and as the pushed branch.
+# The line is read by `simple_line` and by nothing else (design 2026-11-19 §3, rule 1), with
+# the allowlist's narrower conditions applied to what the reader returns. One expansion is in
+# the grammar, read BY THE READER and never by a search of the raw line (round 4 of the
+# audit's findings, R1): the heredoc word, `"$(cat <<'EOF' … EOF⏎)"`, standing as one
+# placeholder word and valid only as a commit message or a PR title or body. A pushed branch
+# is a name written out.
 ORCHESTRATOR_READERS = frozenset([
     "ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "sed", "stat", "du", "jq",
     "diff", "sort", "uniq", "cut", "tr", "date", "pwd", "echo", "printf",
@@ -5322,7 +4699,7 @@ ORCHESTRATOR_GIT_FORBIDDEN_LONG = ("--ext-diff", "--textconv", "--output",
                                    "--open-files-in-pager", "--upload-pack", "--receive-pack",
                                    "--exec", "--run", "--show-signature")
 ORCHESTRATOR_GIT_FORBIDDEN_SHORT = "O"
-ORCHESTRATOR_GIT_SIGNATURE_FORMAT = "%G"
+ORCHESTRATOR_GIT_SIGNATURE_FORMAT = GIT_SIGNATURE_FORMAT
 ORCHESTRATOR_LONG_PREFIX_MIN = 3        # `--x`: the shortest prefix git would accept
 ORCHESTRATOR_REMOTE = "origin"
 # A branch name as push and fetch take it: no refspec (`+`, `:`), no glob, no `..` (R3)
@@ -5355,16 +4732,26 @@ ORCHESTRATOR_MOVE_REASON = (
 # lookup's slug can come from the ledger alone, which reads no record. So the folder's
 # README must be a regular file, no symlink, naming THIS session as an orchestrator
 # (orchestrator_role.names_role), and the record must be the consuming repo's stranded one,
-# not agentTooling's shipped one — analysis/roots.py's is_stranded_record, asked through
-# the CLI orchestration-start.sh asks (`roots.py stranded <slug>`, exit 0 for stranded),
-# because the hook imports nothing from analysis/. `-E -s` keeps PYTHON* variables and the
-# user site out of it, and `-B` writes no bytecode. A missing or symlinked classifier, a
-# non-zero exit, a timeout or any failure means no approval.
+# not agentTooling's shipped one. That is decided HERE, from the record's fences
+# (`orchestrator_record_is_stranded`; self/features/hook-editable-inputs/, item 2), and no
+# longer by running the vendored analysis/roots.py: that file is an ordinary tracked file an
+# agent can edit, and a classifier edited to answer "stranded" approved the move of any
+# record. The rule is roots.legacy_record_claim's "stranded", read through the same two shared
+# functions (self/features/orchestration-classifier-gaps/): the union of every fence's
+# `features[].repo`, each fence found by both readings (orchestrator_role.record_repo_keys,
+# None when any fence fails to parse as a record), each name normalized by
+# shared_rules.record_repo_key (last path segment, `.git` dropped, whitespace stripped,
+# case-folded), must list the consuming repo and not agentTooling; and the consuming repo's
+# name, read as capture_planning.repo_identity reads it (the origin url, else the directory's
+# name) and normalized the same way, must not be agentTooling's. The classifier file must still be there, a
+# regular file and no symlink, as it had to be when it was run: a checkout the hook refused
+# before is refused still. Any read that fails approves nothing.
 ORCHESTRATOR_MOVE_CLASSIFIER = ("analysis", "roots.py")
-ORCHESTRATOR_MOVE_CLASSIFIER_ARGV = "stranded"
-ORCHESTRATOR_MOVE_PYTHON_FLAGS = ("-B", "-E", "-s")
-ORCHESTRATOR_MOVE_STRANDED_RC = 0
-ORCHESTRATOR_MOVE_CLASSIFIER_TIMEOUT_SECONDS = 15
+# roots.SELF_CORPUS_IDENTITY's display name (capture_planning.repo_display_name of it), which
+# self/tests/hook-editable-inputs.sh holds equal to the hook's
+ORCHESTRATOR_TOOLING_REPO = "agentTooling"
+ORCHESTRATOR_RECORD_MAX_BYTES = 1 << 20
+GIT_PROBE_ORIGIN_URL = ("remote", "get-url", OWN_PUSH_REMOTE)
 # gh
 ORCHESTRATOR_GH_PR_READ = frozenset(["view", "list", "checks"])
 ORCHESTRATOR_GH_FORBIDDEN_LONG = ("--web", "--watch", "--repo")
@@ -5398,18 +4785,22 @@ ORCHESTRATOR_MANIFEST_ONE_OPERAND = frozenset(["get", "set-window-to"])
 ORCHESTRATOR_MANIFEST_PAIRS = frozenset(["add-feature", "set-feature"])
 # capture_planning.py in the plain session's exact listing shape (capture_listing_shape)
 ORCHESTRATOR_CAPTURE = "analysis/capture_planning.py"
-# The line, read
-ORCHESTRATOR_MAX_LINE_CHARS = 20000     # past this the line is refused unread (R1)
-ORCHESTRATOR_HARMLESS_REDIRECT_RE = re.compile(r"(?<!\S)(?:2>&1|>\s*/dev/null)(?!\S)")
-ORCHESTRATOR_BRANCH_SUBSTITUTION = "\"$(git branch --show-current)\""
-ORCHESTRATOR_WORD_END = " \t|;&"
+# The line, read through the simple line (`orchestrator_read`). The cap is the reader's own:
+# past it the line is refused unread (R1), and with no reader every line is
+ORCHESTRATOR_MAX_LINE_CHARS = simple_line.MAX_LINE_CHARS if simple_line is not None else 0
+ORCHESTRATOR_BLANKS = " \t"
+# The two redirects the allowlist takes: `2>&1` (the reader's own operator) and an output to
+# `/dev/null`, written with no quote
+ORCHESTRATOR_DISCARD_OPERATOR = ">"
+ORCHESTRATOR_DISCARD_TARGET = "/dev/null"
+# How the heredoc word ends: the `)"` directly under the delimiter's line, nothing between,
+# and the line ends there (`orchestrator_read` holds the word's `end` to the line's length)
+ORCHESTRATOR_HEREDOC_END = "\n)\""
+# One heredoc word a line, as the allowlist read before it read through the reader: a PR's
+# title and body both written as heredocs was refused, and stays refused
+ORCHESTRATOR_MAX_HEREDOC_WORDS = 1
 ORCHESTRATOR_PLACEHOLDER = "__orchestrator_%s_%s__"
 ORCHESTRATOR_TOKEN_BYTES = 8
-ORCHESTRATOR_UNQUOTED_FORBIDDEN = frozenset("$`*?[]{}\\<>()&#")
-# Unquoted only at a word's start: tilde expansion, `!` negation; and an assignment word
-# (`NAME=…`, a GIT_* prefix included) standing first in a command
-ORCHESTRATOR_WORD_START_FORBIDDEN = frozenset("~!")
-ORCHESTRATOR_QUOTED_FORBIDDEN = frozenset("$`\\")
 ORCHESTRATOR_ALLOWLIST_TEXT = (
     "an orchestrator session runs only: readers (ls, cat, head, tail, wc, grep, rg, find, "
     "sed -n '<N>p', stat, du, jq, diff, sort, uniq, cut, tr, date, pwd, echo, printf) over "
@@ -5429,93 +4820,73 @@ ORCHESTRATOR_ALLOWLIST_TEXT = (
     "session's id, so it has the Read, Grep and Edit tools but this same Bash list")
 
 
-def orchestrator_words(line, token):
-    """(commands, heredocs, branch) for the line, or None when some word is not a plain
-    literal. Each command is a list of words; `heredocs` the placeholder words standing for
-    quoted-delimiter heredoc substitutions, `branch` the one standing for
-    `"$(git branch --show-current)"` — still read as a pushed branch here, but not the push
-    the allowlist's text or the docs name: the push rules judge the words, so in the cloud
-    that spelling is refused as a push of another ref, and the documented push is `git push
-    -u origin <branch>` with the name written out. Single quotes are literal; double quotes
-    may hold no
-    `$`, backtick or backslash; outside quotes a word holds none of
-    ORCHESTRATOR_UNQUOTED_FORBIDDEN; separators split commands; a newline outside a quote or
-    an expansion is refused. An expansion is recognised only where an unquoted `"` begins a
-    fresh word and its closing `)"` is followed by the end, a blank or a separator (R1)."""
-    commands, words, word, i = [], [], None, 0
-    heredocs, branch = set(), ORCHESTRATOR_PLACEHOLDER % (token, "branch")
+def orchestrator_quotes_a_backslash(raw):
+    """True when a double-quoted piece of the word as written holds a backslash. The grammar
+    takes POSIX's escapes there; the allowlist takes none."""
+    quote = None
+    for ch in raw:
+        if quote is None:
+            quote = ch if ch in (QUOTE_SINGLE, QUOTE_DOUBLE) else None
+        elif ch == quote:
+            quote = None
+        elif quote == QUOTE_DOUBLE and ch == ESCAPE:
+            return True
+    return False
 
-    def end_word():
-        nonlocal word
-        if word is not None:
-            words.append(word)
-        word = None
 
-    def ends_word(at):
-        return at == len(line) or line[at] in ORCHESTRATOR_WORD_END
+def orchestrator_ends_at_blank(line, end):
+    """True when `end`, an index the reader returned, is the end of the line or stands at a
+    blank: a redirect the allowlist takes is glued to nothing, a separator included."""
+    return end == len(line) or line[end] in ORCHESTRATOR_BLANKS
 
-    while i < len(line):
-        ch = line[i]
-        if ch == '"' and word is None:
-            if line.startswith(ORCHESTRATOR_BRANCH_SUBSTITUTION, i):
-                end = i + len(ORCHESTRATOR_BRANCH_SUBSTITUTION)
-                if not ends_word(end):
-                    return None
-                word, i = branch, end
-                continue
-            expansion = heredoc_argument_at(line, i, strict=True)
-            if expansion:
-                if not ends_word(expansion[1]):
-                    return None
-                word = ORCHESTRATOR_PLACEHOLDER % (token, len(heredocs))
-                heredocs.add(word)
-                i = expansion[1]
-                continue
-        if word in heredocs or word == branch:
-            return None          # an expansion is a whole word: nothing may follow it
-        if ch == "'":
-            close = line.find("'", i + 1)
-            if close < 0:
-                return None
-            word = (word or "") + line[i + 1:close]
-            i = close + 1
-            continue
-        if ch == '"':
-            close = line.find('"', i + 1)
-            if close < 0:
-                return None
-            inner = line[i + 1:close]
-            if any(c in ORCHESTRATOR_QUOTED_FORBIDDEN for c in inner):
-                return None
-            word = (word or "") + inner
-            i = close + 1
-            continue
-        if ch in " \t":
-            end_word()
-            i += 1
-            continue
-        if ch == "\n":
+
+def orchestrator_read(line):
+    """(commands, heredocs) for the line, or None when it is outside the simple line or holds
+    what the allowlist does not take. The line is read by `simple_line` (design 2026-11-19
+    §3, rule 1), and the allowlist's narrower conditions are applied to what the reader
+    returns: no environment prefix, no pattern, no backslash inside double quotes, and no
+    redirect but `2>&1` and an output to an unquoted `/dev/null`, each ending at a blank or
+    at the end of the line (the reader's `Redirect.end`: `ls 2>&1;ls` is refused, `ls 2>&1
+    ; ls` read). Each command is a list of
+    words, the literals bash passes; `heredocs` holds the placeholder words (a random token
+    per call) standing for the heredoc word, which is valid only where the list names one —
+    a commit message, a PR title or body — only with its `)"` directly under the
+    delimiter's line, only as the last thing on the line (the reader's `Word.end`: no blank,
+    redirect, separator or word after it), and only once on a line
+    (ORCHESTRATOR_MAX_HEREDOC_WORDS)."""
+    read = read_line(line)
+    if not read:
+        return None
+    token = secrets.token_hex(ORCHESTRATOR_TOKEN_BYTES)
+    commands, heredocs = [], set()
+    for command in read:
+        if command.env or not command.words:
             return None
-        two = line[i:i + 2]
-        if two in ("&&", "||") or ch in "|;":
-            end_word()
-            if not words:
+        for redirect in command.redirects:
+            if not orchestrator_ends_at_blank(line, redirect.end):
                 return None
-            commands.append(words)
-            words = []
-            i += 2 if two in ("&&", "||") else 1
-            continue
-        if ch in ORCHESTRATOR_UNQUOTED_FORBIDDEN or \
-                (word is None and ch in ORCHESTRATOR_WORD_START_FORBIDDEN):
-            return None
-        word = (word or "") + ch
-        i += 1
-    end_word()
-    if words:
+            if redirect.operator == simple_line.DUPLICATE_STDERR:
+                continue
+            if redirect.operator != ORCHESTRATOR_DISCARD_OPERATOR or \
+                    redirect.target.raw != ORCHESTRATOR_DISCARD_TARGET:
+                return None
+        words = []
+        for word in command.words:
+            if word.wild:
+                return None
+            if word.heredoc:
+                if not word.raw.endswith(ORCHESTRATOR_HEREDOC_END) or word.end != len(line):
+                    return None
+                words.append(ORCHESTRATOR_PLACEHOLDER % (token, len(heredocs)))
+                heredocs.add(words[-1])
+            elif orchestrator_quotes_a_backslash(word.raw):
+                return None
+            else:
+                words.append(word.value)
         commands.append(words)
-    elif commands:
-        return None              # a trailing separator
-    return commands, heredocs, branch
+    if len(heredocs) > ORCHESTRATOR_MAX_HEREDOC_WORDS:
+        return None
+    return commands, heredocs
 
 
 def orchestrator_option_hits(words, forbidden_long, forbidden_short):
@@ -5603,18 +4974,45 @@ def orchestrator_date_reads_only(args):
     return True
 
 
-def orchestrator_branch_word(word, branch):
-    """A pushable or fetchable branch: the branch substitution, or a plain branch name (R3)."""
-    return word == branch or (bool(ORCHESTRATOR_BRANCH_RE.match(word))
-                              and ORCHESTRATOR_BRANCH_FORBIDDEN not in word)
+def orchestrator_branch_word(word):
+    """A pushable or fetchable branch: a plain branch name, written out (R3)."""
+    return bool(ORCHESTRATOR_BRANCH_RE.match(word)) and ORCHESTRATOR_BRANCH_FORBIDDEN not in word
+
+
+def orchestrator_record_is_stranded(readme, consumer):
+    """True when the record at `readme` is the consuming repo's own, stranded at the old
+    vendored place: the rule above ORCHESTRATOR_MOVE_CLASSIFIER, decided from the file's
+    fences (`orchestrator_role.record_repo_keys`, every fence, both readings) and the consuming
+    repo's name (`shared_rules.record_repo_key`, as every listed repo is normalized), with
+    nothing run but one `git remote get-url`. Anything that cannot be read is False."""
+    if shared_rules is None:
+        return False
+    try:
+        with open(readme, encoding="utf-8") as handle:
+            text = handle.read(ORCHESTRATOR_RECORD_MAX_BYTES + 1)
+    except (OSError, UnicodeDecodeError):
+        return False
+    if len(text) > ORCHESTRATOR_RECORD_MAX_BYTES:
+        return False
+    repos = orchestrator_role.record_repo_keys(text)
+    if repos is None:
+        return False
+    url = git_probe(consumer, *GIT_PROBE_ORIGIN_URL)
+    identity = url[0].strip() if url and url[0].strip() else os.path.basename(consumer)
+    home = shared_rules.record_repo_key(identity)
+    tooling = shared_rules.record_repo_key(ORCHESTRATOR_TOOLING_REPO)
+    if not home or home == tooling:
+        return False
+    return home in repos and tooling not in repos
 
 
 def orchestrator_stranded_own_record(legacy, slug, session, tooling, consumer):
     """True when the vendored record folder `legacy` (`<tooling>/self/orchestrations/<slug>`,
     already checked to be a real directory) holds a README that is a regular file, no symlink,
-    naming `session` as an orchestrator, and the consuming repo's stranded record by
-    analysis/roots.py's classifier (ORCHESTRATOR_MOVE_CLASSIFIER). Anything else, a failure
-    included, is False."""
+    naming `session` as an orchestrator, and the consuming repo's stranded record
+    (`orchestrator_record_is_stranded`, decided in this process). The classifier file
+    (ORCHESTRATOR_MOVE_CLASSIFIER) must be a regular file and no symlink, though it is no
+    longer run. Anything else, a failure included, is False."""
     if not isinstance(session, str) or not session:
         return False
     readme = os.path.join(legacy, orchestrator_role.RECORD_NAME)
@@ -5622,16 +5020,9 @@ def orchestrator_stranded_own_record(legacy, slug, session, tooling, consumer):
             not orchestrator_role.names_role(readme, session):
         return False
     classifier = os.path.join(tooling, *ORCHESTRATOR_MOVE_CLASSIFIER)
-    if os.path.islink(classifier) or not os.path.isfile(classifier) or not sys.executable:
+    if os.path.islink(classifier) or not os.path.isfile(classifier):
         return False
-    try:
-        done = subprocess.run((sys.executable,) + ORCHESTRATOR_MOVE_PYTHON_FLAGS +
-                              (classifier, ORCHESTRATOR_MOVE_CLASSIFIER_ARGV, slug),
-                              stdin=subprocess.DEVNULL, capture_output=True, cwd=consumer,
-                              timeout=ORCHESTRATOR_MOVE_CLASSIFIER_TIMEOUT_SECONDS)
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return False
-    return done.returncode == ORCHESTRATOR_MOVE_STRANDED_RC
+    return orchestrator_record_is_stranded(readme, consumer)
 
 
 def orchestrator_record_move(args, cwd, record, session=None):
@@ -5680,28 +5071,30 @@ def orchestrator_moves_own_record(command, cwd, record, session=None):
     """True when the whole line is `git mv` with exactly the operands orchestrator_record_move
     admits, alone or after exactly ORCHESTRATOR_MOVE_MKDIR_LEAD (the remedy
     shared_rules.LEGACY_RECORD_MOVE prints) — the one orchestrator write the hook approves
-    outright. A line past ORCHESTRATOR_MAX_LINE_CHARS is refused unread here too (R1), before
-    any judgment, so no caller can reach the move ahead of the cap (mediaCore's pull audit:
-    main() asks this before orchestrator_command_allowed, whose own check came too late)."""
+    outright. The move is read as the allowlist is (`orchestrator_read`): a redirect is one
+    the reader read, never text inside a quote. A line past ORCHESTRATOR_MAX_LINE_CHARS is
+    refused unread here too (R1), before any judgment, so no caller can reach the move ahead
+    of the cap (mediaCore's pull audit: main() asks this before orchestrator_command_allowed,
+    whose own check came too late)."""
     if len(command) > ORCHESTRATOR_MAX_LINE_CHARS:
         return False
-    line = ORCHESTRATOR_HARMLESS_REDIRECT_RE.sub(" ", command).strip()
+    line = command.lstrip(ORCHESTRATOR_BLANKS)
     if ORCHESTRATOR_MOVE_MKDIR_LEAD and line.startswith(ORCHESTRATOR_MOVE_MKDIR_LEAD):
         line = line[len(ORCHESTRATOR_MOVE_MKDIR_LEAD):]
-    read = orchestrator_words(line, secrets.token_hex(ORCHESTRATOR_TOKEN_BYTES))
-    if not read or len(read[0]) != 1:
+    read = orchestrator_read(line)
+    if not read or read[1] or len(read[0]) != 1:
         return False
     words = read[0][0]
     return words[:2] == ["git", ORCHESTRATOR_MOVE_SUB] and \
         orchestrator_record_move(words[2:], cwd, record, session)
 
 
-def orchestrator_git_allowed(words, heredocs, branch, cwd, record=None, session=None):
+def orchestrator_git_allowed(words, heredocs, cwd, record=None, session=None):
     rest = words[1:]
     if not rest:
         return False
     sub, args = rest[0], rest[1:]
-    if any(w in heredocs or w == branch for w in args) and sub not in ("commit", "push"):
+    if any(w in heredocs for w in args) and sub != "commit":
         return False
     if orchestrator_option_hits(args, ORCHESTRATOR_GIT_FORBIDDEN_LONG, ORCHESTRATOR_GIT_FORBIDDEN_SHORT):
         return False
@@ -5713,7 +5106,7 @@ def orchestrator_git_allowed(words, heredocs, branch, cwd, record=None, session=
         return args == ORCHESTRATOR_GIT_EXACT[sub]
     if sub == "fetch":
         return (len(args) == 2 and args[0] == ORCHESTRATOR_REMOTE
-                and args[1] != branch and orchestrator_branch_word(args[1], branch))
+                and orchestrator_branch_word(args[1]))
     if sub == "add":
         # Each argument an existing regular file, named plainly (lifecycle round 2's audit,
         # A1): pathspec magic (`:/sub`), a glob (`'s*'`, quoted or not) or a directory could
@@ -5731,16 +5124,16 @@ def orchestrator_git_allowed(words, heredocs, branch, cwd, record=None, session=
         # is the allowlist denial, as on the base (own-push-transport-keys, orchestrator addendum)
         return False
     if sub == "commit":
-        return len(args) == 2 and args[0] == "-m" and args[1] != branch
+        return len(args) == 2 and args[0] == "-m"
     if sub == "push":
         return (len(args) == 3 and args[:2] == ["-u", ORCHESTRATOR_REMOTE]
-                and args[2] not in heredocs and orchestrator_branch_word(args[2], branch))
+                and orchestrator_branch_word(args[2]))
     return False
 
 
-def orchestrator_gh_allowed(words, heredocs, branch):
+def orchestrator_gh_allowed(words, heredocs):
     rest = words[1:]
-    if len(rest) < 2 or rest[0] != "pr" or branch in rest:
+    if len(rest) < 2 or rest[0] != "pr":
         return False
     action, args = rest[1], rest[2:]
     if action in ORCHESTRATOR_GH_PR_READ:
@@ -5803,35 +5196,30 @@ def orchestrator_tool_allowed(words, cwd):
 
 def orchestrator_command_allowed(command, cwd=None, record=None, session=None):
     """True when every command on the line is one of the orchestrator's shapes (the table
-    above), read by orchestrator_words with a per-call random token for its placeholders.
-    `record` is the session's own record, the one path a `git mv` may name, and `session` the
-    id that record must name; the move's line (orchestrator_moves_own_record) is admitted
-    whole, its `mkdir -p` lead included — no other `mkdir` is on the list."""
+    above), read by `orchestrator_read`. `record` is the session's own record, the one path a
+    `git mv` may name, and `session` the id that record must name; the move's line
+    (orchestrator_moves_own_record) is admitted whole, its `mkdir -p` lead included — no other
+    `mkdir` is on the list."""
     if len(command) > ORCHESTRATOR_MAX_LINE_CHARS:
         return False
     if orchestrator_moves_own_record(command, cwd, record, session):
         return True
-    line = ORCHESTRATOR_HARMLESS_REDIRECT_RE.sub(" ", command)
-    read = orchestrator_words(line, secrets.token_hex(ORCHESTRATOR_TOKEN_BYTES))
-    if not read or not read[0]:
+    read = orchestrator_read(command)
+    if not read:
         return False
-    commands, heredocs, branch = read
+    commands, heredocs = read
     for words in commands:
         program = words[0]
-        if ENV_ASSIGNMENT_RE.match(program):
-            return False
         if program in ORCHESTRATOR_READERS:
-            if any(w in heredocs or w == branch for w in words) or \
-                    not orchestrator_reader_allowed(words):
+            if any(w in heredocs for w in words) or not orchestrator_reader_allowed(words):
                 return False
         elif program == "git":
-            if not orchestrator_git_allowed(words, heredocs, branch, cwd, record, session):
+            if not orchestrator_git_allowed(words, heredocs, cwd, record, session):
                 return False
         elif program == "gh":
-            if not orchestrator_gh_allowed(words, heredocs, branch):
+            if not orchestrator_gh_allowed(words, heredocs):
                 return False
-        elif any(w in heredocs or w == branch for w in words) or \
-                not orchestrator_tool_allowed(words, cwd):
+        elif any(w in heredocs for w in words) or not orchestrator_tool_allowed(words, cwd):
             return False
     return True
 
@@ -5845,33 +5233,278 @@ def orchestrator_allowlist_reason(record):
     return "allow-repo-commands: %s — and %s." % (role, ORCHESTRATOR_ALLOWLIST_TEXT)
 
 
-def unreadable_ledger_refuses(command):
-    """True when the RAW command holds any of UNREADABLE_LEDGER_MARKERS — read before any
-    rewrite, so no heredoc placeholder, ANSI-C or extglob substitution can hide one, and again
-    with every line continuation deleted, so none splits one (`$\\⏎(`, `<\\⏎<`). Each of
-    rounds 12 and 13 met a finer build-script reading with a new spelling; on a checkout whose
-    ledger cannot be read, such a line is refused outright instead."""
-    return any(marker in text for marker in UNREADABLE_LEDGER_MARKERS
-               for text in (command, command.replace(LINE_CONTINUATION, "")))
+def unreadable_ledger_refuses(command, commands):
+    """True when the line is outside the grammar (`commands` is None: design 2026-11-19 §3,
+    rule 4), or its RAW text holds any of UNREADABLE_LEDGER_MARKERS — which keeps refusing
+    the one such shape the grammar holds, the heredoc word. On a checkout whose ledger
+    cannot be read no line is read for a build script unless it is read exactly: each of
+    rounds 12 and 13 of orchestration-record-fixes met a finer reading with a new spelling."""
+    return commands is None or any(marker in command for marker in UNREADABLE_LEDGER_MARKERS)
 
 
-def build_script_denial(command, payload):
-    """The orchestrator-role reason for a command that runs a build script, else None. Since
-    the allowlist (round 3) an orchestrator never reaches this: main() calls it only for a
-    checkout whose role cannot be read (LEDGER_UNREADABLE), where every session is refused
-    building and nothing else — the name-matching reading below is that deny. A reading that
-    FAILS is a run for a session with a record (security audit round 2, N4: the caller
-    treats an exception as no deny, so the failure must be decided here). A raw command
-    holding a substitution, a heredoc or a quoting/expansion form is refused before any
-    reading (`unreadable_ledger_refuses`): finer readings on this path are out of scope by
-    design (self/features/orchestration-record-fixes/NOTES.md, rounds 12-13)."""
-    if unreadable_ledger_refuses(command):
+def build_script_denial(command, payload, commands):
+    """The deny for a checkout whose role cannot be read (LEDGER_UNREADABLE), where every
+    session is refused building and nothing else, else None. Since the allowlist (round 3)
+    an orchestrator never reaches this. A line outside the grammar, or one holding a
+    substitution or a heredoc, is refused outright (`unreadable_ledger_refuses`); a line in
+    it is read for a build script on the reader's commands, and a reading that FAILS is a
+    run (security audit round 2, N4: the caller treats an exception as no deny, so the
+    failure must be decided here)."""
+    if unreadable_ledger_refuses(command, commands):
         return UNREADABLE_LEDGER_REASON
     try:
-        runs = invokes_build_script(command)
+        runs = invokes_build_script(commands)
     except Exception:
         runs = True
     return orchestrator_reason(payload) if runs else None
+
+
+# ── Editable inputs (self/features/hook-editable-inputs/, items 1 to 3) ────────────────
+# Files something decides on and an agent can change: a feature's `rulings.md`, which the
+# close trusts (LIFECYCLE.md rule 6); the files this hook runs or imports — everything
+# under its own hooks/ directory, bytecode and a planted sibling module included, and the
+# vendored analysis/roots.py; and a git directory's `config`, `config.worktree` and
+# `hooks/`, which every approved git command reads or runs. The Edit and Write tools are
+# asked or denied on each by the settings' rules (wire-settings.py). A Bash line is not: a
+# `cp` over one is a prompt the `acceptEdits` mode answers by itself. So a line that NAMES
+# one and is not approved — it is no read the allowlist takes — is never left to the mode:
+# the hook answers `ask`, which no mode approves for the human, and `deny` under a headless
+# runner, where nobody can answer.
+#
+# The answer only tightens (security audit round 1, B1). It stands where the hook would
+# have printed nothing: for a line read and not vouched for, and for a line the rewrite deny
+# has been spent on (OPAQUE_REWRITE_ATTEMPTS), where an attended session is asked anyway and
+# a headless one would be left to the runner. A line the hook sends back for a rewrite is
+# still sent back, with the rewrite's reason and its count, protected path or not: a path
+# added to a line must never buy a prompt in place of a deny. So the answer does not decay
+# into silence, and the count is kept exactly as it is for a line that names nothing.
+#
+# "Names" is: a word of the line, a redirect's target, or a piece of either (an attached
+# value, `of=<path>`, `--target-directory=<path>`, `-t<path>`, `host:<path>`, and each
+# blank-separated piece of a quoted string, which is how `bash -c '<line>'` carries one)
+# that, read from where the command runs — the payload's cwd, and for a git command's words
+# the directory its `-C` options leave it in (`git -C <feature dir> restore rulings.md`;
+# a redirect's target is the shell's, read from the cwd) — IS such a file or the directory
+# that holds one — as
+# written, with `.`, `..` and doubled slashes folded, through symlinks, in any letter case
+# (a case-insensitive filesystem opens `Rulings.md` as the same file), or as any existing
+# path a `*`, `?` or `[…]` pattern in it matches. Outside the grammar the pieces are cut
+# from the raw text with its quotes and backslashes deleted and its brace groups expanded,
+# and a path written out is found the same way; one built at run time is not (README.md → "The contract",
+# best-effort).
+#
+# Not named, by position: the program a command runs and the script an interpreter is
+# handed (running a hook module writes nothing to it); every word of `git add` and `git
+# commit`, which record a change and make none in the tree; the heredoc word, which is a
+# message; a `gh` argument holding a blank, which is a title or a body; a `cd`'s directory;
+# and the value of one of git's own location options (`-C`, `--git-dir`, `--work-tree`).
+# A pattern is matched only where the reader marked the word as holding one (a quoted `*`
+# is a star), and outside the grammar against files alone.
+PROTECTED_RULINGS_NAME = "rulings.md"
+PROTECTED_FEATURES_DIRS = (CONSUMER_FEATURES_DIR, SELF_FEATURES_DIR)
+PROTECTED_GIT_DIR_FILES = ("config", "config.worktree")
+PROTECTED_GIT_DIR_FOLDERS = ("hooks",)
+PROTECTED_HOOK_SUFFIXES = (".py", ".pyc", ".sh")
+PROTECTED_WHAT_RULINGS = "a feature's rulings, which the close trusts"
+PROTECTED_WHAT_HOOK = "a file the permission hook runs or imports"
+PROTECTED_WHAT_GIT = "a git directory's config or hooks, which every approved git command reads"
+# A pattern in the grammar that matches more paths than PROTECTED_MAX_MATCHES is not read
+# to its end, and is not vouched for: `sed -i … <features>/*/*` reaches every rulings.md
+PROTECTED_WHAT_PATTERN = ("a pattern matching more paths than the hook reads, which may "
+                          "reach a file it decides on")
+PROTECTED_FEATURES_ALTERNATION = "|".join(re.escape(d) for d in PROTECTED_FEATURES_DIRS)
+PROTECTED_GIT_FILES_ALTERNATION = "|".join(re.escape(n) for n in PROTECTED_GIT_DIR_FILES)
+PROTECTED_GIT_FOLDERS_ALTERNATION = "|".join(re.escape(n) for n in PROTECTED_GIT_DIR_FOLDERS)
+# Suffix tests over a path with `/` separators, case-folded. The file itself ...
+PROTECTED_FILE_RES = (
+    (re.compile(r"(?:^|/)(?:%s)/[^/]+/%s$" % (PROTECTED_FEATURES_ALTERNATION,
+                                               re.escape(PROTECTED_RULINGS_NAME))),
+     PROTECTED_WHAT_RULINGS),
+    (re.compile(r"(?:^|/)%s/(?:.+/)?(?:%s|(?:%s)/.+)$" % (
+        re.escape(GIT_DIR_ENTRY), PROTECTED_GIT_FILES_ALTERNATION,
+        PROTECTED_GIT_FOLDERS_ALTERNATION)), PROTECTED_WHAT_GIT),
+)
+# ... and the directory that directly holds one, which a copy or a move writes it through
+PROTECTED_DIRECTORY_RES = (
+    (re.compile(r"(?:^|/)(?:%s)/[^/]+$" % PROTECTED_FEATURES_ALTERNATION), PROTECTED_WHAT_RULINGS),
+    (re.compile(r"(?:^|/)%s(?:/(?:.+/)?(?:%s))?$" % (
+        re.escape(GIT_DIR_ENTRY), PROTECTED_GIT_FOLDERS_ALTERNATION)), PROTECTED_WHAT_GIT),
+)
+# Outside the grammar a path's front may be a variable, so the hook's files are also found
+# by their tail: `<anything>/hooks/<name>.py|.pyc|.sh` and `<anything>/analysis/roots.py`
+PROTECTED_LOOSE_RES = (
+    (re.compile(r"(?:^|/)%s/(?:.+/)?[^/]+(?:%s)$" % (
+        re.escape(os.path.basename(os.path.dirname(os.path.realpath(__file__)))),
+        "|".join(re.escape(x) for x in PROTECTED_HOOK_SUFFIXES))), PROTECTED_WHAT_HOOK),
+    (re.compile(r"(?:^|/)%s$" % re.escape("/".join(ORCHESTRATOR_MOVE_CLASSIFIER))),
+     PROTECTED_WHAT_HOOK),
+)
+# What cuts a word, or the raw text, into pieces
+PROTECTED_PIECE_SPLIT_RE = re.compile(r"[\s;|&<>()=:,{}$`!]+")
+PROTECTED_RAW_DROPPED_CHARS = str.maketrans("", "", "\"'\\")
+PROTECTED_PATTERN_CHARS = frozenset("*?[")
+PROTECTED_MAX_PIECES = 2048
+PROTECTED_MAX_MATCHES = 256
+PROTECTED_SHORT_FLAG_VALUE_AT = 2          # `-t<path>`: the value starts past the letter
+PROTECTED_GIT_RECORDING_SUBCOMMANDS = frozenset(["add", "commit"])
+PROTECTED_PROSE_PROGRAMS = frozenset(["gh"])
+PROTECTED_REASON_TEMPLATE = (
+    "allow-repo-commands: this line names %(path)s — %(what)s — and is not an approved read "
+    "of it. The hook, the close or git decides on that file, and a write to it through the "
+    "shell is checked by no Edit rule, so the line is never left to the permission mode: "
+    "%(tail)s A read (cat, grep, git diff) on its own line is approved, and `git add` and "
+    "`git commit` of the file are not this rule's (hooks/README.md § The contract, G8).")
+PROTECTED_ASK_TAIL = "it is the human's to approve, whatever the mode."
+PROTECTED_HEADLESS_TAIL = ("under a headless runner nobody can answer, so it is refused. "
+                           "Leave the file as it is and report why it needed changing.")
+
+
+def protected_what(path, loose=False, directories=True):
+    """What `path` is when it is an editable input (a PROTECTED_WHAT_* text), else None.
+    `path` is absolute or relative, already normalised; it is compared case-folded. With
+    `directories` the directory that holds one counts too. The hook's own directory and the
+    vendored classifier are matched as real paths, and by their tail alone when `loose`."""
+    folded = path.replace(os.sep, "/").casefold()
+    patterns = PROTECTED_FILE_RES + (PROTECTED_DIRECTORY_RES if directories else ()) \
+        + (PROTECTED_LOOSE_RES if loose else ())
+    for pattern, what in patterns:
+        if pattern.search(folded):
+            return what
+    if os.path.isabs(path):
+        hooks = os.path.dirname(os.path.realpath(__file__))
+        classifier = os.path.join(os.path.dirname(hooks), *ORCHESTRATOR_MOVE_CLASSIFIER)
+        hooks, classifier = (one.replace(os.sep, "/").casefold() for one in (hooks, classifier))
+        if folded == classifier or folded.startswith(hooks + "/") or (directories and folded == hooks):
+            return PROTECTED_WHAT_HOOK
+    return None
+
+
+def protected_piece(piece, base, loose=False, pattern=False):
+    """`(piece, what)` when `piece` names an editable input from the directory `base` (None
+    when there is none to read a relative path from), else None. With `pattern`, every
+    existing path the piece matches as a shell pattern is read too; a line outside the
+    grammar (`loose`) has its patterns matched against files alone, since a bare `*` there
+    is more often a loop's than a copy's."""
+    if not piece or "\0" in piece:
+        return None
+    candidates = [(os.path.normpath(piece), True)]
+    if base:
+        joined = os.path.normpath(os.path.join(base, piece))
+        candidates += [(joined, True), (os.path.realpath(joined), True)]
+        if pattern and PROTECTED_PATTERN_CHARS.intersection(piece):
+            matched = 0
+            for match in glob.iglob(os.path.join(glob.escape(base), piece)):
+                matched += 1
+                if matched > PROTECTED_MAX_MATCHES:
+                    if loose:
+                        break       # a raw-text search is best-effort; the rest is not read
+                    return piece, PROTECTED_WHAT_PATTERN
+                candidates += [(os.path.normpath(match), not loose),
+                               (os.path.realpath(match), not loose)]
+    for candidate, directories in candidates:
+        what = protected_what(candidate, loose, directories)
+        if what:
+            return piece, what
+    return None
+
+
+def protected_pieces(text):
+    """A word, and each piece of it the shell or a program could read as a path of its own."""
+    pieces = [text] + [piece for piece in PROTECTED_PIECE_SPLIT_RE.split(text) if piece != text]
+    for piece in list(pieces):
+        if piece.startswith(FLAG_PREFIX) and not piece.startswith(LONG_FLAG_PREFIX):
+            pieces.append(piece[PROTECTED_SHORT_FLAG_VALUE_AT:])
+    return pieces
+
+
+def protected_git_location(location, value):
+    """Where a git command runs after one more `-C <value>`, from `location` (None when
+    there is no directory to read from): git joins each value onto the last, as
+    `read_location_options` reads them for an approval. A value bash would expand is not
+    followed: the git table denies every git line whose location is a pattern
+    (`git_denial`), before this rule is reached."""
+    if location is None:
+        return value if os.path.isabs(value) else None
+    return os.path.join(location, value)
+
+
+def protected_command_texts(command, base):
+    """`[(text, pattern, base)]`: the words of one of the reader's commands that can name a
+    file to write — every redirect target, and every word but the ones the table above
+    PROTECTED_RULINGS_NAME leaves out by position, a `cd`'s directory and the value of one
+    of git's own location options (`-C <dir>`, `--git-dir=<dir>`: where git runs, not what
+    it writes) among them. `pattern` is True for a word the reader marked as holding an
+    unquoted `*` or `?`. The third member is the directory a relative text is read from:
+    `base` (the payload's cwd) for a redirect's target and any command's words, and for a
+    git command's words the directory its `-C` options leave it in."""
+    values = [word.value for word in command.words]
+    texts = [(redirect.target.value, bool(redirect.target.wild), base)
+             for redirect in command.redirects if redirect.target is not None]
+    location = base
+    if not values:
+        return texts
+    program = command_name(values[0])
+    if program in CHDIR_PROGRAMS:
+        return texts
+    if program == GIT_PROGRAM and values[1:2] and values[1] in PROTECTED_GIT_RECORDING_SUBCOMMANDS:
+        return texts
+    skipped = {0}
+    if program == GIT_PROGRAM:
+        index = 1
+        while index < len(values) and values[index].startswith(FLAG_PREFIX):
+            name, separator, _ = values[index].partition(FLAG_VALUE_SEP)
+            if name in GIT_GLOBAL_LOCATION_OPTIONS:
+                skipped.add(index)
+                if not separator:
+                    skipped.add(index + 1)
+                    if name == GIT_LOCATION_FLAG and index + 1 < len(values):
+                        location = protected_git_location(location, values[index + 1])
+            index += 1 if separator or name not in GIT_GLOBAL_VALUE_FLAGS else 2
+    if program in INTERPRETER_CODE_LETTER and not interpreter_takes_code(program, values[1:]):
+        script = next((index for index, value in enumerate(values[1:], 1)
+                       if not value.startswith(FLAG_PREFIX)), None)
+        if script is not None:
+            skipped.add(script)
+    for index, word in enumerate(command.words):
+        if index in skipped or word.heredoc:
+            continue
+        if program in PROTECTED_PROSE_PROGRAMS and any(ch.isspace() for ch in word.value):
+            continue
+        texts.append((word.value, bool(word.wild), location))
+    return texts
+
+
+def names_protected_path(command, commands, cwd, root):
+    """`(piece, what)` for the first editable input the line names, else None. `commands` is
+    the reader's reading of `command`, or None for a line outside the grammar, which is then
+    cut from its raw text. Past PROTECTED_MAX_PIECES the rest of the line is not looked at."""
+    base = cwd if isinstance(cwd, str) and os.path.isabs(cwd) else root
+    if commands is None:
+        raw = command.replace(LINE_CONTINUATION, "").translate(PROTECTED_RAW_DROPPED_CHARS)
+        texts, loose = [], True
+        for word in raw.split():
+            # a brace group is expanded as bash would (`rulings.{md,bak}`), where it can be
+            texts += [(text, True, base) for text in (expand_braces(word) or []) + [word]]
+    else:
+        texts, loose = [text for one in commands
+                        for text in protected_command_texts(one, base)], False
+    seen = 0
+    for text, pattern, where in texts:
+        for piece in protected_pieces(text):
+            seen += 1
+            if seen > PROTECTED_MAX_PIECES:
+                return None
+            found = protected_piece(piece, where, loose, pattern)
+            if found:
+                return found
+    return None
+
+
+def protected_reason(found, headless):
+    piece, what = found
+    return PROTECTED_REASON_TEMPLATE % {
+        "path": piece, "what": what,
+        "tail": PROTECTED_HEADLESS_TAIL if headless else PROTECTED_ASK_TAIL}
 
 
 def judge_agent(payload):
@@ -5939,7 +5572,7 @@ def main():
 
     state = state_path(payload.get(SESSION_FIELD), payload.get(AGENT_FIELD))
 
-    # The three shape denies go first. None of them needs a root or a cwd — each shape is
+    # The shape denies go first. None of them needs a root or a cwd — each shape is
     # wrong wherever it runs — and each names a mechanical fix for a command this
     # analysis CAN read, so a specific reason beats the general one below. A command that
     # gets one of them is a command the model spelled readably, which is what the
@@ -5959,7 +5592,7 @@ def main():
         try:
             cwd_text = cwd if isinstance(cwd, str) else None
             # The one write approved outright: the move of its own stranded record, judged
-            # once here (its classifier is a subprocess); any other line goes to the allowlist
+            # here from the record itself; any other line goes to the allowlist
             moves = orchestrator_moves_own_record(command, cwd_text, record, session)
             allowed = moves or orchestrator_command_allowed(command, cwd_text, record, session)
         except Exception:  # a line the allowlist cannot read is not on it
@@ -5968,7 +5601,12 @@ def main():
             clear_attempts(state)
             emit(DECISION_DENY, orchestrator_allowlist_reason(record))
             return
-        if moves:
+        # Bash is asked before this ALLOW too (design 2026-11-19 §2): a line it does not
+        # parse is approved by nothing, and goes on to the judges below like any other
+        # ... and the move is a git command like any other the hook approves: it runs against
+        # a config whose every key the allowlist names, the push's stricter set
+        # (hook-editable-inputs, item 3), or it is the prompt any write is
+        if moves and not bash_refuses(command) and move_config_allows(cwd_text):
             clear_attempts(state)
             emit(DECISION_ALLOW, ORCHESTRATOR_MOVE_REASON)
             return
@@ -5977,16 +5615,30 @@ def main():
     # ledger or record history cannot be read, where it is the one deny every session gets.
     unreadable = bool(record) and orchestrator_role is not None and \
         record == orchestrator_role.LEDGER_UNREADABLE
-    for judge in (lambda: build_script_denial(command, payload) if unreadable else None,
-                  lambda: DENY_REASON if chains_chdir(command) else None,
-                  lambda: git_denial(command, cwd),
-                  lambda: ASSIGN_DENY_REASON if uses_own_assignment(command) else None):
+    # The deny side reads through the simple line and takes no reading of its own (design
+    # 2026-11-19 §3). In the grammar the shape denies are exact: the chained cd and the git
+    # table judge the reader's commands, the words bash runs. Outside it nothing is read, and
+    # a line that names git is denied whole.
+    commands = read_line(command)
+    for judge in (lambda: build_script_denial(command, payload, commands) if unreadable else None,
+                  lambda: DENY_REASON if commands and chains_chdir(commands) else None,
+                  lambda: git_denial(commands, cwd) if commands else None):
         try:
             reason = judge()
         except Exception:  # an analysis failure is never a deny
             reason = None
         if reason:
             clear_attempts(state)
+            emit(DECISION_DENY, reason)
+            return
+    if commands is None:
+        # Rule 3. This deny does not decay and is no attempt at a rewrite the count is
+        # keeping: the session's count is neither added to nor cleared.
+        try:
+            reason = outside_grammar_git_reason(command)
+        except Exception:  # an analysis failure is never a deny
+            reason = None
+        if reason:
             emit(DECISION_DENY, reason)
             return
 
@@ -6003,18 +5655,33 @@ def main():
         clear_attempts(state)
         emit(DECISION_ALLOW, DECISION_REASON)
         return
+    # Not approved. A line that names a file something decides on (a feature's rulings, the
+    # hook's own files, a git config) is never left to the permission mode: where the hook
+    # would print nothing below, it answers `ask`, or `deny` under a headless runner. It
+    # only tightens: the rewrite deny and its count stand as they are for any other line
+    # (the table above PROTECTED_RULINGS_NAME; security audit round 1, B1)
+    try:
+        named = names_protected_path(command, commands, cwd, root)
+    except Exception:  # an analysis failure is never a deny
+        named = None
+    headless = bool(os.environ.get(HEADLESS_ENV))
     if verdict == VERDICT_ASK:
         # Read, and not vouched for. The hook prints nothing, so the settings' own rules
         # and then the human decide — and the model has just shown it can write a command
         # this analysis reads, so the escalation count goes back to zero.
         clear_attempts(state)
+        if named:
+            emit(DECISION_DENY if headless else DECISION_ASK, protected_reason(named, headless))
         return
 
     attempts = bump_attempts(state) if state else 1
     if attempts <= OPAQUE_REWRITE_ATTEMPTS:
         emit(DECISION_DENY, reason)
         return
-    if os.environ.get(HEADLESS_ENV):
+    if named:
+        emit(DECISION_DENY if headless else DECISION_ASK, protected_reason(named, headless))
+        return
+    if headless:
         # Nobody is at a terminal to answer an `ask`, so fall through and let the
         # runner's own non-interactive policy decide (RUNNER.md).
         return

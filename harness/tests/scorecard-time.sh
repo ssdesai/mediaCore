@@ -85,22 +85,22 @@ cell_row() { grep -E -e "^\\| $FIXTURE \\| $1 \\|" "$SCORECARD_MD" | tail -n 1; 
 echo "=== scorecard-time: the Runs table ==="
 check "the header names Wall to PR, Wall to green and Total" \
   "grep -qF 'Wall to PR | Wall to green | Total |' '$SCORECARD_MD'"
-check "a #1: 30m / 60m / 65m" "runs_row $METHOD_A 1 | grep -qF '$A1_CELLS'"
-check "a #2: 40m / 81m / 91m" "runs_row $METHOD_A 2 | grep -qF '$A2_CELLS'"
-check "a #3 (failed): its own times are still shown" "runs_row $METHOD_A 3 | grep -qF '$A3_CELLS'"
+check "a #1: 30m / 60m / 65m" "runs_row $METHOD_A 1 | grep >/dev/null -F '$A1_CELLS'"
+check "a #2: 40m / 81m / 91m" "runs_row $METHOD_A 2 | grep >/dev/null -F '$A2_CELLS'"
+check "a #3 (failed): its own times are still shown" "runs_row $METHOD_A 3 | grep >/dev/null -F '$A3_CELLS'"
 check "b #1: a missing t_green renders NA in Wall to green and Total" \
-  "runs_row $METHOD_B 1 | grep -qF '$B1_CELLS'"
+  "runs_row $METHOD_B 1 | grep >/dev/null -F '$B1_CELLS'"
 
 echo ""
 echo "=== scorecard-time: the Per cell table ==="
 check "the Per cell header names the two time means" \
   "grep -qF 'Mean wall to PR | Mean total |' '$SCORECARD_MD'"
 check "a: mean wall to PR 35m and mean total 78m, the failed row left out" \
-  "cell_row $METHOD_A | grep -qF '$A_MEAN_CELLS'"
+  "cell_row $METHOD_A | grep >/dev/null -F '$A_MEAN_CELLS'"
 check "a: the failed row would have given 27m, and does not" \
-  "! cell_row $METHOD_A | grep -qF '27m'"
+  "! cell_row $METHOD_A | grep >/dev/null -F '27m'"
 check "b: a mean over a missing instant renders NA, not 0m" \
-  "cell_row $METHOD_B | grep -qF '$B_MEAN_CELLS'"
+  "cell_row $METHOD_B | grep >/dev/null -F '$B_MEAN_CELLS'"
 check "the footnote says failed rows are left out of the time means" \
   "grep -qF '$NOTE_FRAGMENT' '$SCORECARD_MD'"
 

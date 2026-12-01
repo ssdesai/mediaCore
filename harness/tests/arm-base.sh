@@ -138,7 +138,7 @@ check "the header lists the base arms" "grep -qF '$HEADER_BASE_ARMS' '$SC_MD' &&
 check "the runs table labels each base arm" "grep -qF '$LABEL_NEW' '$SC_MD' && grep -qF '$LABEL_OLD' '$SC_MD'"
 for pair in "$ARM_PAIR_A" "$ARM_PAIR_B" "$METHOD_PAIR_OLD" "$METHOD_PAIR_NEW"; do
   check "the line '$pair' shows $WHAT_OPEN and $WHAT_GREEN" \
-    "line_for '$pair' | grep -qF '$WHAT_OPEN' && line_for '$pair' | grep -qF '$WHAT_GREEN'"
+    "line_for '$pair' | grep >/dev/null -F '$WHAT_OPEN' && line_for '$pair' | grep >/dev/null -F '$WHAT_GREEN'"
 done
 check "exactly $EXPECTED_COMPARISONS comparison lines: $EXPECTED_TIES ties, $EXPECTED_OUTSIDES outside the band" \
   "[[ \$(comparison_lines | wc -l) -eq $EXPECTED_COMPARISONS ]] && [[ \$(comparison_lines | grep -cF '$VERDICT_OUTSIDE') -eq $EXPECTED_OUTSIDES ]] && [[ \$(comparison_lines | grep -F '$VERDICT_TIE' | grep -vF '$VERDICT_OUTSIDE' | grep -c .) -eq $EXPECTED_TIES ]] && [[ \$(comparison_lines | grep -oF '$VERDICT_TIE' | wc -l) -eq $(( EXPECTED_TIES * 2 )) ]]"

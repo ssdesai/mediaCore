@@ -179,7 +179,7 @@ mkwindow c07c '"2026-09-04T17:00:00Z"' '"2026-09-04T16:46:31Z"'
 out="$("$AT/check-plans.sh" c07c 2>&1)"; rc=$?
 check "7c. to before from: FAIL $WINDOW_LABEL" 'grep -q "^  FAIL  $WINDOW_LABEL" <<<"$out"'
 check "7c2. ... naming both bounds" \
-  'grep "^  FAIL  $WINDOW_LABEL" <<<"$out" | grep -q "2026-09-04T17:00:00Z" && grep "^  FAIL  $WINDOW_LABEL" <<<"$out" | grep -q "2026-09-04T16:46:31Z"'
+  'grep "^  FAIL  $WINDOW_LABEL" <<<"$out" | grep >/dev/null "2026-09-04T17:00:00Z" && grep "^  FAIL  $WINDOW_LABEL" <<<"$out" | grep >/dev/null "2026-09-04T16:46:31Z"'
 mkwindow c07d '"2026-09-04T17:00:00Z"' '"2026-09-04T17:00:00Z"'
 out="$("$AT/check-plans.sh" c07d 2>&1)"; rc=$?
 check "7d. to exactly at from is empty too: FAIL $WINDOW_LABEL" 'grep -q "^  FAIL  $WINDOW_LABEL" <<<"$out"'
@@ -210,7 +210,7 @@ mkplan "$PLANS" c08a auto incomplete 01-build-haiku.md
 mkplan "$PLANS" c08a auto incomplete 04-thing.md
 out="$("$AT/check-plans.sh" c08a 2>&1)"; rc=$?
 check "8a. extra malformed file: FAIL plan filenames well-formed names it" \
-  'grep "^  FAIL  plan filenames well-formed" <<<"$out" | grep -q "04-thing.md"'
+  'grep "^  FAIL  plan filenames well-formed" <<<"$out" | grep >/dev/null "04-thing.md"'
 
 mkfeature "$PLANS" c08b '["01-build-haiku"]'
 mkplan "$PLANS" c08b auto incomplete 01-build-haiku.md
@@ -238,7 +238,7 @@ mkplan "$PLANS" c08e auto incomplete 01-build-haiku.md
 mkplan "$PLANS" c08e review incomplete 02-review-gpt.md
 out="$("$AT/check-plans.sh" c08e 2>&1)"; rc=$?
 check "8e. unknown suffix NN-review-gpt.md: FAIL plan filenames well-formed names it" \
-  'grep "^  FAIL  plan filenames well-formed" <<<"$out" | grep -q "02-review-gpt.md"'
+  'grep "^  FAIL  plan filenames well-formed" <<<"$out" | grep >/dev/null "02-review-gpt.md"'
 
 # ── 9. plan numbers padded alike ──────────────────────────────────────────────
 mkfeature "$PLANS" c09 '["01-build-haiku","001-extra-haiku"]'
@@ -275,7 +275,7 @@ mkplan "$PLANS" c11 auto incomplete 01-build-haiku.md
 mkplan "$PLANS" c11 auto incomplete 04-stray-haiku.md
 out="$("$AT/check-plans.sh" c11 2>&1)"; rc=$?
 check "11a. file not listed in plans[]: FAIL names 04-stray-haiku" \
-  'grep "^  FAIL  every plan file listed in plans\[\]" <<<"$out" | grep -q "04-stray-haiku"'
+  'grep "^  FAIL  every plan file listed in plans\[\]" <<<"$out" | grep >/dev/null "04-stray-haiku"'
 
 # A tier-2 escalation is synthesized into verify/ by run-escalation-plan.sh *during* the
 # batch, so it can never be in a plans[] array authored before it ran. Check 11 flagging
@@ -294,14 +294,14 @@ mkplan "$PLANS" c11c auto incomplete 01-build-haiku.md
 mkplan "$PLANS" c11c auto complete 05-escalation-opus.md
 out="$("$AT/check-plans.sh" c11c 2>&1)"; rc=$?
 check "11c. the same name under auto/: FAIL plan filenames well-formed names it" \
-  'grep "^  FAIL  plan filenames well-formed" <<<"$out" | grep -q "auto/complete/05-escalation-opus.md"'
+  'grep "^  FAIL  plan filenames well-formed" <<<"$out" | grep >/dev/null "auto/complete/05-escalation-opus.md"'
 
 # ── 12. every plans[] entry has a file ────────────────────────────────────────
 mkfeature "$PLANS" c12a '["01-build-haiku","09-ghost-haiku"]'
 mkplan "$PLANS" c12a auto incomplete 01-build-haiku.md
 out="$("$AT/check-plans.sh" c12a 2>&1)"; rc=$?
 check "12a. plans[] entry with no file: FAIL names 09-ghost-haiku" \
-  'grep "^  FAIL  every plans\[\] entry has a file" <<<"$out" | grep -q "09-ghost-haiku"'
+  'grep "^  FAIL  every plans\[\] entry has a file" <<<"$out" | grep >/dev/null "09-ghost-haiku"'
 mkfeature "$PLANS" c12b '["01-build-haiku","09-ghost-haiku"]'
 mkplan "$PLANS" c12b auto incomplete 01-build-haiku.md
 mkplan "$PLANS" c12b auto complete 09-ghost-haiku.md

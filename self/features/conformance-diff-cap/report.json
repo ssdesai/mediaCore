@@ -1,0 +1,234 @@
+{
+  "slug": "conformance-diff-cap",
+  "generated_at": "2026-11-28T09:24:45.334267+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 4.417437800000001,
+    "build": 4.417437800000001,
+    "verify": 0.0,
+    "review": 2.7240193,
+    "total": 7.141457100000001,
+    "planning_pct": 0.0,
+    "build_pct": 61.8562533968033,
+    "verify_pct": 0.0,
+    "review_pct": 38.1437466031967,
+    "cost_per_plan": 1.1902428500000002,
+    "cost_per_file": 0.7934952333333335,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 4228,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 4228,
+    "build_s": 4228.0,
+    "verify_s": 0.0,
+    "review_s": 262.57599999999996,
+    "executor_s": 4490.576,
+    "total_s": 4490.576,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-28T09:18:48+00:00",
+      "last_at": "2026-11-28T09:24:44+00:00",
+      "batch_span_s": 356.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 274.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 384.0,
+      "plan_runs": 6,
+      "pr_opened_at": "2026-11-28T09:24:44+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/189"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 4.417437800000001,
+      "build_min": 70.46666666666667,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 1.559245,
+      "review_min": 3.0159166666666666,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    },
+    {
+      "round": 2,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 1.1647743,
+      "review_min": 1.36035,
+      "review_plan": "02-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 4.417437800000001
+  },
+  "cold_start_tax_tokens": 208172,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 6,
+      "total_turns": 64,
+      "total_cost_usd": 2.7240193,
+      "total_duration_s": 262.576,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 2,
+      "files_edited": 2,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 6,
+      "files_edited": 5,
+      "churn_ratio": 1.2
+    },
+    {
+      "plan": "02-review-opus",
+      "edit_count": 2,
+      "files_edited": 2,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "02-audit-opus",
+      "edit_count": 2,
+      "files_edited": 2,
+      "churn_ratio": 1.0
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 52,
+      "loc_changed": 74
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 166,
+      "loc_changed": 189
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-review-opus",
+      "plan_md_lines": 57,
+      "loc_changed": 68
+    },
+    {
+      "plan": "02-audit-opus",
+      "plan_md_lines": 166,
+      "loc_changed": 71
+    },
+    {
+      "plan": "02-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    }
+  ],
+  "re_hunting": [
+    {
+      "target": "/home/user/agentTooling/run-review.sh",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "01-review-opus"
+      ]
+    },
+    {
+      "target": "/home/user/agentTooling/self/gate-report.txt",
+      "tool": "Read",
+      "plans": [
+        "01-review-opus",
+        "02-review-opus"
+      ]
+    }
+  ],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "LIFECYCLE.md",
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.gr2YHi/scratch/all.sh",
+        "/tmp/plan-capture.gr2YHi/scratch/drive.sh",
+        "/tmp/plan-capture.gr2YHi/scratch/edge.sh",
+        "/tmp/plan-capture.gr2YHi/scratch/mk.sh",
+        "self/features/conformance-diff-cap/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-review-opus",
+      "edited_not_listed": [
+        "self/features/conformance-diff-cap/README.md",
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.bqQktn/scratch/cmp.sh",
+        "self/features/conformance-diff-cap/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.gr2YHi/scratch/drive.sh",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 51
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio",
+    "plan 02-conformance-opus has 0 files_edited; excluded from churn ratio"
+  ],
+  "rounds_unpartitioned": [
+    {
+      "bucket": "build",
+      "reason": "the build is the implementer's transcript, priced as one figure, and this feature stamped no `checkpoint` event \u2014 nothing divides it by round, so all of it sits in round 1"
+    }
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

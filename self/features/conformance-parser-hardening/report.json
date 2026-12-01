@@ -1,0 +1,229 @@
+{
+  "slug": "conformance-parser-hardening",
+  "generated_at": "2026-11-30T18:03:33.941468+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 9.9955738,
+    "build": 9.9955738,
+    "verify": 0.0,
+    "review": 5.0583467,
+    "total": 15.0539205,
+    "planning_pct": 0.0,
+    "build_pct": 66.39847606475668,
+    "verify_pct": 0.0,
+    "review_pct": 33.601523935243314,
+    "cost_per_plan": 2.50898675,
+    "cost_per_file": 1.6726578333333333,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 4142,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 4142,
+    "build_s": 4142.0,
+    "verify_s": 0.0,
+    "review_s": 900.6220000000001,
+    "executor_s": 5042.622,
+    "total_s": 5042.622,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-30T17:46:09+00:00",
+      "last_at": "2026-11-30T18:03:33+00:00",
+      "batch_span_s": 1044.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 916.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 1119.0,
+      "plan_runs": 6,
+      "pr_opened_at": "2026-11-30T18:03:33+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/201"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 9.9955738,
+      "build_min": 69.03333333333333,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 3.6409887000000003,
+      "review_min": 8.379816666666667,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    },
+    {
+      "round": 2,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 1.417358,
+      "review_min": 6.63055,
+      "review_plan": "02-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 9.9955738
+  },
+  "cold_start_tax_tokens": 363391,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 6,
+      "total_turns": 86,
+      "total_cost_usd": 5.0583467,
+      "total_duration_s": 900.622,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 4,
+      "files_edited": 2,
+      "churn_ratio": 2.0
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 7,
+      "files_edited": 5,
+      "churn_ratio": 1.4
+    },
+    {
+      "plan": "02-audit-opus",
+      "edit_count": 3,
+      "files_edited": 2,
+      "churn_ratio": 1.5
+    },
+    {
+      "plan": "02-review-opus",
+      "edit_count": 2,
+      "files_edited": 2,
+      "churn_ratio": 1.0
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 91,
+      "loc_changed": 66
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 168,
+      "loc_changed": 373
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-audit-opus",
+      "plan_md_lines": 168,
+      "loc_changed": 77
+    },
+    {
+      "plan": "02-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-review-opus",
+      "plan_md_lines": 71,
+      "loc_changed": 70
+    }
+  ],
+  "re_hunting": [],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.jURSAM/scratch/briefs.sh",
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.gdfsYu/scratch/body_attack.py",
+        "/tmp/plan-capture.gdfsYu/scratch/close_attack.py",
+        "/tmp/plan-capture.gdfsYu/scratch/decoy_fuzz.py",
+        "/tmp/plan-capture.gdfsYu/scratch/scope_attack.py",
+        "self/features/conformance-parser-hardening/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.hOKwb1/scratch/build.sh",
+        "self/features/conformance-parser-hardening/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-review-opus",
+      "edited_not_listed": [
+        "self/features/conformance-parser-hardening/README.md",
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.gdfsYu/scratch/decoy_fuzz.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 183
+    },
+    {
+      "file": "self/features/conformance-parser-hardening/audit-report.md",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 230
+    },
+    {
+      "file": "self/features/conformance-parser-hardening/audit-report.md",
+      "earlier_plan": "02-audit-opus",
+      "later_plan": "02-audit-opus",
+      "overlap_chars": 312
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio",
+    "plan 02-conformance-opus has 0 files_edited; excluded from churn ratio"
+  ],
+  "rounds_unpartitioned": [
+    {
+      "bucket": "build",
+      "reason": "the build is the implementer's transcript, priced as one figure, and this feature stamped no `checkpoint` event \u2014 nothing divides it by round, so all of it sits in round 1"
+    }
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

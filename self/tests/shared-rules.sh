@@ -102,6 +102,7 @@ EXPECTED = {
 EXPECTED_TUPLES = {
     "ORCHESTRATOR_FEATURE_KEYS": ("session", "branch"),
     "ORCH_FEATURE_KEYS": ("repo", "slug", "session", "branch", "pr", "report"),
+    "REPO_URL_SEPARATORS": ("/", ":"),
 }
 
 failures = []
@@ -157,9 +158,9 @@ BOUND = [
     (roots, "LEGACY_RECORD_REFUSAL", "LEGACY_RECORD_REFUSAL"),
     (roots, "STANDALONE_REFUSAL", "STANDALONE_REFUSAL"),
     (roots, "CLI_GO_AHEAD", "ROOTS_CLI_GO_AHEAD"),
-    (roots, "ORCH_FEATURES_KEY", "FEATURES_KEY"),
-    (roots, "ORCH_FEATURE_REPO_KEY", "FEATURE_REPO_KEY"),
     (roots, "ORCH_KIND_KEY", "KIND_KEY"),
+    (orchestrator_role, "FEATURE_REPO_KEY", "FEATURE_REPO_KEY"),
+    (shared_rules, "REPO_URL_SUFFIX", "GIT_ENTRY"),
     (roots, "ORCH_KIND_COORDINATOR", "KIND_COORDINATOR"),
     (orchestrator_role, "ORCHESTRATIONS_SELF_REL", "ORCHESTRATIONS_SELF_REL"),
     (orchestrator_role, "ORCHESTRATIONS_CONSUMER_REL", "ORCHESTRATIONS_CONSUMER_REL"),
@@ -279,6 +280,7 @@ SHELL_PAIRS_LEFT = {
     ("update.sh", "GIT_SUFFIX"): "a remote URL's `.git` suffix",
     ("plan-runner-roots.sh", "GIT_REMOTE_SUFFIX"): "a remote URL's `.git` suffix",
     ("plan-runner-roots.sh", "STARTED_MANIFEST_NAME"): "a FEATURE manifest's name",
+    ("plan-runner-roots.sh", "ROUND_DOCS_FILE_NAME"): "a folder's index README, the docs file of a docs-only round",
     ("orchestration-start.sh", "MANIFEST_NAME"): "a FEATURE manifest's name (the reverse guard)",
     ("session-start.sh", "MANIFEST_NAME"): "a FEATURE manifest's name",
     ("update.sh", "MANIFEST_NAME"): "a FEATURE manifest's name",
@@ -313,7 +315,7 @@ import json, os, shutil, subprocess, sys
 HERE, TMP, SESSION_S = sys.argv[1:4]
 HOOK_NAME = "allow-repo-commands.sh"
 HOOK_FILES = ("allow-repo-commands.sh", "policy.py", "env_profile.py", "orchestrator_role.py",
-              "brief_header.py", "shared_rules.py")
+              "brief_header.py", "shared_rules.py", "simple_line.py")
 ROLE_MARK = "is the orchestrator of"
 PROFILE_ENV = "AGENTTOOLING_PROFILE"
 RECORD_SLUG = "wave"

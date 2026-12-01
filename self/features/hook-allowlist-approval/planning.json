@@ -1,0 +1,77 @@
+{
+  "slug": "hook-allowlist-approval",
+  "captured_at": "2026-11-24T11:40:22.136405+00:00",
+  "manifest_branches": [
+    "claude/hook-allowlist-approval"
+  ],
+  "manifest_subagents": [
+    "ae85f40eafa4f13f3"
+  ],
+  "sessions": [],
+  "subagents": [
+    {
+      "agent_id": "ae85f40eafa4f13f3",
+      "parent_session_id": "dc6e4d90-46bf-5741-868e-ed43f5bdbda8",
+      "date": "2026-11-24",
+      "started_at": "2026-11-24T03:53:11.151000+00:00",
+      "ended_at": "2026-11-24T05:39:06.497000+00:00",
+      "duration_s": 6355,
+      "selected_by": "pinned",
+      "cross_repo": true
+    }
+  ],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "021b9752-32eb-4e34-a878-962d15ac6527",
+    "435e7639-283f-4167-8c86-36e7fc47c43f",
+    "5b7a75cb-e58c-4d2a-abdd-a42f212cddf1",
+    "676075cb-08b4-4c0a-aed4-026b013ec60b",
+    "8d62b719-4fa4-4d44-86a6-59ded7a85aed",
+    "f9a1830e-2ddc-4bc8-8fac-10d3b482d459"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "dc6e4d90-46bf-5741-868e-ed43f5bdbda8",
+      "agent_id": "ae85f40eafa4f13f3",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-24",
+      "duration_s": 6355,
+      "tokens": {
+        "input": 210,
+        "output": 151865,
+        "cache_read": 18995671,
+        "cache_creation_5m": 1505962,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 24.9350342,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 0.0,
+    "sidechain": 24.9350342,
+    "subagents": 24.9350342,
+    "total": 24.9350342,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 0,
+    "subagents": 6355,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

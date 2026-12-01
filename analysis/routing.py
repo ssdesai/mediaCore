@@ -275,8 +275,60 @@ def find_transcript(session_id):
     return hits[0] if hits else None
 
 
+def find_session_transcripts(session_id):
+    """Every copy of one top-level session's transcript, sorted by path: `[]` when none.
+
+    A session whose working directory moved — a cloud container restarted mid-session
+    comes back in `/home/user`, not the checkout — goes on in a second `<id>.jsonl` under
+    another project directory, and `-home-user/` sorts before `-home-user-<repo>/`, so
+    `find_transcript`'s first hit is then the LATER copy (self/features/cloud-claim-moved-cwd).
+    """
+    root = projects_root()
+    if not root.is_dir():
+        return []
+    return sorted(root.glob("*/" + session_id + TRANSCRIPT_SUFFIX))
+
+
+def _line_key(line):
+    """What makes two lines of two copies one line: its `uuid`, or the line itself,
+    canonically serialized — `capture_planning.transcript_line_key`'s rule."""
+    uuid = line.get("uuid")
+    if isinstance(uuid, str) and uuid:
+        return ("uuid", uuid)
+    return ("line", json.dumps(line, sort_keys=True))
+
+
+def _earliest(lines):
+    moments = [m for m in (to_utc(line.get("timestamp")) for line in lines) if m is not None]
+    return min(moments) if moments else None
+
+
+def load_session_lines(session_id):
+    """One session's lines with every copy merged (`find_session_transcripts`): the copies
+    in order of their earliest instant (then path; a copy with no timestamp last), each
+    copy's lines in their own order, a line met again in a later copy kept once. The same
+    order `capture_planning.merge_session_copies` prices by — this module may not import
+    that one (manifest.py imports this) — so the first `cwd` and the first instant read
+    from here are the session's own, whichever directory a later copy sits in. `[]` when
+    no copy exists."""
+    loaded = [(path, load_lines(path)) for path in find_session_transcripts(session_id)]
+    no_instant = datetime.max.replace(tzinfo=timezone.utc)
+    loaded.sort(key=lambda item: (_earliest(item[1]) or no_instant, str(item[0])))
+    seen, merged = set(), []
+    for _path, lines in loaded:
+        for line in lines:
+            key = _line_key(line)
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(line)
+    return merged
+
+
 def load_lines(path):
-    """Each non-blank line parsed as JSON, skipping one that does not parse."""
+    """Each non-blank line parsed as JSON, skipping one that does not parse; `[]` for a file
+    that cannot be read, bytes that are not UTF-8 included (as `capture_planning.
+    read_transcript_copy` skips one)."""
     lines = []
     try:
         with open(path, "r") as handle:
@@ -288,7 +340,7 @@ def load_lines(path):
                     lines.append(json.loads(raw))
                 except json.JSONDecodeError:
                     continue
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return []
     return lines
 

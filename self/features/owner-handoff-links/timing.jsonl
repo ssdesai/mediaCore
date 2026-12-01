@@ -1,0 +1,23 @@
+{"at":"2026-12-01T09:10:23Z","event":"pass_start","queue":"review","round":"1"}
+{"at":"2026-12-01T09:10:23Z","event":"plan_start","plan":"01-conformance-opus","queue":"review","round":"1"}
+{"at":"2026-12-01T09:10:30Z","event":"check_end","plan":"01-conformance-opus","head":"0c6397006ce9c99e708048a16d7fbd6fbd8d9286","base":"30d032b43626c4b9cc333950ef17c36fcca5ab25","round":"1"}
+{"at":"2026-12-01T09:10:30Z","event":"plan_start","plan":"01-review-opus","queue":"review","round":"1"}
+{"at":"2026-12-01T09:11:24Z","event":"plan_end","plan":"01-conformance-opus","queue":"review","rc":"0","round":"1"}
+{"at":"2026-12-01T09:11:24Z","event":"plan_end","plan":"01-review-opus","queue":"review","rc":"0","verdict":"clean","head":"f27cf483af0095c24c33ff06e0c83d2d5c719de6","round":"1"}
+{"at":"2026-12-01T09:11:24Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"1"}
+{"at":"2026-12-01T09:12:24Z","event":"pass_start","queue":"review","round":"2"}
+{"at":"2026-12-01T09:12:24Z","event":"plan_start","plan":"02-conformance-opus","queue":"review","round":"2"}
+{"at":"2026-12-01T09:12:32Z","event":"check_end","plan":"02-conformance-opus","head":"d457d3cb9fc76fe6532b33a3fb002a0706a33922","base":"30d032b43626c4b9cc333950ef17c36fcca5ab25","round":"2"}
+{"at":"2026-12-01T09:12:32Z","event":"plan_start","plan":"02-review-opus","queue":"review","round":"2"}
+{"at":"2026-12-01T09:13:15Z","event":"plan_end","plan":"02-conformance-opus","queue":"review","rc":"0","round":"2"}
+{"at":"2026-12-01T09:13:16Z","event":"plan_end","plan":"02-review-opus","queue":"review","rc":"0","verdict":"clean","head":"90bf2ad8729ea7b45ff65a3e2f36878c29c5c608","round":"2"}
+{"at":"2026-12-01T09:13:16Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"2"}
+{"at":"2026-12-01T09:13:29Z","event":"pr_opened","rc":"0","url":"https://github.com/ssdesai/agentTooling/pull/202","round":"2"}
+{"at":"2026-12-01T11:00:45Z","event":"pass_start","queue":"review","round":"3"}
+{"at":"2026-12-01T11:00:45Z","event":"plan_start","plan":"03-conformance-opus","queue":"review","round":"3"}
+{"at":"2026-12-01T11:00:54Z","event":"check_end","plan":"03-conformance-opus","head":"72f672d23b82f7bf324543faa33b7cbcf20d7357","base":"990421b5a806127795770e8a8a3b2594e9940030","round":"3"}
+{"at":"2026-12-01T11:00:54Z","event":"plan_start","plan":"03-review-opus","queue":"review","round":"3"}
+{"at":"2026-12-01T11:01:39Z","event":"plan_end","plan":"03-conformance-opus","queue":"review","rc":"0","round":"3"}
+{"at":"2026-12-01T11:01:40Z","event":"plan_end","plan":"03-review-opus","queue":"review","rc":"0","verdict":"clean","head":"118fd69e8786581228ffa01ac0a509b86a90846d","round":"3"}
+{"at":"2026-12-01T11:01:40Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"3"}
+{"at":"2026-12-01T11:01:53Z","event":"pr_opened","rc":"0","url":"https://github.com/ssdesai/agentTooling/pull/202","round":"3"}

@@ -1,0 +1,74 @@
+{
+  "plan": "01-review-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "6d2f6f7b-1778-4d59-b91a-528984ca77bd",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 33,
+  "duration_ms": 212068,
+  "total_cost_usd": 1.3831590000000002,
+  "usage": {
+    "input_tokens": 52,
+    "cache_creation_input_tokens": 76258,
+    "cache_read_input_tokens": 2103443,
+    "output_tokens": 17572
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 7499,
+      "outputTokens": 17,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0007584,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 52,
+      "outputTokens": 17572,
+      "cacheReadInputTokens": 2103443,
+      "cacheCreationInputTokens": 76258,
+      "webSearchRequests": 0,
+      "costUSD": 1.3824006000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 8293,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 76258,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 1,
+  "tool_counts": {
+    "Bash": 23,
+    "Edit": 2,
+    "Read": 5,
+    "Write": 2
+  },
+  "files_edited": [
+    "/tmp/plan-capture.sCRNu7/scratch/sigpipe.py",
+    "self/review-report.md",
+    "self/tests/hook_driver.py"
+  ],
+  "edit_count": 4,
+  "attempts": [
+    {
+      "session_id": "6d2f6f7b-1778-4d59-b91a-528984ca77bd",
+      "outcome": "complete",
+      "total_cost_usd": 1.3831590000000002,
+      "num_turns": 33,
+      "duration_ms": 212068
+    }
+  ]
+}

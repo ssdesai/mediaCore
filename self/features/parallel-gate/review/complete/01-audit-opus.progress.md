@@ -1,0 +1,12 @@
+write: /tmp/plan-capture.PlctVt/scratch/setup.sh
+write: /tmp/plan-capture.PlctVt/scratch/hook.sh
+write: /tmp/plan-capture.PlctVt/scratch/hookruns.sh
+write: /tmp/plan-capture.PlctVt/scratch/raw.sh
+edit: /tmp/plan-capture.PlctVt/scratch/hook.sh
+write: /tmp/plan-capture.PlctVt/scratch/stub.sh
+write: /tmp/plan-capture.PlctVt/scratch/mkchecks.sh
+write: /tmp/plan-capture.PlctVt/scratch/cases.sh
+write: /tmp/plan-capture.PlctVt/scratch/cases2.sh
+write: /tmp/plan-capture.PlctVt/scratch/cases3.sh
+write: /home/user/agentTooling/self/features/parallel-gate/audit-report.md
+edit: /home/user/agentTooling/self/features/parallel-gate/audit-report.md

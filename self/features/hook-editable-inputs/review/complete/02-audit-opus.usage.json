@@ -1,0 +1,79 @@
+{
+  "plan": "02-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "292ab711-8b6e-4b3f-889f-4213b84b6cbf",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 27,
+  "duration_ms": 267958,
+  "total_cost_usd": 1.3908458000000001,
+  "usage": {
+    "input_tokens": 33,
+    "cache_creation_input_tokens": 78123,
+    "cache_read_input_tokens": 1258488,
+    "output_tokens": 25670
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6212,
+      "outputTokens": 22,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006322000000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 33,
+      "outputTokens": 25670,
+      "cacheReadInputTokens": 1258488,
+      "cacheCreationInputTokens": 78123,
+      "webSearchRequests": 0,
+      "costUSD": 1.3902136,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 8848,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 78123,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 16,
+    "Read": 1,
+    "Write": 9
+  },
+  "files_edited": [
+    "/tmp/plan-capture.SCsO98/scratch/cases1.json",
+    "/tmp/plan-capture.SCsO98/scratch/cases2.json",
+    "/tmp/plan-capture.SCsO98/scratch/cases3.json",
+    "/tmp/plan-capture.SCsO98/scratch/cases4.json",
+    "/tmp/plan-capture.SCsO98/scratch/ctest.sh",
+    "/tmp/plan-capture.SCsO98/scratch/run.py",
+    "/tmp/plan-capture.SCsO98/scratch/setup.sh",
+    "/tmp/plan-capture.SCsO98/scratch/sigtest.sh",
+    "self/features/hook-editable-inputs/audit-report.md"
+  ],
+  "edit_count": 9,
+  "attempts": [
+    {
+      "session_id": "292ab711-8b6e-4b3f-889f-4213b84b6cbf",
+      "outcome": "complete",
+      "total_cost_usd": 1.3908458000000001,
+      "num_turns": 27,
+      "duration_ms": 267958
+    }
+  ]
+}

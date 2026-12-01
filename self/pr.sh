@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-# template-version: 8
+# template-version: 9
 
 # Opens a pull request for the feature being closed, run by ../feature-close.sh --self
 # after a clean review round. agentTooling's own copy of templates/plans/pr.sh — not
@@ -29,16 +29,20 @@ set -uo pipefail
 #     cwd                repo root
 #     FORGE_SCRIPT       env: the forge adapter's path, exported by feature-close.sh
 #     CONFORMANCE_SCRIPT env, optional (template-version 8): agentTooling's conformance.py,
-#                        exported by feature-close.sh. Set, this script composes the body
-#                        through it — `## Acceptance` first, `## Deviations from the brief`
-#                        second — and titles the PR `[deviations] <slug>` when that section is
-#                        not None. Unset (an older caller), the body is argv[2] as it was and
-#                        the title is the slug.
+#                        exported by feature-close.sh, and run as `python3 -I -B` (version 9)
+#                        so no module beside it replaces the standard library. Set, this
+#                        script composes the body through it — `## Acceptance` first, then
+#                        the `## Needs your decision` section the helper composes, then
+#                        `## Deviations from the brief` as notes — and titles the PR
+#                        `[deviations] <slug>` when the decisions section is not None. Unset
+#                        (an older caller), the body is argv[2] as it was and the title is
+#                        the slug.
 #     CONFORMANCE_REPORT env, optional: the conformance check's report at the judged head,
-#                        whose out-of-scope files the deviations section lists. Exported only
+#                        whose out-of-scope files the deviations notes list. Exported only
 #                        when the feature has an owner brief, so it is also the signal that
-#                        a report with NO deviations section is marked: without it a missing
-#                        section is not (self/features/brief-conformance-checks/NOTES.md R17)
+#                        a report with NO deviations section puts a line in the decisions
+#                        section: without it a missing section does not
+#                        (self/features/brief-conformance-checks/NOTES.md R17)
 #     exit 0            PR opened, already open with its body refreshed from argv[2],
 #                        or deliberately skipped — and skipped ONLY where there is no
 #                        forge CLI at all: a forge that is there and refused (the
@@ -95,15 +99,23 @@ FALLBACK_BASE="main"
 FORGE_SCRIPT_FALLBACKS=(./agentTooling/forge.sh ./forge.sh)
 # The body when the review wrote no report.
 FALLBACK_BODY_TEMPLATE="pr-body.XXXXXX"
-# The composed body (CONFORMANCE_SCRIPT, below), and the mark a PR with a non-empty
-# deviations section carries in its title — a prefix, because a label needs the label to
-# exist on the repository and a title is set by the same REST call in both profiles. What
-# conformance.py's `deviations` prints for an empty section.
+# The composed body (CONFORMANCE_SCRIPT, below), and the mark a PR whose `## Needs your
+# decision` section is not None carries in its title — a prefix, because a label needs the
+# label to exist on the repository and a title is set by the same REST call in both
+# profiles. What conformance.py's `deviations` prints for an empty decisions section.
 COMPOSED_BODY_TEMPLATE="pr-body-composed.XXXXXX"
 DEVIATIONS_TITLE_PREFIX="[deviations] "
 DEVIATIONS_NONE_WORD="none"
-# The flag that tells conformance.py a missing deviations section is non-empty
+# The flag that tells conformance.py the feature has an owner brief, so a missing
+# deviations section is a decision for the owner
 OWNER_BRIEF_FLAG="--owner-brief-present"
+# How conformance.py is run: isolated (-I: neither the script's directory nor the user site
+# nor any PYTHON* variable reaches sys.path), so a re.py committed beside the helper cannot
+# replace the standard library and empty the body or unmark the title; -B writes no bytecode.
+CONFORMANCE_PYTHON=(python3 -I -B)
+# The push's refspec prefix: the branch is written out as refs/heads/<b>:refs/heads/<b>, so
+# no branch name is read as another refspec — a bare `+main` is the force push of `main`.
+PUSH_HEADS_PREFIX="refs/heads/"
 # The AUTO_MERGE value that turns auto-merge on. HOW the forge is asked — a merge commit,
 # never a squash, by `gh pr merge` on a laptop and the proxy's REST route in a cloud
 # container — is forge.sh's `auto-merge`, which picks by profile.
@@ -204,7 +216,7 @@ else
   echo "  commit  nothing to commit — working tree clean"
 fi
 
-if ! git push -q -u origin "$current_branch" 2>&1; then
+if ! git push -q -u origin "$PUSH_HEADS_PREFIX$current_branch:$PUSH_HEADS_PREFIX$current_branch" 2>&1; then
   echo "  fail  could not push $current_branch"
   exit 1
 fi
@@ -230,10 +242,12 @@ fi
 
 # The brief-conformance checks (LIFECYCLE.md → "The owner's brief and the conformance
 # check"): with the helper exported, the body becomes the report with its Acceptance table
-# first and its deviations section second, and a non-empty deviations section — or none at
-# all, which is read as non-empty only when the feature has an owner brief (CONFORMANCE_REPORT
-# is set) — puts `[deviations] ` in front of the title. Without it nothing here changes. The title travels on pr-edit too, so a re-close sets or clears the
-# mark on a PR an earlier round opened.
+# first, the `## Needs your decision` section the helper composes second and the deviations
+# notes third, and a decisions section that is not None — an open audit finding, a ruling,
+# a deviation the reviewer did not class `[note]`, or a missing deviations section when the
+# feature has an owner brief (CONFORMANCE_REPORT is set) — puts `[deviations] ` in front of
+# the title. Without it nothing here changes. The title travels on pr-edit too, so a
+# re-close sets or clears the mark on a PR an earlier round opened.
 PR_TITLE="$SLUG"
 title_args=()
 if [[ -n "${CONFORMANCE_SCRIPT:-}" && -f "$CONFORMANCE_SCRIPT" ]]; then
@@ -245,11 +259,11 @@ if [[ -n "${CONFORMANCE_SCRIPT:-}" && -f "$CONFORMANCE_SCRIPT" ]]; then
   fi
   composed_file="$(mktemp "${TMPDIR:-/tmp}/$COMPOSED_BODY_TEMPLATE")" || exit 1
   trap 'rm -f "${fallback_file:-}" "${composed_file:-}"' EXIT
-  if python3 -B "$CONFORMANCE_SCRIPT" pr-body "$body_file" ${conformance_args[@]+"${conformance_args[@]}"} > "$composed_file"; then
+  if "${CONFORMANCE_PYTHON[@]}" "$CONFORMANCE_SCRIPT" pr-body "$body_file" ${conformance_args[@]+"${conformance_args[@]}"} > "$composed_file"; then
     body_file="$composed_file"
-    if [[ "$(python3 -B "$CONFORMANCE_SCRIPT" deviations "$body_file" ${owner_brief_args[@]+"${owner_brief_args[@]}"} 2>/dev/null)" != "$DEVIATIONS_NONE_WORD" ]]; then
+    if [[ "$("${CONFORMANCE_PYTHON[@]}" "$CONFORMANCE_SCRIPT" deviations "$body_file" ${owner_brief_args[@]+"${owner_brief_args[@]}"} 2>/dev/null)" != "$DEVIATIONS_NONE_WORD" ]]; then
       PR_TITLE="$DEVIATIONS_TITLE_PREFIX$SLUG"
-      echo "  mark    deviations from the brief are listed — the PR is titled '$PR_TITLE'; an orchestrator never merges it without the owner's word"
+      echo "  mark    the PR's Needs your decision section is not None — the PR is titled '$PR_TITLE'; an orchestrator never merges it without the owner's word"
     fi
   else
     echo "  warn    $CONFORMANCE_SCRIPT pr-body failed — the PR body is the report as written, and its title is not marked"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-# template-version: 3
+# template-version: 4
 
 # This is what `sync-plans.sh --check` compares a seeded copy against to report drift.
 # Bump it whenever the body below the marker changes in a way seeded copies must
@@ -16,7 +16,7 @@ set -uo pipefail
 # spending turns generating one. See ../../AGENT_PLANS.md -> "The mechanical gate".
 #
 # Seeded ONCE into plans/gate.sh by ../../sync-plans.sh, exactly like
-# PROJECT_FACTS.md — then repo-owned, never overwritten again. Fill in the two
+# PROJECT_FACTS.md — then repo-owned, never overwritten again. Fill in the three
 # REPO-SPECIFIC sections below with this project's real commands and delete
 # whichever don't apply. A repo with no gate.sh (or a non-executable one) is
 # fine too: run-batch.sh just skips the step.
@@ -54,6 +54,30 @@ set -uo pipefail
 #     gate runs) left out; no git, or a failed write-tree, means no sha, and then every check
 #     runs. plans/.gitignore ignores gate-state/. Keep checks going through record /
 #     record_info so they resume.
+#   - A FAILING section says why (template-version 4): between its `exit:` line and its
+#     tail it keeps every output line above the tail that holds one of FAILURE_MARKERS, in
+#     output order — at most FAILURE_LINES_MAX, the rest counted — so the report names each
+#     failing test however much output followed it. A passing section, and a failing one
+#     with no such line above its tail, is written exactly as before. Set FAILURE_MARKERS
+#     to what this repo's own runners print.
+#   - INTERRUPTED cleanly (template-version 4): on SIGINT, SIGTERM or SIGHUP the gate stops
+#     the check it is running and that check's whole process group (SIGTERM, then SIGKILL
+#     after GATE_STOP_GRACE_TENTHS), removes its temporary index, the check's captured
+#     output and any half-written resume record, ends the report with
+#     `# VERDICT` / `INTERRUPTED by SIG<name> — …` as its only verdict (and copies it to the
+#     level report), and dies of that same signal, so no caller reads it as a finished run:
+#     the runners and feature-start.sh see a non-zero exit, and the verdict is not
+#     "all checks passed". The interrupted check is never recorded; the passes recorded
+#     before it are reused on the same tree as after any other kill. Each check runs as a
+#     background job in its own process group for this, with the gate's stdin and default
+#     signals. A gate killed with SIGKILL gets no trap: an orphan guard beside each check
+#     (gate_orphan_guard) then stops that check's group within GATE_ORPHAN_POLL_SECONDS of
+#     the gate being reaped, and the next run sweeps the half-written record; the report is
+#     left without a verdict, which no reader takes for green. LIMITS: a process a check
+#     moved to a session or group of its own (setsid, a daemon) is in no group the gate
+#     knows and survives every one of these, as does whatever a check left OUTSIDE its
+#     processes — the reset block below is for both. A temporary index left in $TMPDIR by a
+#     SIGKILL changes nothing and is not swept (another worktree's gate may own it).
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPORT="$REPO_DIR/plans/gate-report.txt"
@@ -82,6 +106,43 @@ GATE_STATE_LABEL_FILL='_'
 GATE_TREE_SHA_SHOWN=12
 GATE_STATE_DIR=""
 
+# A failing section keeps, ahead of its tail, every output line above the tail that holds
+# one of these strings (fixed strings, case-sensitive, matched anywhere in the line), so a
+# long run's failures are not cut off with the output before them. Set them to what
+# THIS repo's runners print on a failing test (pytest: "FAILED" "ERROR"); an empty list
+# — FAILURE_MARKERS=() — keeps the tail alone, as before template-version 4.
+# FAILURE_LINES_MAX caps how many are kept; the section says how many it left out.
+FAILURE_MARKERS=("FAIL")
+FAILURE_LINES_MAX=200
+FAILURE_MARKERS_SHOWN_SEPARATOR="' or '"
+
+# Interruption: the signals this gate cleans up after, how long a stopped check gets to
+# exit after SIGTERM before SIGKILL (tenths of a second, and the poll between looks), and
+# the names of the temporary files it removes on the way out.
+GATE_INTERRUPT_SIGNALS=(INT TERM HUP)
+GATE_STOP_GRACE_TENTHS=50
+GATE_STOP_POLL_SECONDS=0.1
+# How often a check's orphan guard looks for the gate (gate_orphan_guard)
+GATE_ORPHAN_POLL_SECONDS=1
+GATE_SIGNAL_RC_BASE=128
+GATE_INTERRUPTED_WORD="INTERRUPTED"
+GATE_INDEX_TMP_PATTERN="gate-index.XXXXXX"
+GATE_OUTPUT_TMP_PATTERN="gate-output.XXXXXX"
+GATE_STATE_TMP_SUFFIX=".tmp"
+# What an interrupt has to undo, each empty when there is nothing: the running check (its
+# pid is its process group's id) and its orphan guard, its label and command line, the temporary index, the
+# check's captured output, a resume record being written; and how far the report has got.
+GATE_CHECK_PID=""
+GATE_GUARD_PID=""
+GATE_CHECK_LABEL=""
+GATE_CHECK_CMD=""
+GATE_CHECK_OUTPUT=""
+GATE_INDEX_TMP=""
+GATE_OUTPUT_TMP=""
+GATE_STATE_TMP=""
+GATE_REPORT_STARTED=0
+GATE_VERDICT_WRITTEN=0
+
 # Optional level label, passed by the runner when this gate runs at a level sentinel
 # (NN-gate.md) instead of at the end of the batch. The report is always written to
 # $REPORT; with a label it is also copied to gate-report.<label>.txt so the per-level
@@ -96,6 +157,103 @@ GATE_EXPECTED_RED="${GATE_EXPECTED_RED:-}"
 GATE_DEFERRED="${GATE_DEFERRED:-}"; GATE_DEFERRED="${GATE_DEFERRED//, /,}"   # "a, b" and "a,b" both match
 
 cd "$REPO_DIR" || exit 1
+
+# ── Interruption ─────────────────────────────────────────────────────────────
+# gate_report_header — the report's first lines.
+gate_report_header() {
+  echo "# Gate report"
+  echo "generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  echo "level: ${LEVEL_LABEL:-final}"
+  echo ""
+}
+
+# gate_stop_group <pid> — SIGTERM to that process group, SIGKILL to whatever of it is left
+# after GATE_STOP_GRACE_TENTHS. A process with no group of its own (job control refused)
+# is signalled by pid alone.
+gate_stop_group() {
+  local pid="$1" waited=0
+  kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+  while (( waited < GATE_STOP_GRACE_TENTHS )) && { kill -0 -- "-$pid" 2>/dev/null || kill -0 "$pid" 2>/dev/null; }; do
+    sleep "$GATE_STOP_POLL_SECONDS"
+    waited=$((waited + 1))
+  done
+  kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null
+}
+
+# gate_orphan_guard <check pid> <output file> — run in the background beside a check, in
+# a process group of its own: when the gate is gone while the check still runs — SIGKILL,
+# which no trap sees, sent to the gate or to its whole process group, which the check has
+# left — it stops the check's group and removes the captured output. The gate kills it as
+# soon as the check ends.
+gate_orphan_guard() {
+  while kill -0 "$$" 2>/dev/null; do sleep "$GATE_ORPHAN_POLL_SECONDS"; done
+  gate_stop_group "$1"
+  rm -f "$2"
+}
+
+# gate_end_guard — the running check's orphan guard, killed with its `sleep`.
+gate_end_guard() {
+  if [[ -z "$GATE_GUARD_PID" ]]; then return 0; fi
+  kill -KILL -- "-$GATE_GUARD_PID" 2>/dev/null || kill -KILL "$GATE_GUARD_PID" 2>/dev/null
+  wait "$GATE_GUARD_PID" 2>/dev/null
+  GATE_GUARD_PID=""
+}
+
+# gate_stop_check — the running check's whole process group stopped (gate_stop_group) and
+# reaped, its orphan guard first.
+gate_stop_check() {
+  local pids="$GATE_CHECK_PID" pid
+  gate_end_guard
+  if [[ -z "$pids" ]]; then pids="$(jobs -p 2>/dev/null)"; fi
+  for pid in $pids; do
+    gate_stop_group "$pid"
+    wait "$pid" 2>/dev/null
+  done
+}
+
+# gate_interrupted <signal name> — the trap for GATE_INTERRUPT_SIGNALS. Stops the running
+# check and everything in its process group, removes this gate's temporary files, ends the
+# report with the interruption as its only verdict (the finished checks' sections stay; a
+# report already complete is left alone), and dies of the same signal, so the caller sees
+# a gate that was killed, never one that finished. It never returns: the interrupted check
+# is not counted and not recorded.
+gate_interrupted() {
+  local sig="$1" number
+  trap '' "${GATE_INTERRUPT_SIGNALS[@]}"
+  gate_stop_check
+  if [[ -n "$GATE_INDEX_TMP" ]]; then rm -rf "$GATE_INDEX_TMP"; fi
+  if [[ -n "$GATE_OUTPUT_TMP" ]]; then rm -f "$GATE_OUTPUT_TMP"; fi
+  if [[ -n "$GATE_STATE_TMP" ]]; then rm -f "$GATE_STATE_TMP"; fi
+  if (( ! GATE_VERDICT_WRITTEN )); then
+    if (( ! GATE_REPORT_STARTED )); then gate_report_header > "$REPORT"; fi
+    {
+      if [[ -n "$GATE_CHECK_LABEL" ]]; then
+        echo "## $GATE_CHECK_LABEL"
+        echo "\$ $GATE_CHECK_CMD"
+        echo "$GATE_INTERRUPTED_WORD: stopped by SIG$sig while it was running — this check has no result"
+        echo ""
+      fi
+      echo "# VERDICT"
+      echo "$GATE_INTERRUPTED_WORD by SIG$sig — the gate did not finish ($check_count check(s) had); this report is not a result, run the gate again"
+    } >> "$REPORT"
+  fi
+  if [[ -n "$LEVEL_LABEL" ]]; then
+    cp "$REPORT" "${REPORT%.txt}.$LEVEL_LABEL.txt"
+  fi
+  echo "=== gate: $GATE_INTERRUPTED_WORD by SIG$sig${GATE_CHECK_LABEL:+ during $GATE_CHECK_LABEL} — the running check and its process group were stopped; run it again ==="
+  number="$(kill -l "$sig" 2>/dev/null)"
+  trap - "$sig"
+  kill "-$sig" "$$"
+  exit $((GATE_SIGNAL_RC_BASE + ${number:-1}))
+}
+
+any_failed=0
+check_count=0
+skip_count=0
+for gate_signal in "${GATE_INTERRUPT_SIGNALS[@]}"; do
+  # shellcheck disable=SC2064  # the signal's name is expanded now, on purpose
+  trap "gate_interrupted $gate_signal" "$gate_signal"
+done
 
 if [[ -f "$ENVIRONMENT_FILE" ]]; then
   . "$ENVIRONMENT_FILE"
@@ -118,17 +276,39 @@ fi
 # `go`. Whatever this repo needs to run its own checks.
 # ──────────────────────────────────────────────────────────────────────────────
 
-: > "$REPORT"
-{
-  echo "# Gate report"
-  echo "generated: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-  echo "level: ${LEVEL_LABEL:-final}"
-  echo ""
-} >> "$REPORT"
+# ── REPO-SPECIFIC: reset what a stopped run may have left behind ─────────────
+# Runs at the start of EVERY gate — resumed or not, before the first check — so a run that
+# was stopped partway cannot change this one's result. The gate cleans up after itself on
+# SIGINT, SIGTERM and SIGHUP (it stops the running check and its children and removes its
+# own temporary files — the contract above), but it cannot know what this repo's checks
+# leave OUTSIDE themselves, and a run killed with SIGKILL or by a dying container gets no
+# chance to clean anything. What belongs here is every piece of state a check creates and
+# expects to find absent or pristine, and that only this repo knows about:
+#   - a test database or schema a suite creates, migrates or half-fills (drop and
+#     recreate it, or truncate it);
+#   - a dev server, worker or container an earlier run started and never stopped (stop
+#     it by its pid file or its name, so the port is free);
+#   - fixture, upload, cache or lock files a suite writes outside its own temporary
+#     directory.
+# What does not: anything this gate owns (its report, its resume records, its temporary
+# index) and anything tracked — a file the checks read is a gate input, not state.
+# Keep it idempotent and quick: it runs on a clean checkout too, and before a resumed run
+# that may reuse every check. For that reason a check must not be the one that provisions
+# what later checks need — a reused pass is not run again — so provision here. If the
+# reset itself fails, nothing after it means anything: say ENVIRONMENT UNUSABLE and exit 1
+# as the toolchain block does. Example:
+#
+#   dropdb --if-exists "$TEST_DB" && createdb "$TEST_DB" || {
+#     { echo "GATE: ENVIRONMENT UNUSABLE"; echo "Could not reset $TEST_DB."; } | tee "$REPORT"
+#     exit 1
+#   }
+#   if [[ -f "$REPO_DIR/.dev-server.pid" ]]; then
+#     kill "$(cat "$REPO_DIR/.dev-server.pid")" 2>/dev/null; rm -f "$REPO_DIR/.dev-server.pid"
+#   fi
+# ──────────────────────────────────────────────────────────────────────────────
 
-any_failed=0
-check_count=0
-skip_count=0
+gate_report_header > "$REPORT"
+GATE_REPORT_STARTED=1
 
 # ── Resume (design §8; the contract above) ───────────────────────────────────
 # gate_tree_sha — the checkout as `git write-tree` sees it with every untracked,
@@ -136,9 +316,7 @@ skip_count=0
 # stat cache makes it quick) and deleted after; this gate's own outputs left out. Prints
 # nothing and fails with no git or when any step fails: an unknown tree resumes nothing.
 gate_tree_sha() {
-  local real_index tmp_dir sha=""
-  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then return 1; fi
-  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/gate-index.XXXXXX")" || return 1
+  local real_index tmp_dir="$1" sha=""
   real_index="$(git rev-parse --git-path index 2>/dev/null)"
   if [[ -n "$real_index" && -f "$real_index" ]]; then
     cp "$real_index" "$tmp_dir/index" 2>/dev/null
@@ -149,7 +327,6 @@ gate_tree_sha() {
     && GIT_INDEX_FILE="$tmp_dir/index" git rm -r -q --cached --ignore-unmatch -- "${GATE_TREE_EXCLUDES[@]}" >/dev/null 2>&1; then
     sha="$(GIT_INDEX_FILE="$tmp_dir/index" git write-tree 2>/dev/null)"
   fi
-  rm -rf "$tmp_dir"
   if [[ -z "$sha" ]]; then return 1; fi
   echo "$sha"
 }
@@ -159,9 +336,18 @@ gate_tree_sha() {
 # when the tree is unknown or the directory cannot be made: then nothing is recorded.
 gate_state_init() {
   local sha d
-  sha="$(gate_tree_sha)" || return 0
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then return 0; fi
+  GATE_INDEX_TMP="$(mktemp -d "${TMPDIR:-/tmp}/$GATE_INDEX_TMP_PATTERN" 2>/dev/null)" || { GATE_INDEX_TMP=""; return 0; }
+  sha="$(gate_tree_sha "$GATE_INDEX_TMP")"
+  rm -rf "${GATE_INDEX_TMP:?}"
+  GATE_INDEX_TMP=""
+  if [[ -z "$sha" ]]; then return 0; fi
   if ! mkdir -p "$GATE_STATE_ROOT/$sha" 2>/dev/null; then return 0; fi
   GATE_STATE_DIR="$GATE_STATE_ROOT/$sha"
+  # A record half-written when an earlier run was killed too hard for its trap to fire
+  for d in "$GATE_STATE_DIR"/*"$GATE_STATE_TMP_SUFFIX"; do
+    if [[ -f "$d" ]]; then rm -f "$d"; fi
+  done
   for d in "$GATE_STATE_ROOT"/*; do
     if [[ -d "$d" && "$d" != "$GATE_STATE_DIR" ]]; then rm -rf "$d"; fi
   done
@@ -188,13 +374,87 @@ gate_state_reusable() {
   [[ "$(sed -n 2p "$1")" == "$GATE_STATE_CMD_KEY$2" ]]
 }
 
-# _section <label> <command line> <rc> <output> — one check's report section.
+# _failure_lines <output> — for a failing check: the output lines ABOVE the tail that hold
+# one of FAILURE_MARKERS, in output order, under a line saying what they are and closed by
+# one saying the tail follows; at most FAILURE_LINES_MAX of them, the rest counted. Prints
+# nothing when no such line is above the tail (a marker line inside the tail is in the
+# tail, and is never printed twice), so that section is written as it always was. Bytes
+# are compared as bytes (LC_ALL=C): output that is not valid text still matches.
+_failure_lines() {
+  local markers="" shown=""
+  if (( ${#FAILURE_MARKERS[@]} == 0 )); then return 0; fi
+  markers="$(printf '%s\n' "${FAILURE_MARKERS[@]}")"
+  shown="$(printf "%s$FAILURE_MARKERS_SHOWN_SEPARATOR" "${FAILURE_MARKERS[@]}")"
+  shown="${shown%"$FAILURE_MARKERS_SHOWN_SEPARATOR"}"
+  echo "$1" | LC_ALL=C GATE_AWK_MARKERS="$markers" GATE_AWK_SHOWN="$shown" \
+    awk -v tail_lines="$OUTPUT_TAIL_LINES" -v cap="$FAILURE_LINES_MAX" '
+    BEGIN { markers = split(ENVIRON["GATE_AWK_MARKERS"], marker, "\n") }
+    {
+      for (m = 1; m <= markers; m++) {
+        if (marker[m] != "" && index($0, marker[m]) > 0) {
+          found++
+          at[found] = NR
+          if (found <= cap) kept[found] = $0
+          break
+        }
+      }
+    }
+    END {
+      above = 0
+      for (f = 1; f <= found; f++) if (at[f] <= NR - tail_lines) above++
+      if (above == 0) exit
+      shown = (above > cap) ? cap : above
+      printf "failure lines: %d output line(s) above the last %d hold \047%s\047, in output order\n", above, tail_lines, ENVIRON["GATE_AWK_SHOWN"]
+      for (f = 1; f <= shown; f++) print kept[f]
+      if (above > shown) printf "... %d more failure line(s) left out (FAILURE_LINES_MAX=%d)\n", above - shown, cap
+      printf "last %d lines of output:\n", tail_lines
+    }'
+}
+
+# _section <label> <command line> <rc> <output> — one check's report section: the label,
+# the command line, the exit code and the last OUTPUT_TAIL_LINES lines of output; for a
+# check that exited non-zero, its failure lines (above) between the exit code and the tail.
 _section() {
   echo "## $1"
   echo "\$ $2"
   echo "exit: $3"
+  if [[ "$3" != "$GATE_STATE_PASS_RC" ]]; then _failure_lines "$4"; fi
   echo "$4" | tail -n "$OUTPUT_TAIL_LINES"
   echo ""
+}
+
+# gate_run_check <cmd...> — runs one check to its end: its output (stdout and stderr) in
+# GATE_CHECK_OUTPUT, its exit status returned. The check runs as a background job the gate
+# waits on, in a process group of its own, because bash runs a trap only once the
+# foreground command has finished — a check run in the foreground would hold an interrupt
+# for as long as it took — and because a group is what lets the trap stop the check's
+# children with it. `set -m` around the launch is what makes the group (macOS has no
+# setsid) and leaves the check's SIGINT at its default, which a plain `&` would not; the
+# check keeps the gate's stdin. Beside it runs gate_orphan_guard, which stops the check if
+# the gate is killed too hard to do it itself. With no temporary file to capture into, the
+# check runs in the foreground as it used to, and an interrupt then waits for it.
+gate_run_check() {
+  local rc
+  GATE_CHECK_OUTPUT=""
+  GATE_OUTPUT_TMP="$(mktemp "${TMPDIR:-/tmp}/$GATE_OUTPUT_TMP_PATTERN" 2>/dev/null)" || GATE_OUTPUT_TMP=""
+  if [[ -z "$GATE_OUTPUT_TMP" ]]; then
+    GATE_CHECK_OUTPUT="$("$@" 2>&1)"
+    return $?
+  fi
+  set -m
+  "$@" > "$GATE_OUTPUT_TMP" 2>&1 &
+  GATE_CHECK_PID=$!
+  gate_orphan_guard "$GATE_CHECK_PID" "$GATE_OUTPUT_TMP" < /dev/null > /dev/null 2>&1 &
+  GATE_GUARD_PID=$!
+  set +m
+  wait "$GATE_CHECK_PID" 2>/dev/null
+  rc=$?
+  GATE_CHECK_PID=""
+  gate_end_guard
+  GATE_CHECK_OUTPUT="$(cat "$GATE_OUTPUT_TMP")"
+  rm -f "$GATE_OUTPUT_TMP"
+  GATE_OUTPUT_TMP=""
+  return "$rc"
 }
 
 # Run one check, append its command, exit code, and output tail to the report, and record
@@ -217,14 +477,24 @@ _record() {
     echo "  ok    $label (resumed: passed on this tree already)"
     return 0
   fi
-  out="$("$@" 2>&1)"
+  GATE_CHECK_LABEL="$label"
+  GATE_CHECK_CMD="$*"
+  gate_run_check "$@"
   rc=$?
+  out="$GATE_CHECK_OUTPUT"
+  GATE_CHECK_OUTPUT=""
+  GATE_CHECK_LABEL=""
+  GATE_CHECK_CMD=""
   check_count=$((check_count + 1))
   _section "$label" "$*" "$rc" "$out" >> "$REPORT"
   if [[ -n "$state" ]]; then
-    if { echo "$GATE_STATE_RC_KEY$rc"; echo "$GATE_STATE_CMD_KEY$*"; _section "$label" "$*" "$rc" "$out"; } > "$state.tmp" 2>/dev/null; then
-      mv "$state.tmp" "$state" 2>/dev/null
+    GATE_STATE_TMP="$state$GATE_STATE_TMP_SUFFIX"
+    if { echo "$GATE_STATE_RC_KEY$rc"; echo "$GATE_STATE_CMD_KEY$*"; _section "$label" "$*" "$rc" "$out"; } > "$GATE_STATE_TMP" 2>/dev/null; then
+      mv "$GATE_STATE_TMP" "$state" 2>/dev/null
+    else
+      rm -f "$GATE_STATE_TMP"
     fi
+    GATE_STATE_TMP=""
   fi
   if (( rc != 0 )); then
     if [[ "$informational" == "info" ]]; then
@@ -311,6 +581,8 @@ else
   overall_note="all checks passed"
 fi
 
+# From here the report is complete: an interrupt no longer rewrites its verdict
+GATE_VERDICT_WRITTEN=1
 {
   echo "# VERDICT"
   echo "$overall_note"

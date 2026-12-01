@@ -9,9 +9,12 @@ was started in, as a feature does: a consuming repo's are `plans/orchestrations/
 consumer's vendored copy of this folder, `agentTooling/self/orchestrations/<slug>`, is either
 agentTooling's own record, shipped with the subtree and never moved (read it with `--self` from an
 agentTooling checkout; the tools without `--self` say so), or the consuming repo's **stranded**
-one — its last fence lists a feature whose `repo` is the consuming repo's, any case
-(`roots.is_stranded_record`) — which the tools refuse, printing the `git mv` to
-`plans/orchestrations/<slug>`. Without `--self` inside an agentTooling checkout itself there is no
+one — some fence lists a feature whose `repo` is the consuming repo's and no fence an
+agentTooling one, every name normalized (last path segment, `.git` dropped, whitespace
+stripped, case-folded; `roots.is_stranded_record`) — which the tools refuse, printing the
+`git mv` to `plans/orchestrations/<slug>`. A record whose fences cannot be read as a record's
+blocks a consumer's start of its slug, naming the file
+(`../features/orchestration-classifier-gaps/`). Without `--self` inside an agentTooling checkout itself there is no
 consuming repo: every record tool refuses, naming `--self`. With `--self` from a consumer's
 vendored copy, every tool that would write here — a start, a manifest write, a capture, a group
 report — refuses before writing, naming `plans/orchestrations/<slug>/`: a record is written into

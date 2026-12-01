@@ -1,0 +1,174 @@
+{
+  "slug": "capture-split-transcripts",
+  "generated_at": "2026-11-29T15:37:40.663306+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 3.6125258,
+    "build": 3.6125258,
+    "verify": 0.0,
+    "review": 3.0770693000000002,
+    "total": 6.6895951,
+    "planning_pct": 0.0,
+    "build_pct": 54.00215926371986,
+    "verify_pct": 0.0,
+    "review_pct": 45.997840736280146,
+    "cost_per_plan": 2.229865033333333,
+    "cost_per_file": 0.8361993875,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 5706,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 5706,
+    "build_s": 5706.0,
+    "verify_s": 0.0,
+    "review_s": 418.755,
+    "executor_s": 6124.755,
+    "total_s": 6124.755,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-29T15:30:09+00:00",
+      "last_at": "2026-11-29T15:37:39+00:00",
+      "batch_span_s": 450.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 426.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 548.0,
+      "plan_runs": 3,
+      "pr_opened_at": "2026-11-29T15:37:39+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/191"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 3.6125258,
+      "build_min": 95.1,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 3.0770693000000002,
+      "review_min": 6.9792499999999995,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 3.6125258
+  },
+  "cold_start_tax_tokens": 182046,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 3,
+      "total_turns": 76,
+      "total_cost_usd": 3.0770693000000002,
+      "total_duration_s": 418.755,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 14,
+      "files_edited": 7,
+      "churn_ratio": 2.0
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 74,
+      "loc_changed": 68
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 168,
+      "loc_changed": 461
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    }
+  ],
+  "re_hunting": [],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.t0GLMC/scratch/build.sh",
+        "/tmp/plan-capture.t0GLMC/scratch/drive.py",
+        "/tmp/plan-capture.t0GLMC/scratch/listing.py",
+        "/tmp/plan-capture.t0GLMC/scratch/one.py",
+        "/tmp/plan-capture.t0GLMC/scratch/orch.py",
+        "/tmp/plan-capture.t0GLMC/scratch/traverse.py",
+        "self/features/capture-split-transcripts/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.t0GLMC/scratch/drive.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 62
+    },
+    {
+      "file": "/tmp/plan-capture.t0GLMC/scratch/drive.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 41
+    },
+    {
+      "file": "/tmp/plan-capture.t0GLMC/scratch/listing.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 85
+    },
+    {
+      "file": "/tmp/plan-capture.t0GLMC/scratch/orch.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 44
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio"
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

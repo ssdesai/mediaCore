@@ -1,0 +1,81 @@
+{
+  "plan": "02-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "23185f2b-7dd3-4742-82b0-f0cad84ece1d",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 47,
+  "duration_ms": 275392,
+  "total_cost_usd": 1.5852375,
+  "usage": {
+    "input_tokens": 69,
+    "cache_creation_input_tokens": 68875,
+    "cache_read_input_tokens": 2506823,
+    "output_tokens": 26599
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6069,
+      "outputTokens": 20,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006169000000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 69,
+      "outputTokens": 26599,
+      "cacheReadInputTokens": 2506823,
+      "cacheCreationInputTokens": 68875,
+      "webSearchRequests": 0,
+      "costUSD": 1.5846206,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 9032,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 68875,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 28,
+    "Edit": 3,
+    "Read": 4,
+    "Write": 11
+  },
+  "files_edited": [
+    "/tmp/plan-capture.2vXnHZ/scratch/base_render.sh",
+    "/tmp/plan-capture.2vXnHZ/scratch/decision.py",
+    "/tmp/plan-capture.2vXnHZ/scratch/hook.sh",
+    "/tmp/plan-capture.2vXnHZ/scratch/mk_tsv.py",
+    "/tmp/plan-capture.2vXnHZ/scratch/payload.py",
+    "/tmp/plan-capture.2vXnHZ/scratch/plant.sh",
+    "/tmp/plan-capture.2vXnHZ/scratch/run_tsv.sh",
+    "/tmp/plan-capture.2vXnHZ/scratch/setup.sh",
+    "/tmp/plan-capture.2vXnHZ/scratch/tamper/audit_superset.py",
+    "self/features/audit-bar/audit-report.md"
+  ],
+  "edit_count": 14,
+  "attempts": [
+    {
+      "session_id": "23185f2b-7dd3-4742-82b0-f0cad84ece1d",
+      "outcome": "complete",
+      "total_cost_usd": 1.5852375,
+      "num_turns": 47,
+      "duration_ms": 275392
+    }
+  ]
+}

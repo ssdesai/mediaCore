@@ -1,0 +1,75 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "243b79b2-c9f8-4d27-98a6-37aa866f46ff",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 19,
+  "duration_ms": 244929,
+  "total_cost_usd": 0.8208411,
+  "usage": {
+    "input_tokens": 22,
+    "cache_creation_input_tokens": 55430,
+    "cache_read_input_tokens": 678173,
+    "output_tokens": 12062
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 4280,
+      "outputTokens": 21,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0004385,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 22,
+      "outputTokens": 12062,
+      "cacheReadInputTokens": 678173,
+      "cacheCreationInputTokens": 55430,
+      "webSearchRequests": 0,
+      "costUSD": 0.8204026,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 3199,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 55430,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 1,
+  "tool_counts": {
+    "Bash": 12,
+    "Read": 1,
+    "Write": 5
+  },
+  "files_edited": [
+    "/tmp/plan-capture.oizeL1/scratch/matrix.py",
+    "/tmp/plan-capture.oizeL1/scratch/prbody.py",
+    "/tmp/plan-capture.oizeL1/scratch/runtests.sh",
+    "/tmp/plan-capture.oizeL1/scratch/setup.sh",
+    "self/features/held-pr-no-merge-request/audit-report.md"
+  ],
+  "edit_count": 5,
+  "attempts": [
+    {
+      "session_id": "243b79b2-c9f8-4d27-98a6-37aa866f46ff",
+      "outcome": "complete",
+      "total_cost_usd": 0.8208411,
+      "num_turns": 19,
+      "duration_ms": 244929
+    }
+  ]
+}

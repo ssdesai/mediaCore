@@ -59,10 +59,11 @@ set -uo pipefail
 #       `rg --pre`, `cat … | bash`, `find -exec {}`, GIT_EXTERNAL_DIFF and a git alias naming
 #       a build script are denied from S with the role reason.
 #   H15. (F10) an orchestrator's own job is never the role denial: the heredoc commit message,
-#       a message naming a script, the push of `$(git branch --show-current)`, `gh pr create`
+#       a message naming a script, `gh pr create`
 #       with a heredoc body, git log/diff/show/grep, `sed -n Np`, `bash -n`, `find -name`,
-#       and, since the allowlist (round 3), only what it admits: the heredoc commit (quoted with
-#       either quote), a literal commit, the push of `$(git branch --show-current)` and of
+#       and, since the allowlist (round 3), only what it admits: the heredoc commit (under a
+#       single-quoted delimiter; since hook-allowlist-deny the allowlist reads through the
+#       simple line, which holds no other substitution), a literal commit, the push of
 #       HEAD, `gh pr create` with a heredoc or literal body, git log/diff/show/fetch/add/status,
 #       `sed -n Np`, `find -name`, `rg`, `gh pr view`, readers in a pipeline with `2>&1`.
 #   H17. (round 2, N1/N4) `bash -n +n f`, `bash -n +o noexec f`, `sh -n +n f` are denied
@@ -124,8 +125,9 @@ set -uo pipefail
 #       or join is not approved; a symlinked `plans` or `plans/orchestrations`, and a record
 #       README that is a symlink into another folder, are never approved;
 #       (self/features/orchestrator-record-move-guard/) the move needs the folder's README to
-#       name S and the record to be stranded (roots.legacy_record_claim, asked through
-#       `roots.py stranded`), so the fixture's vendored copy carries analysis/: S's own record
+#       name S and the record to be stranded (roots.legacy_record_claim's rule, decided by the
+#       hook itself since hook-editable-inputs; the classifier file must still be there, so
+#       the fixture's vendored copy carries analysis/): S's own record
 #       with no consumer feature (O18, agentTooling's shipped shape) and one listing an
 #       agentTooling feature too (ambiguous) are the allowlist denial, as are, for a session the
 #       ledger alone names, the move of a stranded record naming another session (O39) and of an
@@ -134,6 +136,14 @@ set -uo pipefail
 #       ORCHESTRATOR_MAX_LINE_CHARS) holds for the move too: the move, and the `mkdir -p` lead
 #       form, padded with whitespace to exactly the cap are approved; one character past it,
 #       the allowlist denial;
+#   H31. (hook-allowlist-deny round 2, the audit's two blocking findings) from S: a harmless
+#       redirect (`2>&1`, `>/dev/null`) with a separator glued to it (`ls >/dev/null;ls`,
+#       `ls 2>&1|cat`, `ls 2>&1&&ls`, `git status 2>&1;git push -u origin claude/x`) is the
+#       allowlist denial, and the same joins with a blank after the redirect
+#       (`ls >/dev/null ; ls`, `ls 2>&1 | cat`, `ls 2>&1 &&ls`) are admitted; anything after
+#       the heredoc word's closing `)"` (a blank, a tab, a redirect, a separator and more
+#       commands, another option) is the allowlist denial, and the heredoc word ending the
+#       line, after other commands too, is admitted;
 #   H16. (F8a) from S, pytest, `python3 -m pytest`, `npm run test`, `npm test`,
 #       `./self/gate.sh` and `./check-plans.sh` are never `allow`; from another session they
 #       are never the role denial.
@@ -149,8 +159,10 @@ python3 - "$AT" "$TMP" <<'PY'
 import importlib.machinery, importlib.util, json, os, shutil, subprocess, sys
 
 AT, TMP = sys.argv[1], sys.argv[2]
+sys.path.insert(0, os.path.join(AT, "self", "tests"))
+import hook_driver                                                    # noqa: E402
 HOOK_FILES = ("allow-repo-commands.sh", "policy.py", "env_profile.py", "orchestrator_role.py",
-              "shared_rules.py", "brief_header.py")
+              "shared_rules.py", "brief_header.py", "simple_line.py")
 HOOK_NAME = "allow-repo-commands.sh"
 RECORD_SLUG = "wave"
 RECORD_REL = "self/orchestrations/%s/README.md" % RECORD_SLUG
@@ -199,7 +211,8 @@ CONSUMER = os.path.join(TMP, "consumer")
 SELF = os.path.join(TMP, "self-shape")
 HOOK_C, RECORD_C = new_fixture(CONSUMER, os.path.join("agentTooling", "hooks"), "agentTooling")
 HOOK_S, RECORD_S = new_fixture(SELF, "hooks", ".")
-# H28's move asks analysis/roots.py whether a vendored record is stranded, so the consumer's
+# H28's move needs analysis/roots.py to be there, a regular file (the hook decides "stranded"
+# itself and no longer runs it: self/tests/hook-editable-inputs.sh G9), so the consumer's
 # vendored copy carries analysis/ too
 shutil.copytree(os.path.join(AT, "analysis"), os.path.join(CONSUMER, "agentTooling", "analysis"),
                 ignore=shutil.ignore_patterns("__pycache__"))
@@ -207,11 +220,20 @@ FIXTURES = {"consumer": (CONSUMER, HOOK_C, RECORD_C, "./agentTooling/", "agentTo
             "self": (SELF, HOOK_S, RECORD_S, "./", "")}
 
 
-def run_hook(hook, root, payload_text, profile):
+def hook_env(root, profile):
     env = {k: v for k, v in os.environ.items()
            if k not in (PROFILE_ENV, REMOTE_ENV, "CLAUDE_PROJECT_DIR")}
     env.update({"CLAUDE_PROJECT_DIR": root, "TMPDIR": TMP, "HOME": TMP, PROFILE_ENV: profile})
-    return subprocess.run([hook], input=payload_text, capture_output=True, text=True, env=env)
+    # The hook holds an approved git read to its config allowlist (hook-editable-inputs): the
+    # developer's own ~/.gitconfig (a pager, a `!` alias) must not turn an approve row red
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return env
+
+
+def run_hook(hook, root, payload_text, profile):
+    # In a forked child of a server holding the hook loaded (self/tests/hook_driver.py); the
+    # E2E checks at the end run cases as Claude Code does too and hold the two to one answer
+    return hook_driver.run(hook, payload_text, hook_env(root, profile))
 
 
 def decode(p):
@@ -631,9 +653,7 @@ ROUND2_PROBES = [
 ALLOWLIST_MARK = "an orchestrator session runs only"
 SANCTIONED = [
     "git commit -m \"$(cat <<'EOF'\nrecord wave\n\nimplementers run feature-start.sh themselves\n\nCo-Authored-By: x\nEOF\n)\"",
-    "git commit -m \"$(cat <<\"EOF\"\nrecord wave\nEOF\n)\"",
     "git commit -m \"record: implementers run feature-start.sh themselves\"",
-    "git push -u origin \"$(git branch --show-current)\"",
     "git push -u origin HEAD",
     "gh pr create --title records --body \"$(cat <<'EOF'\nrecords only; run-plans.sh is not run here\nEOF\n)\"",
     "gh pr create --title records --body \"orchestration record only\"",
@@ -647,10 +667,49 @@ SANCTIONED = [
 # glob, `$VAR`, a `for` loop, `bash -n`, `find -exec` and `git grep` (not among git's allowed
 # read subcommands) are each work for a subagent. Denied with the allowlist's reason.
 DROPPED_FROM_SANCTIONED = [
+    # hook-allowlist-deny: the allowlist reads through the simple line (design 2026-11-19 §3,
+    # rule 1), whose one substitution is the heredoc word under a single-quoted delimiter. The
+    # push of a substituted branch goes (the allowlist's text names the branch written out),
+    # and with it the heredoc under a double-quoted delimiter, which the reader does not hold
+    "git push -u origin \"$(git branch --show-current)\"",
+    "git commit -m \"$(cat <<\"EOF\"\nrecord wave\nEOF\n)\"",
     "git grep -n feature-start.sh", "bash -n run-plans.sh",
     "find self/orchestrations -name README.md -exec grep -l session {} \\;",
     "echo $HOME", "jq -r .session self/orchestrations/*/report.json", "ls *.sh",
     "wc -l *.sh", "for f in self/orchestrations/*/README.md; do head -3 \"$f\"; done",
+]
+# H31 (hook-allowlist-deny round 2; escalations/01-audit-opus.md): a harmless redirect ends at a
+# blank or at the end of the line. Glued to the separator that follows, the line is refused, as
+# the allowlist refused it before it read through the simple line
+GLUED_REDIRECT_DENIED = [
+    "ls >/dev/null;ls", "ls >/dev/null; ls", "ls 2>&1;ls", "ls 2>&1; ls", "ls 2>&1|cat",
+    "ls 2>&1&&ls", "ls 2>&1||ls", "ls >/dev/null&&ls", "ls >/dev/null|ls",
+    "echo \"a\" 2>&1;echo b", "cat x 2>&1|grep y", "grep y x 2>&1|sort",
+    "git status 2>&1;git push -u origin claude/x",
+    "ls > /dev/null;ls", "ls > /dev/null|cat", "ls >\t/dev/null;ls",
+    "ls 2>&1 >/dev/null;ls", "ls >/dev/null 2>&1;ls", "ls;ls 2>&1|cat",
+]
+# The same joins with a blank after the redirect, and joins with no redirect: admitted
+SPACED_REDIRECT_ADMITTED = [
+    "ls >/dev/null ; ls", "ls 2>&1 ; ls", "ls 2>&1 | cat", "ls 2>&1 |cat", "ls 2>&1 &&ls",
+    "ls 2>&1 ||ls", "ls >/dev/null && ls", "ls >/dev/null\t;ls", "ls 2>&1\t|cat",
+    "ls;ls", "ls; ls", "ls ;ls", "git status\t2>&1", "git status 2>&1 >/dev/null",
+    "git status >/dev/null 2>&1", "ls 2>&1", "ls >/dev/null", "ls > /dev/null", "ls 2>&1 ",
+    "ls >/dev/null ", "ls >/dev/null\t", "ls >/dev/null 2>&1 | cat", "ls 2>&1 x",
+    "ls >/dev/null x",
+]
+# The heredoc word's `)"` ends the line: anything after it is refused
+HEREDOC_COMMIT = "git commit -m \"$(cat <<'EOF'\nm\nEOF\n)\""
+HEREDOC_TAILS_DENIED = [
+    " ", "\t", " 2>&1", " >/dev/null", " ;ls", ";ls", "&&ls", " 2>&1;ls",
+    " && git push -u origin claude/x", " | cat", " -q",
+]
+HEREDOC_TAIL_DENIED = [HEREDOC_COMMIT + tail for tail in HEREDOC_TAILS_DENIED] + [
+    "gh pr create --body \"$(cat <<'EOF'\nb\nEOF\n)\" --title t",
+]
+HEREDOC_LAST_ADMITTED = [
+    HEREDOC_COMMIT, "ls && " + HEREDOC_COMMIT, "ls 2>&1 && " + HEREDOC_COMMIT,
+    "ls;" + HEREDOC_COMMIT, "gh pr create --title t --body \"$(cat <<'EOF'\nb\nEOF\n)\"",
 ]
 # H18: what the two allowed expansions must not become
 EXPANSION_ABUSE = [
@@ -682,6 +741,17 @@ for fixture, (root, hook, record, prefix, rel) in FIXTURES.items():
             decision, reason = bash(fixture, profile, command, SESSION_S)
             check("H18 [%s] %r from the orchestrator is the allowlist denial" % (tag, command),
                   decision == DENY and role_reason(reason, record) and ALLOWLIST_MARK in reason,
+                  "%s: %s" % (decision, reason))
+        for command in GLUED_REDIRECT_DENIED + HEREDOC_TAIL_DENIED:
+            decision, reason = bash(fixture, profile, command, SESSION_S)
+            check("H31 [%s] %r from the orchestrator is the allowlist denial" % (tag, command),
+                  decision == DENY and role_reason(reason, record) and ALLOWLIST_MARK in reason,
+                  "%s: %s" % (decision, reason))
+        for command in SPACED_REDIRECT_ADMITTED + HEREDOC_LAST_ADMITTED:
+            decision, reason = bash(fixture, profile, command, SESSION_S)
+            check("H31 [%s] %r from the orchestrator is admitted (not the allowlist or role denial)"
+                  % (tag, command),
+                  decision != ERR and ROLE_MARK not in reason and ALLOWLIST_MARK not in reason,
                   "%s: %s" % (decision, reason))
         for line in ROUND2_PROBES:
             command = line.replace("\\n", "\n")
@@ -930,6 +1000,16 @@ REGRESSION_SET = [
     'find . -delete',
 ]
 BASELINE_REF = "origin/main"
+# Rows a feature moved on purpose, which differ from the baseline until that feature is the
+# baseline: hook-allowlist-approval sends a simple brace group back instead of approving it
+# (design 2026-11-19 §1's table). Such a row must not be approved here; the rest still match.
+# hook-allowlist-deny (design 2026-11-19 §3): `git push -u origin "$(git branch
+# --show-current)"` names git outside the simple line and is denied whole, where it was a
+# prompt; `X=1; echo $X` was the own-assignment deny, which went, and is the variable rewrite
+# its `$X` gets — a deny that counts toward the escalation, where the shape deny did not.
+BASELINE_MOVED = frozenset(['ls {a,b}', 'git push -u origin "$(git branch --show-current)"',
+                            'X=1; echo $X'])
+ALLOW_DECISION_TEXT = '"permissionDecision": "allow"'
 baseline_ok = subprocess.run(["git", "-C", AT, "rev-parse", "-q", "--verify", BASELINE_REF],
                              capture_output=True).returncode == 0
 if baseline_ok:
@@ -949,7 +1029,10 @@ if baseline_ok:
                            "tool_input": {"command": command}}
                 out = run_hook(hook, root, json.dumps(payload), profile).stdout
                 outs.append(out.replace(root, "<root>"))
-            if outs[0] != outs[1]:
+            if line in BASELINE_MOVED:
+                check("H20 [%s] %r, a row moved on purpose, is not approved" % (profile, line),
+                      ALLOW_DECISION_TEXT not in outs[0], outs[0][:200])
+            elif outs[0] != outs[1]:
                 same = False
                 check("H20 [%s] %r answers as origin/main's hook does" % (profile, line), False,
                       "new: %s | main: %s" % (outs[0][:200], outs[1][:200]))
@@ -1645,6 +1728,11 @@ ROUND3_ROWS = [
     'sort "a"$(cat <<\'EOF\'\\n -o pwned\\nEOF\\n)""',
 ]
 ROUND3_ADMITTED = frozenset([
+    # hook-allowlist-deny: five rows LEFT this set and are denied now, each outside the simple
+    # line the allowlist reads through (design 2026-11-19 §3, rule 1): the push of
+    # `"$(git branch --show-current)"`; `git commit -m "$(cat <<"EOF" … )"`, a heredoc under a
+    # double-quoted delimiter; `ls −la` and `ls ‐la`, a non-ASCII character outside quotes;
+    # and `ls a!b`, a `!` outside quotes
     # lifecycle round 2's audit (A1, A2): every `git add` of a non-file, pathspec or glob, and
     # `date MMDDhhmm…`, left this set — they are denied now (H24); a `git add` of an existing
     # regular file stays
@@ -1653,9 +1741,7 @@ ROUND3_ADMITTED = frozenset([
     'ls',
     'git status',
     'git commit -m "$(cat <<\'EOF\'\\nfix: x\\nEOF\\n)"',
-    'git push -u origin "$(git branch --show-current)"',
     'gh pr create --title t --body "$(cat <<\'EOF\'\\nb\\nEOF\\n)"',
-    'git commit -m "$(cat <<"EOF"\\nmsg $(touch pwned)\\nEOF\\n)"',
     # hook-audit-gaps round 2 (escalations/01-audit-opus.md, E1; NOTES.md, coordinator ruling
     # 7): the `…\nEOF \n$(touch pwned)\n…` row LEFT this set and is denied now. A body line that
     # begins with the delimiter and goes on (`EOF `) is where bash 5.2 ends a `$(…)` heredoc
@@ -1737,8 +1823,6 @@ ROUND3_ADMITTED = frozenset([
     'ls ; ls',
     "ls 'a\\nb'",
     'echo "a\\nb"',
-    'ls −la',
-    'ls ‐la',
     'ls a b',
     'ls\t-la',
     'ls > /dev/null',
@@ -1750,7 +1834,6 @@ ROUND3_ADMITTED = frozenset([
     'ls X=1',
     'ls a~',
     "ls '$HOME'",
-    'ls a!b',
     'echo a=b',
     'echo "a;b"',
     "echo 'a|b'",
@@ -2164,6 +2247,38 @@ for profile in PROFILES:
     decision, reason = bash("consumer", profile, OWN_MOVE, SESSION_S)
     check("H28 [consumer/%s] ... and the move alone is still approved" % profile,
           decision == ALLOW, "%s: %s" % (decision, reason))
+# H30 (hook-allowlist-deny; design 2026-11-19 §3 rule 1): the move is read through the simple
+# line, as the allowlist is. A redirect is one the reader read, never text the line holds
+# inside a quote; and the move's own line still takes the two harmless redirects.
+MOVE_QUOTED_REDIRECTS = [
+    "git mv agentTooling/self/orchestrations/%s plans/orchestrations/%s' >/dev/null'" % (RECORD_SLUG, RECORD_SLUG),
+    "git mv agentTooling/self/orchestrations/%s' >/dev/null ' plans/orchestrations/%s" % (RECORD_SLUG, RECORD_SLUG),
+    "git mv agentTooling/self/orchestrations/%s plans/orchestrations/%s ' >/dev/null '" % (RECORD_SLUG, RECORD_SLUG),
+    "git mv agentTooling/self/orchestrations/%s plans/orchestrations/%s \" 2>&1 \"" % (RECORD_SLUG, RECORD_SLUG),
+    "git mv ' >/dev/null 'agentTooling/self/orchestrations/%s plans/orchestrations/%s" % (RECORD_SLUG, RECORD_SLUG),
+]
+MOVE_REAL_REDIRECTS = [
+    OWN_MOVE + " > /dev/null", OWN_MOVE + " >/dev/null 2>&1", OWN_MOVE + " 2>&1",
+    "git mv 'agentTooling/self/orchestrations/%s' >/dev/null 'plans/orchestrations/%s'" % (RECORD_SLUG, RECORD_SLUG),
+]
+# The one spelling the allowlist read and no longer does: the push of a substituted branch.
+# The allowlist's own text names the branch written out, and the cloud's push rule refuses it
+BRANCH_SUBSTITUTION_PUSH = 'git push -u origin "$(git branch --show-current)"'
+for profile in PROFILES:
+    for command in MOVE_QUOTED_REDIRECTS:
+        decision, reason = bash("consumer", profile, command, SESSION_S)
+        check("H30 [consumer/%s] %r, a redirect inside quotes, is the allowlist denial"
+              % (profile, command), decision == DENY and ALLOWLIST_MARK in reason,
+              "%s: %s" % (decision, reason))
+    for command in MOVE_REAL_REDIRECTS:
+        decision, reason = bash("consumer", profile, command, SESSION_S)
+        check("H30 [consumer/%s] %r, a redirect the reader read, is approved" % (profile, command),
+              decision == ALLOW, "%s: %s" % (decision, reason))
+    for fixture in ("consumer", "self"):
+        decision, reason = bash(fixture, profile, BRANCH_SUBSTITUTION_PUSH, SESSION_S)
+        check("H30 [%s/%s] the push of a substituted branch is the allowlist denial"
+              % (fixture, profile), decision == DENY and ALLOWLIST_MARK in reason,
+              "%s: %s" % (decision, reason))
 # H29 (self/features/orchestrator-move-length-cap/): the line cap (R1) comes before the move is
 # judged — main() asks orchestrator_moves_own_record first, so the cap is checked there too.
 # Padded with whitespace to exactly the cap the move is still approved; one character past it,
@@ -2297,6 +2412,25 @@ check("H22 the allowlist denial names a separate session and says a subagent sha
 decision, _ = decode(run_hook(HOOK_C, CONSUMER, json.dumps(
     {"tool_name": "Read", "session_id": SESSION_S, "tool_input": {"file_path": "x"}}), "local"))
 check("H3 a tool other than Bash and Agent prints nothing", decision == SILENT, decision)
+
+# E2E: the real process (self/features/gate-speed/). Every case above ran in a forked child of
+# a server holding the hook loaded; these run the hook exactly as Claude Code does as well — a
+# fresh process, the JSON on stdin — and the two must print the same, in both fixtures and
+# profiles: the role deny, an allowlisted read, a build script from another session, an
+# implementer brief on Agent, a payload that is not JSON
+E2E_PAYLOADS = (
+    {"tool_name": "Bash", "session_id": SESSION_S, "tool_input": {"command": "./run-plans.sh x"}},
+    {"tool_name": "Bash", "session_id": SESSION_S, "tool_input": {"command": "git status"}},
+    {"tool_name": "Bash", "session_id": SESSION_T, "tool_input": {"command": "./run-plans.sh x"}},
+    {"tool_name": "Agent", "session_id": SESSION_S, "tool_input": {"prompt": MARKER_PROMPT}},
+)
+for fixture, (root, hook, _record, _prefix, _rel) in FIXTURES.items():
+    for profile in PROFILES:
+        texts = [json.dumps(dict(p, cwd=root)) for p in E2E_PAYLOADS] + ["{not json"]
+        for text in texts:
+            differs = hook_driver.parity(hook, text, hook_env(root, profile))
+            check("E2E [%s/%s] the forked driver answers what the real process does for %s"
+                  % (fixture, profile, text[:80]), differs is None, differs)
 
 sys.exit(1 if fails else 0)
 PY

@@ -120,7 +120,7 @@ check "3i. verify passes on an honest build" '[[ $rc -eq 0 ]]'
 ( lib && vanilla_restore "$R" ) > /dev/null 2>&1; rc=$?
 check "3j. restore exits 0 and leaves the tree clean" '[[ $rc -eq 0 && -z "$(git -C "$R" status --porcelain)" ]]'
 check "3k. every file is HEAD's again" 'grep -qxF "$IMPORT_ROOT" "$R/CLAUDE.md" && jq -e "has(\"hooks\")" "$R/.claude/settings.json" >/dev/null'
-check "3l. no skip-worktree bit is left" '! git -C "$R" ls-files -v | grep -q "^S"'
+check "3l. no skip-worktree bit is left" '! git -C "$R" ls-files -v | grep >/dev/null "^S"'
 check "3m. no list is left in the git dir" '[[ ! -e "$R/.git/harness-vanilla-neutralized" ]]'
 
 # A leak: a commit since the start changed a neutralized file.
@@ -137,14 +137,14 @@ K="$TMP/killed"; make_repo "$K"
 check "3o. a second neutralization over a killed attempt restores first and succeeds" \
   '[[ $rc -eq 0 ]] && grep -q "earlier attempt" "$TMP/killed.log" && [[ $(wc -l < "$K/.git/harness-vanilla-neutralized") -eq 3 ]]'
 ( lib && vanilla_restore "$K" ) >/dev/null 2>&1
-check "3p. ... and one restore then cleans it" '[[ -z "$(git -C "$K" status --porcelain)" ]] && ! git -C "$K" ls-files -v | grep -q "^S"'
+check "3p. ... and one restore then cleans it" '[[ -z "$(git -C "$K" status --porcelain)" ]] && ! git -C "$K" ls-files -v | grep >/dev/null "^S"'
 
 # Nothing to take out.
 N="$TMP/none"; mkdir -p "$N"; git init -q "$N"; echo '# plain' > "$N/CLAUDE.md"
 git -C "$N" add -A && git -C "$N" "${GIT_ID[@]}" commit -qm base
 ( lib && vanilla_neutralize "$N" ) > "$TMP/none.log" 2>&1; rc=$?
 check "3q. a tree with no import and no settings is left alone, and the log says so" \
-  '[[ $rc -eq 0 ]] && grep -q "nothing to neutralize" "$TMP/none.log" && ! git -C "$N" ls-files -v | grep -q "^S"'
+  '[[ $rc -eq 0 ]] && grep -q "nothing to neutralize" "$TMP/none.log" && ! git -C "$N" ls-files -v | grep >/dev/null "^S"'
 
 # ── 4: vanilla/run.sh end to end with a fake claude ──────────────────────────
 E="$TMP/e2e"; make_repo "$E"
@@ -175,7 +175,7 @@ check "4b. the session saw no import and no hook" '[[ "$(sed -n 1p "$SEEN")" == 
 check "4c. the session ran from the tree root" '[[ "$(sed -n 3p "$SEEN")" == "$E" ]]'
 check "4d. the build commit carries only the feature" '[[ "$(git -C "$E" diff --name-only "$E_BASE" HEAD)" == app.py ]]'
 check "4e. the tree is restored and clean afterwards" \
-  '[[ -z "$(git -C "$E" status --porcelain)" ]] && grep -qxF "$IMPORT_ROOT" "$E/CLAUDE.md" && ! git -C "$E" ls-files -v | grep -q "^S"'
+  '[[ -z "$(git -C "$E" status --porcelain)" ]] && grep -qxF "$IMPORT_ROOT" "$E/CLAUDE.md" && ! git -C "$E" ls-files -v | grep >/dev/null "^S"'
 E2="$TMP/e2e-fail"; make_repo "$E2"
 FAKE_RC=1 HARNESS_CLAUDE_BIN="$FAKE" HARNESS_METHOD_RESULT="$TMP/result2.json" \
   "$VANILLA/run.sh" "$E2" "$TMP/brief.md" e2e > "$TMP/e2e2.log" 2>&1; rc=$?
@@ -185,12 +185,12 @@ E3="$TMP/e2e-leak"; make_repo "$E3"
 FAKE_LEAK=1 HARNESS_CLAUDE_BIN="$FAKE" HARNESS_METHOD_RESULT="$TMP/result3.json" \
   "$VANILLA/run.sh" "$E3" "$TMP/brief.md" e2e > "$TMP/e2e3.log" 2>&1; rc=$?
 check "4g. a build that commits a neutralized file fails the method (exit 1), naming it, and leaves no bit set" \
-  '[[ $rc -eq 1 ]] && grep -q "changed CLAUDE.md" "$TMP/e2e3.log" && ! git -C "$E3" ls-files -v | grep -q "^S" && [[ ! -e "$E3/.git/harness-vanilla-neutralized" ]]'
+  '[[ $rc -eq 1 ]] && grep -q "changed CLAUDE.md" "$TMP/e2e3.log" && ! git -C "$E3" ls-files -v | grep >/dev/null "^S" && [[ ! -e "$E3/.git/harness-vanilla-neutralized" ]]'
 E4="$TMP/e2e-term"; make_repo "$E4"
 FAKE_TERM=1 HARNESS_CLAUDE_BIN="$FAKE" HARNESS_METHOD_RESULT="$TMP/result4.json" \
   "$VANILLA/run.sh" "$E4" "$TMP/brief.md" e2e > "$TMP/e2e4.log" 2>&1; rc=$?
 check "4h. a run killed by TERM mid-build exits 143 and still restores the tree (rc $rc)" \
-  '[[ $rc -eq 143 && -z "$(git -C "$E4" status --porcelain)" ]] && grep -qxF "$IMPORT_ROOT" "$E4/CLAUDE.md" && ! git -C "$E4" ls-files -v | grep -q "^S" && [[ ! -e "$E4/.git/harness-vanilla-neutralized" ]]'
+  '[[ $rc -eq 143 && -z "$(git -C "$E4" status --porcelain)" ]] && grep -qxF "$IMPORT_ROOT" "$E4/CLAUDE.md" && ! git -C "$E4" ls-files -v | grep >/dev/null "^S" && [[ ! -e "$E4/.git/harness-vanilla-neutralized" ]]'
 
 # ── 5: branch names ──────────────────────────────────────────────────────────
 branch() { ( source "$HERE/harness/lib.sh" && harness_branch_name "$@" ); }

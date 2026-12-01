@@ -1,0 +1,157 @@
+{
+  "slug": "pr-sh-v9",
+  "generated_at": "2026-12-01T13:57:20.559605+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 4.676696800000001,
+    "build": 4.676696800000001,
+    "verify": 0.0,
+    "review": 2.2368949,
+    "total": 6.913591700000001,
+    "planning_pct": 0.0,
+    "build_pct": 67.64496665315079,
+    "verify_pct": 0.0,
+    "review_pct": 32.35503334684921,
+    "cost_per_plan": 2.304530566666667,
+    "cost_per_file": 0.9876559571428574,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 1988,
+    "planning_subagents_s": 0,
+    "planning_s": 0.0,
+    "implementer_s": 1988,
+    "build_s": 1988.0,
+    "verify_s": 0.0,
+    "review_s": 116.435,
+    "executor_s": 2104.435,
+    "total_s": 2104.435,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-12-01T13:43:12+00:00",
+      "last_at": "2026-12-01T13:57:19+00:00",
+      "batch_span_s": 847.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 834.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 908.0,
+      "plan_runs": 3,
+      "pr_opened_at": "2026-12-01T13:57:19+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/205"
+    }
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 4.676696800000001,
+      "build_min": 33.13333333333333,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 2.2368949,
+      "review_min": 1.940583333333333,
+      "review_plan": "01-review-opus",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 0.0,
+    "sessions": 4.676696800000001
+  },
+  "cold_start_tax_tokens": 118405,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 3,
+      "total_turns": 23,
+      "total_cost_usd": 2.2368949,
+      "total_duration_s": 116.435,
+      "flags": []
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 6,
+      "files_edited": 6,
+      "churn_ratio": 1.0
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 83,
+      "loc_changed": 65
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 166,
+      "loc_changed": 172
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    }
+  ],
+  "re_hunting": [
+    {
+      "target": "/home/user/agentTooling/self/tests/pr-sh-v9.sh",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "01-review-opus"
+      ]
+    }
+  ],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.BATgdS/scratch/gates.sh",
+        "/tmp/plan-capture.BATgdS/scratch/gitdir-base.sh",
+        "/tmp/plan-capture.BATgdS/scratch/gitdir-origin.sh",
+        "/tmp/plan-capture.BATgdS/scratch/setup.sh",
+        "/tmp/plan-capture.BATgdS/scratch/tamper.sh",
+        "self/features/pr-sh-v9/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio"
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

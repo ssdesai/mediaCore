@@ -87,13 +87,24 @@ set -uo pipefail
 #      branch (17d): the evidence is pinned to the manifest's branches, not to the
 #      presence of excluded sessions in the repo, or a branch typo would read as an
 #      evidenced $0.00 in every repo that has ever run a batch.
-#  19. one session id with transcripts under two project directories, one longer, is
-#      priced once from the copy that ends latest — whichever directory it is in, walked
-#      or not, and for a pinned session found only elsewhere — with the warning naming the
-#      session, the count and the copy priced; and `--last-branch-instant` reads the same
-#      later copy, so a `to` stamped from it does not cut a pinned session short (19h-i);
-#      both readers also look for a session's subagents beside every copy, not only the
-#      walked one (19j-k).
+#  19. one session id with transcripts under two project directories, one a prefix of the
+#      other, is priced once, every copy merged with each line once — whichever directory
+#      each is in, walked or not, and for a pinned session found only elsewhere — with the
+#      warning naming the session, the count, every copy with its line count and the lines
+#      counted once; and `--last-branch-instant` reads the same merged session, so a `to`
+#      stamped from it does not cut a pinned session short (19h-i); both readers also look
+#      for a session's subagents beside every copy, not only the walked one (19j-k); and a
+#      session SPLIT across the two (no line in both) is priced as their sum (19l-m,
+#      self/features/capture-split-transcripts/); an unreadable copy is skipped with a
+#      warning (19p-q), and the close's claim check over such files — the walked
+#      directory's, a claimed session's second copy, a delegate's — names each and exits
+#      CLAIM_CHECK_UNREADABLE_EXIT, while `--list-sessions` and `--list-subagents` exit 0
+#      naming them and list the readable ones (19s-w), while an unreadable delegate
+#      transcript in another repo's project directory is a WARN only and the check passes
+#      (19x, and 19y2 where its legible header names another feature) — unless its brief
+#      header, read lossily, names this feature (19y) or the
+#      manifest pins it (19z), which exit CLAIM_CHECK_UNREADABLE_EXIT
+#      (self/features/capture-unreadable-transcripts/).
 #
 # Assertions 3-7 were RED until the guard landed in analysis/capture_planning.py, and 3,
 # 8 and 13 RED again until the refusal became the merge; 10-13 were RED until the skip
@@ -217,7 +228,7 @@ check "3b. the prior figure survives in the merged record" \
 check "3c. the carried row is stamped with the capture that priced it" \
   "[ \"\$(python3 -c \"import json;print([s.get('carried_from') for s in json.load(open('$PLANNING'))['sessions']])\")\" = \"['$prior_stamp3']\" ]"
 check "3d. one WARN names the session, and nothing refuses" \
-  "grep 'carried' '$TMP/out3.txt' | grep -q '$SESSION_A' && ! grep -qi 'REFUSING' '$TMP/out3.txt'"
+  "grep 'carried' '$TMP/out3.txt' | grep >/dev/null '$SESSION_A' && ! grep -qi 'REFUSING' '$TMP/out3.txt'"
 
 # ── 4. --force is the escape hatch from the merge ─────────────────────────────
 capture --force > "$TMP/out4.txt"
@@ -302,7 +313,7 @@ cp "$PLANNING" "$TMP/planning.before8.json"
 recapture > "$TMP/out8.txt"
 rc8=$?
 check "8b. an unreachable transcript is carried, not silently zeroed" \
-  "[ $rc8 -eq 0 ] && grep 'carried' '$TMP/out8.txt' | grep -q '$SESSION_A'"
+  "[ $rc8 -eq 0 ] && grep 'carried' '$TMP/out8.txt' | grep >/dev/null '$SESSION_A'"
 check "8c. the priced figure survives" \
   "python3 -c \"import sys; sys.exit(0 if abs(float('$(total_of "$PLANNING")') - float('$reachable_total')) < 1e-9 else 1)\""
 rm -rf "$WT_PROJECTS"
@@ -645,9 +656,10 @@ rm -f "$PLANNING"
 
 # ── 19: one session id, two transcripts, priced once ─────────────────────────
 # A working directory that moves starts a second `<id>.jsonl` under the other project
-# directory, holding the whole session from its first line: the first file stops growing
-# and the second is its superset. The capture prices the copy that ends latest, once, and
-# warns — whichever directory the later copy is in, and whether or not the walk reaches it.
+# directory: either the whole session again from its first line (the first file stops
+# growing and the second is its superset), or only what came after the move (19l-m). The
+# capture merges every copy, each line once, prices that, and warns — whichever directory
+# each copy is in, and whether or not the walk reaches it.
 SESSION_C="cccccccc-0000-0000-0000-000000000003"
 OTHER_PROJECT="$FAKE_HOME/.claude/projects/-moved-working-directory"
 FIRST_INSTANT="2026-07-01T10:00:00.000Z"
@@ -678,20 +690,20 @@ check "19b. a lone copy draws no copies warning" "! grep -q 'project directories
 # The short copy in the repo's directory, the long one in a directory the walk never reaches.
 long_copy > "$OTHER_PROJECT/$SESSION_C.jsonl"
 rm -f "$PLANNING"; capture > "$TMP/out19c.txt"
-check "19c. the later copy is priced, once, though only the earlier is in the walked directory" \
+check "19c. the overlapping copies are priced once, as the long copy alone, though only the shorter is in the walked directory" \
   "python3 -c \"import sys; sys.exit(0 if abs(float('$(total_of "$PLANNING")') - float('$long_total')) < 1e-9 else 1)\" && [ \"\$(python3 -c \"import json;print(len(json.load(open('$PLANNING'))['sessions']))\")\" = 1 ]"
-check "19d. ... and the warning names the session, the count and the copy priced" \
-  "grep -qF 'session $SESSION_C has transcripts in 2 project directories; priced $OTHER_PROJECT/$SESSION_C.jsonl' '$TMP/out19c.txt'"
+check "19d. ... and the warning names the session, the count, every copy merged and the line counted once" \
+  "grep -qF 'session $SESSION_C has transcripts in 2 project directories; priced as one session, every copy merged: ' '$TMP/out19c.txt' && grep -qF '$OTHER_PROJECT/$SESSION_C.jsonl (2 lines)' '$TMP/out19c.txt' && grep -qF '$PROJECTS/$SESSION_C.jsonl (1 lines)' '$TMP/out19c.txt' && grep -qF '; 1 line(s) held by more than one copy counted once' '$TMP/out19c.txt'"
 
 # The long copy in the repo's directory, the short one elsewhere: the same answer.
 rm -f "$PROJECTS/$SESSION_C.jsonl" "$OTHER_PROJECT/$SESSION_C.jsonl"
 long_copy > "$PROJECTS/$SESSION_C.jsonl"
 short_copy > "$OTHER_PROJECT/$SESSION_C.jsonl"
 rm -f "$PLANNING"; capture > "$TMP/out19e.txt"
-check "19e. the later copy in the walked directory is priced once as well" \
+check "19e. the long copy in the walked directory is priced once as well" \
   "python3 -c \"import sys; sys.exit(0 if abs(float('$(total_of "$PLANNING")') - float('$long_total')) < 1e-9 else 1)\""
-check "19f. ... naming that copy" \
-  "grep -qF 'priced $PROJECTS/$SESSION_C.jsonl' '$TMP/out19e.txt'"
+check "19f. ... naming both copies" \
+  "grep -qF '$PROJECTS/$SESSION_C.jsonl (2 lines)' '$TMP/out19e.txt' && grep -qF '$OTHER_PROJECT/$SESSION_C.jsonl (1 lines)' '$TMP/out19e.txt'"
 
 # A pin finds both copies too: the session is pinned, and neither copy is in the walked set.
 rm -f "$PROJECTS/$SESSION_C.jsonl" "$OTHER_PROJECT/$SESSION_C.jsonl"
@@ -711,8 +723,8 @@ fence["sessions"] = [session]
 open(path, "w").write(text[: match.start(1)] + json.dumps(fence, indent=2) + text[match.end(1):])
 PY
 rm -f "$PLANNING"; capture > "$TMP/out19g.txt"
-check "19g. a pinned session filed under two directories elsewhere is priced once, from the later" \
-  "python3 -c \"import sys; sys.exit(0 if abs(float('$(total_of "$PLANNING")') - float('$long_total')) < 1e-9 else 1)\" && grep -qF 'session $SESSION_C has transcripts in 2 project directories; priced $SECOND_PROJECT/$SESSION_C.jsonl' '$TMP/out19g.txt'"
+check "19g. a pinned session filed under two directories elsewhere is priced once, both merged" \
+  "python3 -c \"import sys; sys.exit(0 if abs(float('$(total_of "$PLANNING")') - float('$long_total')) < 1e-9 else 1)\" && grep -qF 'session $SESSION_C has transcripts in 2 project directories; priced as one session, every copy merged: ' '$TMP/out19g.txt' && grep -qF '$SECOND_PROJECT/$SESSION_C.jsonl (2 lines)' '$TMP/out19g.txt'"
 
 # The window evidence reads the same copy the capture prices: the short copy in the walked
 # directory, the long one elsewhere, and `to` stamped from that evidence must lie past the
@@ -758,6 +770,181 @@ check "19j. --last-branch-instant counts a subagent filed beside the later copy 
 rm -f "$PLANNING"; capture > "$TMP/out19k.txt"
 check "19k. the capture prices that subagent too: the total rises past the long copy's" \
   "python3 -c \"import sys; sys.exit(0 if float('$(total_of "$PLANNING")') > float('$long_total') + 1e-9 else 1)\" && [ \"\$(python3 -c \"import json;print(len(json.load(open('$PLANNING')).get('subagents', [])))\")\" = 1 ]"
+
+# A split: the walked directory holds the session up to the move, the other only what came
+# after (no line in both). Both stretches are the session's cost, so the capture prices
+# their sum — the long copy's two responses — where pricing either file alone under-priced it.
+rm -rf "$OTHER_PROJECT/$SESSION_C"
+rm -f "$PROJECTS/$SESSION_C.jsonl" "$OTHER_PROJECT/$SESSION_C.jsonl"
+short_copy > "$PROJECTS/$SESSION_C.jsonl"
+session_line "$SESSION_C" "$AT" "$BRANCH" "msg-c2" "$MODEL" "$LATER_INSTANT" 100 "$LONG_OUTPUT" 0 0 0 > "$OTHER_PROJECT/$SESSION_C.jsonl"
+write_manifest "2026-07-01T00:00:00.000Z"
+rm -f "$PLANNING"; capture > "$TMP/out19l.txt"
+check "19l. a session split across two directories is priced as the sum of both, once" \
+  "python3 -c \"import sys; sys.exit(0 if abs(float('$(total_of "$PLANNING")') - float('$long_total')) < 1e-9 else 1)\" && [ \"\$(python3 -c \"import json;print(len(json.load(open('$PLANNING'))['sessions']))\")\" = 1 ]"
+check "19m. ... and the warning says both were merged, with no line counted twice" \
+  "grep -qF '$PROJECTS/$SESSION_C.jsonl (1 lines), $OTHER_PROJECT/$SESSION_C.jsonl (1 lines); 0 line(s) held by more than one copy counted once' '$TMP/out19l.txt'"
+
+# A subagent split as its session is (self/features/gate-speed/, item 3): the delegate ran
+# while the working directory moved, so its transcript is filed under both of the session's
+# directories, each holding a stretch. It is one delegate, priced as the sum of both
+# stretches — the same total as the whole transcript in one file — where the capture once
+# priced the first file it met and passed over the second as the same agent id.
+AGENT_SPLIT_FIRST_INSTANT="2026-07-01T10:32:00.000Z"
+AGENT_SPLIT_LATER_INSTANT="2026-07-01T10:40:00.000Z"
+AGENT_SPLIT_END_BOUND="2026-07-01T10:40:01Z"
+AGENT_SPLIT_FIRST_OUTPUT=3000
+AGENT_SPLIT_LATER_OUTPUT=5000
+agent_split_first() {
+  subagent_prompt_line "$SESSION_C" "$AGENT_C" "$AT" "$BRANCH" "$AGENT_START_INSTANT" "a delegate"
+  subagent_line "$SESSION_C" "$AGENT_C" "$AT" "$BRANCH" "msg-a1" "$MODEL" "$AGENT_SPLIT_FIRST_INSTANT" 100 "$AGENT_SPLIT_FIRST_OUTPUT" 0 0 0
+}
+agent_split_later() {
+  subagent_line "$SESSION_C" "$AGENT_C" "$AT" "$BRANCH" "msg-a2" "$MODEL" "$AGENT_SPLIT_LATER_INSTANT" 100 "$AGENT_SPLIT_LATER_OUTPUT" 0 0 0
+}
+mkdir -p "$PROJECTS/$SESSION_C/subagents" "$OTHER_PROJECT/$SESSION_C/subagents"
+{ agent_split_first; agent_split_later; } > "$PROJECTS/$SESSION_C/subagents/agent-$AGENT_C.jsonl"
+rm -f "$PLANNING"; capture > "$TMP/out19n-whole.txt"
+agent_whole_total="$(total_of "$PLANNING")"
+agent_split_first > "$PROJECTS/$SESSION_C/subagents/agent-$AGENT_C.jsonl"
+agent_split_later > "$OTHER_PROJECT/$SESSION_C/subagents/agent-$AGENT_C.jsonl"
+rm -f "$PLANNING"; capture > "$TMP/out19n.txt"
+check "19n. a subagent split across the session's two directories is priced as the sum of both, once" \
+  "python3 -c \"import sys; sys.exit(0 if float('$agent_whole_total') > float('$long_total') and abs(float('$(total_of "$PLANNING")') - float('$agent_whole_total')) < 1e-9 else 1)\" && [ \"\$(python3 -c \"import json;print(len(json.load(open('$PLANNING')).get('subagents', [])))\")\" = 1 ]"
+evidence="$(HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --last-branch-instant "$SLUG" --ignore-to 2>&1)"
+check "19o. --last-branch-instant reads the split subagent as one: one second past its later stretch (got $evidence)" \
+  "[ \"\$evidence\" = '$AGENT_SPLIT_END_BOUND' ]"
+rm -rf "$PROJECTS/$SESSION_C" "$OTHER_PROJECT/$SESSION_C"
+
+# One unreadable copy (item 3): the later copy is not UTF-8, so it cannot be read. The
+# capture skips it with a warning naming the file and prices the copy it could read, where
+# it once stopped on the decode error; an unreadable file in the walked directory is passed
+# over the same way.
+printf '\377\376{"not": "utf-8"}\n' > "$OTHER_PROJECT/$SESSION_C.jsonl"
+UNREADABLE_WALKED="$PROJECTS/dddddddd-0000-0000-0000-00000000000d.jsonl"
+printf '\377\376\n' > "$UNREADABLE_WALKED"
+rm -f "$PLANNING"; capture > "$TMP/out19p.txt"; rc19p=$?
+check "19p. an unreadable copy is skipped, not fatal: the capture prices the readable copy alone (exit $rc19p)" \
+  "[ $rc19p -eq 0 ] && python3 -c \"import sys; sys.exit(0 if abs(float('$(total_of "$PLANNING")') - float('$short_total')) < 1e-9 else 1)\""
+check "19q. ... with a warning naming each unreadable file" \
+  "grep -qF 'transcript $OTHER_PROJECT/$SESSION_C.jsonl could not be read' '$TMP/out19p.txt' && grep -qF 'transcript $UNREADABLE_WALKED could not be read' '$TMP/out19p.txt'"
+
+# The close's claim check over the same files (self/features/capture-unreadable-transcripts,
+# item 1): the session is claimed, yet a non-UTF-8 `*.jsonl` sits beside it in the walked
+# directory, its second copy is not UTF-8 and one of its delegates' transcripts is not
+# either. The check names every one and stops on its own exit code, where it once dropped
+# the capture's warnings and passed. The listings over the same fixture (item 2) skip each
+# file with a warning naming it, exit 0 and list the readable session and delegate.
+UNREADABLE_AGENT="$PROJECTS/$SESSION_C/subagents/agent-unreadable.jsonl"
+mkdir -p "$PROJECTS/$SESSION_C/subagents"
+agent_split_first > "$PROJECTS/$SESSION_C/subagents/agent-$AGENT_C.jsonl"
+printf '\377\376\n' > "$UNREADABLE_AGENT"
+UNREADABLE_EXIT="$(sed -n 's/^CLAIM_CHECK_UNREADABLE_EXIT = //p' "$AT/analysis/capture_planning.py")"
+HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --claim-check "$SLUG" > "$TMP/out19s.txt" 2>&1; rc19s=$?
+check "19s. the claim check over a claimed session with unreadable transcripts beside it exits $UNREADABLE_EXIT, not 0 (got $rc19s)" \
+  "[ -n '$UNREADABLE_EXIT' ] && [ $rc19s -eq '$UNREADABLE_EXIT' ]"
+check "19t. ... naming every unreadable file: the walked one, the second copy, the delegate's" \
+  "grep -qF 'transcript $UNREADABLE_WALKED could not be read' '$TMP/out19s.txt' && grep -qF 'transcript $OTHER_PROJECT/$SESSION_C.jsonl could not be read' '$TMP/out19s.txt' && grep -qF 'transcript $UNREADABLE_AGENT could not be read' '$TMP/out19s.txt'"
+HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --list-sessions > "$TMP/out19u.txt" 2>&1; rc19u=$?
+check "19u. --list-sessions over the same fixture exits 0, names the unreadable file and lists the readable session (got $rc19u)" \
+  "[ $rc19u -eq 0 ] && grep -qF 'transcript $UNREADABLE_WALKED could not be read' '$TMP/out19u.txt' && grep -qF '$SESSION_C' '$TMP/out19u.txt'"
+HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --list-subagents > "$TMP/out19v.txt" 2>&1; rc19v=$?
+check "19v. --list-subagents over it exits 0, names the unreadable delegate and lists the readable one (got $rc19v)" \
+  "[ $rc19v -eq 0 ] && grep -qF 'transcript $UNREADABLE_AGENT could not be read' '$TMP/out19v.txt' && grep -qF '$AGENT_C' '$TMP/out19v.txt'"
+rm -f "$UNREADABLE_WALKED" "$OTHER_PROJECT/$SESSION_C.jsonl" "$UNREADABLE_AGENT"
+HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --claim-check "$SLUG" > "$TMP/out19w.txt" 2>&1; rc19w=$?
+check "19w. ... with the unreadable files gone, the same claim check passes, the build claimed (got $rc19w)" \
+  "[ $rc19w -eq 0 ] && grep -qF 'the build is claimed' '$TMP/out19w.txt'"
+# Round 2: exit 8 only for a file this feature could claim. A delegate transcript that is not
+# UTF-8 under another repo's project directory, of a session this feature never claims, is met
+# by the auto-claim's scan of every project directory — a named WARN line, and the check goes
+# on; it once refused every close on the machine.
+FOREIGN_SESSION="ffffffff-0000-0000-0000-00000000000f"
+FOREIGN_AGENT="$FAKE_HOME/.claude/projects/-another-repo/$FOREIGN_SESSION/subagents/agent-foreign.jsonl"
+mkdir -p "$(dirname "$FOREIGN_AGENT")"
+printf '\377\376\n' > "$FOREIGN_AGENT"
+HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --claim-check "$SLUG" > "$TMP/out19x.txt" 2>&1; rc19x=$?
+check "19x. an unreadable delegate transcript in another repo's project directory is a WARN naming it, and the claim check passes (got $rc19x)" \
+  "[ $rc19x -eq 0 ] && grep -F 'transcript $FOREIGN_AGENT could not be read' '$TMP/out19x.txt' | grep >/dev/null '^WARN: ' && grep -qF 'the build is claimed' '$TMP/out19x.txt'"
+rm -rf "$FAKE_HOME/.claude/projects/-another-repo"
+# Round 3: the same place, but the delegate's brief still names this feature on its first
+# line, and only a later line is not UTF-8. Read lossily, the header claims it: exit 8,
+# naming the file — the cross-checkout delegate the brief header exists for.
+BRIEFED_AGENT="$FAKE_HOME/.claude/projects/-another-repo/$FOREIGN_SESSION/subagents/agent-briefed.jsonl"
+mkdir -p "$(dirname "$BRIEFED_AGENT")"
+{
+  subagent_prompt_line "$FOREIGN_SESSION" "briefed" "/elsewhere" "$BRANCH" "$AGENT_START_INSTANT" "feature: agentTooling/$SLUG\\nthe brief"
+  printf '\377\376 not utf-8\n'
+} > "$BRIEFED_AGENT"
+HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --claim-check "$SLUG" > "$TMP/out19y.txt" 2>&1; rc19y=$?
+check "19y. an unreadable delegate under another repo whose brief header still names this feature exits $UNREADABLE_EXIT, naming it (got $rc19y)" \
+  "[ $rc19y -eq '$UNREADABLE_EXIT' ] && grep -F 'transcript $BRIEFED_AGENT could not be read' '$TMP/out19y.txt' | grep >/dev/null '^  unreadable  '"
+rm -rf "$FAKE_HOME/.claude/projects/-another-repo"
+# ... its counter-case: the same file, its legible header naming another feature
+# (`<slug>-two`, a partial match being no match): a WARN, and the check passes.
+mkdir -p "$(dirname "$BRIEFED_AGENT")"
+{
+  subagent_prompt_line "$FOREIGN_SESSION" "briefed" "/elsewhere" "$BRANCH" "$AGENT_START_INSTANT" "feature: agentTooling/$SLUG-two\\nthe brief"
+  printf '\377\376 not utf-8\n'
+} > "$BRIEFED_AGENT"
+HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --claim-check "$SLUG" > "$TMP/out19y2.txt" 2>&1; rc19y2=$?
+check "19y2. ... whose legible header names another feature is a WARN naming it, and the claim check passes (got $rc19y2)" \
+  "[ $rc19y2 -eq 0 ] && grep -F 'transcript $BRIEFED_AGENT could not be read' '$TMP/out19y2.txt' | grep >/dev/null '^WARN: ' && grep -qF 'the build is claimed' '$TMP/out19y2.txt'"
+rm -rf "$FAKE_HOME/.claude/projects/-another-repo"
+# ... and a delegate this manifest pins, its unreadable transcript under another repo's
+# session that nothing claims (no header readable at all): the pin claims it, exit 8.
+PINNED_AGENT_ID="agentp00-0000-0000-0000-000000000005"
+PINNED_AGENT="$FAKE_HOME/.claude/projects/-another-repo/$FOREIGN_SESSION/subagents/agent-$PINNED_AGENT_ID.jsonl"
+mkdir -p "$(dirname "$PINNED_AGENT")"
+printf '\377\376\n' > "$PINNED_AGENT"
+cat > "$FEATURE_DIR/README.md" <<EOF
+# $SLUG
+
+Fixture feature for self/tests/capture-guard.sh.
+
+\`\`\`json
+{
+  "slug": "$SLUG",
+  "branches": ["$BRANCH"],
+  "session_window": {"from": "2026-07-01T00:00:00.000Z", "to": "2099-01-01T00:00:00.000Z"},
+  "exclude_sessions": [],
+  "subagents": ["$PINNED_AGENT_ID"]
+}
+\`\`\`
+EOF
+HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --self --claim-check "$SLUG" > "$TMP/out19z.txt" 2>&1; rc19z=$?
+check "19z. an unreadable transcript of a delegate the manifest pins, under another repo's unclaimed session, exits $UNREADABLE_EXIT, naming it (got $rc19z)" \
+  "[ $rc19z -eq '$UNREADABLE_EXIT' ] && grep -F 'transcript $PINNED_AGENT could not be read' '$TMP/out19z.txt' | grep >/dev/null '^  unreadable  '"
+rm -rf "$FAKE_HOME/.claude/projects/-another-repo"
+write_manifest "2026-07-01T00:00:00.000Z"
+rm -rf "$PROJECTS/$SESSION_C"
+
+# Parsed once (item 3): a session with one copy is read by the walk, and `load_session` takes
+# those lines rather than parsing the file again. Every transcript file the capture reads is
+# counted, in-process, and none may be read twice.
+PARSE_COUNT_SCRIPT="$TMP/parse-count.py"
+cat > "$PARSE_COUNT_SCRIPT" <<'PY'
+import collections, os, sys
+capture_py, slug = sys.argv[1], sys.argv[2]
+sys.path.insert(0, os.path.dirname(capture_py))
+import capture_planning
+counts = collections.Counter()
+read = capture_planning.load_transcript_lines
+def counting(path):
+    counts[str(path)] += 1
+    return read(path)
+capture_planning.load_transcript_lines = counting
+sys.argv = [capture_py, "--self", slug]
+try:
+    capture_planning.main()
+except SystemExit:
+    pass
+print("PARSES", max(counts.values()) if counts else 0, len(counts))
+PY
+rm -f "$PLANNING"
+parses="$(HOME="$FAKE_HOME" python3 "$PARSE_COUNT_SCRIPT" "$AT/analysis/capture_planning.py" "$SLUG" 2>&1 | grep '^PARSES')"
+check "19r. a single-copy session's transcript is parsed once by the capture (got: $parses)" \
+  "[ \"\$parses\" = 'PARSES 1 1' ]"
 rm -rf "$OTHER_PROJECT" "$SECOND_PROJECT"
 rm -f "$PROJECTS"/*.jsonl "$PLANNING"
 

@@ -5,6 +5,17 @@ exits non-zero on a failed assertion and prints one `ok`/`FAIL` line per check; 
 calls a model or the network. `../PROJECT_FACTS.md` → Tests says there is no test
 *runner* here — that is still true; these are scripts the gate `record`s directly.
 
+**The gate runs these `GATE_JOBS` at a time** (4 by default; `../features/parallel-gate/`),
+so a test here may be running beside any other. Each builds its world in its own
+`mktemp -d`, and the gate runs each with a `TMPDIR` of its own (a directory it removes
+when the check ends), so even a fixed name under `$TMPDIR` — the hook's escalation state,
+`agenttooling-hook-state/` — is the test's alone. What a test must not do is write a fixed
+path outside `$TMPDIR` and its own `mktemp -d` (the real checkout, `$HOME`, a port, a
+lock): a test that has to is added to `GATE_SOLO_LABELS` in `../gate.sh`, with the reason,
+and runs alone. None does today. `python3` run without `-B` still writes `__pycache__/`
+into the checkout, which is safe concurrently (CPython writes a `.pyc` to a temporary name
+and renames it into place).
+
 **No test reads or writes the real `~/.claude`.** The seam is `$HOME`: every script here
 that touches a transcript or the claims ledger exports `HOME` to its own `mktemp -d`
 before calling a script under `analysis/`, and `Path.home()` — which resolves the
@@ -60,10 +71,54 @@ every start refuses.
 `CLAUDE_CODE_REMOTE` cleared — because the hook now reads the profile (through
 `hooks/env_profile.py`) and a cloud container would otherwise test the cloud silently:
 `allow-repo-commands.sh` runs every case under both profiles, `hook-cloud-profile.sh` pins
-per call, and `hook-escalation.sh`, `hook-quote-oracle.sh`, `self-settings.sh` (section F)
+per call, and `hook-escalation.sh`, `self-settings.sh` (section F)
 and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's files
 (`feature-lifecycle.sh`, `self-settings.sh`) copies `env_profile.py` with them.
 
+**The four big hook tests run each case through `hook_driver.py`, not a fresh `python3`**
+(`../features/gate-speed/`): `allow-repo-commands.sh`, `hook-orchestrator-role.sh`,
+`hook-cloud-profile.sh` and `hook-editable-inputs.sh`. A hook call was about 77 ms, of which
+about 70 ms was start-up — the interpreter, compiling the 5,700-line hook, its module-level
+tables and sibling imports — and about 6,500 calls made those four tests about 17 minutes of
+the gate; through the driver they take about 100 seconds. Every case is still checked with
+the same expected verdict and reason, and each in its own process. Each of the four ends
+with an `E2E` group that runs cases both ways — the driver and the real hook process, the
+JSON on stdin as Claude Code sends it — and fails if the two print anything different.
+`HOOK_DRIVER=process` in the environment runs every case the old way, as a real process.
+A new hook test that makes more than a handful of calls uses the driver and adds its own
+`E2E` group.
+
+**A pipe into a quiet `grep` is written `| grep >/dev/null -F x`, never `| grep -qF x`.**
+Every test here runs under `pipefail`, and `grep -q` exits at the first match: the command
+feeding it, still writing, takes SIGPIPE, and the pipeline fails on the upstream exit
+status even though grep matched. That was `owner-brief-scope.sh` W1e's now-and-then failure. A
+`grep` that sends its output to `/dev/null` reads to EOF, so it exits with the same status
+`-q` gives and the command upstream is never cut off. The redirect goes straight after
+`grep` so that no argument has to be found to place it (`../features/gate-speed/NOTES.md`
+lists the 173 occurrences this replaced). A `grep -q` that reads a file, not a pipe, is
+fine as it is.
+
+- `hook_driver.py` — not a test: the module the four hook tests above call through.
+  `run(hook, stdin_text, env, cwd=None)` returns what `subprocess.run([hook],
+  input=stdin_text, capture_output=True, text=True, env=env, cwd=cwd)` would (a
+  `CompletedProcess`). It starts one server per hook file, which loads the hook once
+  (`exec` of its compiled source under a module name that is not `__main__`, `sys.argv` and
+  `sys.path[0]` set as `python3 <hook>` sets them), and answers each case from a `fork()`ed
+  child that takes the case's environment whole, its cwd, the payload on fd 0 and fresh
+  files on fds 1 and 2, calls the hook's `main()`, and exits with the interpreter's code (0,
+  a `SystemExit`'s, 1 and the traceback for an uncaught exception, 120 for a failed stdout
+  flush). The server is keyed by the hook's path, the `(name, size, mtime, inode)` of every
+  file in its directory (a test that edits or removes a sibling gets a fresh load) and the
+  case's `PYTHON*` variables, which it is started with. It falls back to the real process
+  under `HOOK_DRIVER=process`, when `python3` on the case's `PATH` is not this interpreter,
+  when the file is not executable or does not start `#!/usr/bin/env python3`, and when the
+  hook fails to load. `parity(hook, stdin_text, env, cwd=None)` runs one case both ways
+  and returns None when the exit code and stdout agree, else a line saying how they differ
+  (the `E2E` groups). Depends on every environment, cwd and file read in `hooks/` being
+  inside a function (true of the hook and its siblings when this was written), so the
+  start-up the server does once reads nothing a case sets; a hook that read its environment
+  at import would be loaded with the test's environment rather than the case's, and the
+  `E2E` groups are what would show it.
 - `level-sentinel.sh` — copies the runner scripts into a `mktemp -d` checkout with a stub
   `claude` (exit code from `CLAUDE_STUB_RC`) and a stub `self/gate.sh` (verdict from
   `GATE_STUB_VERDICT`), then asserts the level-sentinel contract `run-batch.sh` depends
@@ -111,7 +166,9 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   repo with a bare `origin` beside it, copies in the real `feature-start.sh`,
   `feature-capture.sh`, `feature-close.sh`, all four runners (`run-plans.sh`,
   `run-verify.sh`, `run-review.sh`, `run-batch.sh`), `stamp-timing.sh`, `forge.sh`,
-  `plan-runner-{lib,roots}.sh`, `self/pr.sh`, `templates/plans/pr.sh` (outside the repo,
+  `plan-runner-{lib,roots}.sh`, `conformance.py` (without it the close cannot decide
+  whether a PR waits for the owner and requests no merge — `held-pr-no-merge-request.sh`),
+  `self/pr.sh`, `templates/plans/pr.sh` (outside the repo,
   as a consumer's copy) and `analysis/*.py` including `recover_attempts.py`, adds a stub
   gate, a stub setup hook and stub `claude`/`gh` on `PATH`, and drives the whole loop
   with `--self` — start a feature, refuse its stub brief, capture its cost on the branch,
@@ -252,6 +309,26 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `feature-close.sh`'s `CLAIM_CHECK_UNCLAIMED_RC` equal to `capture_planning.py`'s
   `CLAIM_CHECK_UNCLAIMED_EXIT`; and `--allow-unclaimed "<reason>"` lets it through, writing
   the reason to the fence's `allow_unclaimed` (UBe).
+  **UO** (`../features/cloud-claim-moved-cwd/`; beside UC, the fixture copying
+  `coordinator_check.py` for it): a feature whose fence says `profile: "cloud"`, closed by
+  a session that began in its checkout with every line `HEAD` and no pin, is refused before
+  any forge call naming `manifest.py --self <slug> pin-session <id>` (UOa–b), on
+  `CLAIM_CHECK_OWN_UNCLAIMED_RC` equal to `capture_planning.py`'s
+  `CLAIM_CHECK_OWN_UNCLAIMED_EXIT` (UOc); `--allow-unclaimed` does not pass it and records
+  nothing (UOd); a closing session that began elsewhere draws no such refusal (UOe); pinned
+  but with a second copy of its transcript that is not UTF-8, the close refuses naming that
+  file, `--allow-unclaimed` or not, on `CLAIM_CHECK_OWN_UNREADABLE_RC` equal to
+  `CLAIM_CHECK_OWN_UNREADABLE_EXIT` (UOh); pinned,
+  the close runs through silent about it and the capture selects it `pinned` (UOf–g).
+  **UU** (`../features/capture-unreadable-transcripts/`; beside UO): UOh's shape on a fence
+  whose profile is `"local"`, no `--own-session` asked — a session claimed by branch whose
+  second copy under another project directory is not UTF-8 — is refused before any forge
+  call naming that file, `--allow-unclaimed` or not, recording no reason (UUa–b), on
+  `CLAIM_CHECK_UNREADABLE_RC` equal to `CLAIM_CHECK_UNREADABLE_EXIT` (UUc); an unreadable
+  file of an unclaimed session in the repo's own project directory refuses too (UUe); with
+  those gone the same close runs through and opens its PR (UUd) while an unreadable
+  delegate transcript under another repo's project directory is named in a `WARN:` line
+  only (UUf).
   **T3**: a brief that merely mentions the marker mid-line runs; its feature has
   no session, so — let through by UB's `--allow-unclaimed` — the CLOSE's capture refuses — the close exits non-zero with the
   `feature-capture.sh --self <slug>` re-run command, the PR is open all the same, no merge
@@ -972,7 +1049,7 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `other`, under a manifest declaring `typo`, must still refuse and write no
   `planning.json`. It is the shape of every repo that has ever run a batch, so were the
   serialized (repo-wide) `excluded_session_ids` the set behind the refusal instead of
-  `excluded_on_branch`, a branch typo would read as an evidenced $0.00 everywhere. Phase 18: `--all` skips a feature whose `session_window.to` is still null as in flight and writes nothing, while naming the slug still captures it — a corpus-wide run must not freeze a feature `feature-capture.sh` has not captured. Phase 19: one session id with a short and a long transcript under two project directories is priced once, from the copy that ends latest, with the `session <id> has transcripts in 2 project directories; priced <path>` warning — long copy in the walked directory, long copy only in an unwalked one, and a pinned session found only elsewhere; and `--last-branch-instant --ignore-to` reads that later copy too, so the stamped `to` lies past its end and a pinned session under it is priced whole; and a subagent filed beside the later copy only (not the walked directory) is both priced and counted by `--last-branch-instant` (19j–k).
+  `excluded_on_branch`, a branch typo would read as an evidenced $0.00 everywhere. Phase 18: `--all` skips a feature whose `session_window.to` is still null as in flight and writes nothing, while naming the slug still captures it — a corpus-wide run must not freeze a feature `feature-capture.sh` has not captured. Phase 19: one session id with a short and a long transcript under two project directories is priced once, every copy merged with each line once, with the `session <id> has transcripts in 2 project directories; priced as one session, every copy merged: <path> (<k> lines), …; <s> line(s) held by more than one copy counted once` warning — long copy in the walked directory, long copy only in an unwalked one, and a pinned session found only elsewhere; a session split across the two directories (no line in both) is priced as their sum (19l–m, `../features/capture-split-transcripts/`); and `--last-branch-instant --ignore-to` reads the merged session too, so the stamped `to` lies past its end and a pinned session under it is priced whole; and a subagent filed beside the later copy only (not the walked directory) is both priced and counted by `--last-branch-instant` (19j–k). From `../features/gate-speed/`: a subagent whose transcript is split across the session's two directories is priced as the sum of both stretches, the same total as the whole file in one place, with one `subagents[]` row, and `--last-branch-instant` bounds at its later stretch (19n–o); a copy that is not UTF-8 in the unwalked directory, and an unreadable file in the walked one, are skipped with a `transcript <path> could not be read` warning each, exit 0, the readable copy priced alone (19p–q); from `../features/capture-unreadable-transcripts/`: over those two files plus an unreadable delegate transcript beside the claimed session, `--claim-check` names all three and exits `CLAIM_CHECK_UNREADABLE_EXIT` (19s–t), `--list-sessions` and `--list-subagents` exit 0 naming the unreadable file and listing the readable session and delegate (19u–v), and with the files gone the same check passes, the build claimed (19w); an unreadable delegate transcript under another repo's project directory, of a session the feature does not claim, is one `WARN:` line naming it and the check passes (19x), as is one there whose legible first-line header names another feature (19y2), while one there whose first-line brief header names the feature and whose later line is not UTF-8 (19y), or one the manifest pins with no header readable at all (19z), exits `CLAIM_CHECK_UNREADABLE_EXIT` naming it; and, counted in-process by wrapping `load_transcript_lines`, a single-copy session's file is parsed once by the capture (19r).
 - `capture-merge.sh` — `capture-guard.sh`'s scaffolding plus a copy of `report.py`,
   asserting the provenance rules of the merge into the committed record
   (`../features/capture-merges-committed-record/`) over three rounds' coordinators, each
@@ -1554,7 +1631,30 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   and value, a `Z`-suffixed or explicit-offset one is not, and a *sibling* manifest's
   naive bound is not — that last one is what keeps the warning actionable rather than a
   standing complaint about every other feature in both corpora.
-- `allow-repo-commands.sh` — **every case below runs twice**, once per profile
+- `allow-repo-commands.sh` — the hook's decision on one command at a time. The deny side
+  reads through `hooks/simple_line.py` (`../features/hook-allowlist-deny/NOTES.md` lists
+  every row that feature moved, and the table each came from).
+  `GIT_OUTSIDE_GRAMMAR_DENY`: every line outside the grammar that names git is
+  denied (the design's 34 moved rows among them, in the `GIT_OUTSIDE_FROM_*` lists, and
+  `GIT_OUTSIDE_NEW`), each row asserted to be outside the grammar by the reader
+  itself and to name git by the test's own copy of the name test, with a reason that says
+  the line is outside, names the rewrites and carries nothing of the lifecycle's, and
+  (`GIT_OUTSIDE_CONDITION_CASES`) the reader's name for the condition and the word it
+  stopped at. `GIT_GRAMMAR_DENY`: in the grammar the git table judges the words bash runs,
+  behind an environment prefix or a wrapper, with a pattern location, an abbreviated long
+  option (`--force-w`) or a short cluster (`checkout -qb x`), each row in the grammar and
+  denied with the git reason; `GIT_GRAMMAR_NOT_DENIED` is what those readings must not
+  sweep up. `OUTSIDE_GRAMMAR_MOVED`, the lines outside the grammar that name no git
+  (`CHAINED_CD_OUTSIDE_GRAMMAR`, 23 chained `cd`s; `ASSIGN_OUTSIDE_GRAMMAR`, 15 lines that
+  assign a name and use it later on the line; `OTHER_OUTSIDE_GRAMMAR_MOVED`, the rest):
+  each row at the verdict the verdict layer gives it, outside the grammar and naming no
+  git, each deny with the words of its rewrite, each a deny with words or a prompt with
+  none, and the two counts. `OUTSIDE_GRAMMAR_NOT_APPROVED`: one line per condition the
+  reader refuses a line for, none approved, and every condition in the reader's
+  `CONDITIONS` covered but the two no Bash line reaches (`CONDITIONS_NO_LINE_REACHES`).
+  `DENY` holds chained `cd`s in the grammar only. The replay fixture's record of a name
+  assigned and used on one line is a `REWRITE`. Depends also on the reader's `simple_line`,
+  `refusal`, `CONDITIONS`, `NOT_TEXT` and `OTHER_CHARACTER`. **Every case below runs twice**, once per profile
   (`AGENTTOOLING_PROFILE=local`, then `cloud`, `CLAUDE_CODE_REMOTE` cleared, each pass in
   its own fixture), expecting identical answers: the fixture root is no git repo, so the
   cloud pass reads no branch and the cloud-only denies stay silent, and the git deny's
@@ -1581,84 +1681,26 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   repeated `--orchestration`/`--self`/listing option in each position, `=` forms, every
   abbreviation of each capture writing mode beside a listing and beside a decoy `--since
   '--list-… x'`, extra and missing words — and every documented `manifest.py … get` and
-  listing form is in `ENTRY_ALLOW`. The audit rows (hook-audit-gaps) are `GIT_AUDIT_DENY` — a bundled `-fu`, a
-  brace word (F2), a comment's quote (A), a command after a heredoc's body (F1), and phase 3's
-  self-audit rows (a `#` inside a word or after an escaped blank, a `$'` in a comment, a `<<`
-  that is a shift, a CRLF delimiter, a top-level `EOF)`, a whole-argument body holding a quote,
-  nested and sequence braces, braces past the cap) — and the rows added to `DENY` and
-  `GIT_NOT_DENIED` beside them. Round 2's rows are there too: a bare `{` inside `${…}` (the
-  review's item 1), a `$(…)` heredoc ended at `EOF )`, `EOF⇥)`, `EOFS)`, `EOF x)`, `EOFxyz ;
-  true)` and `EOF'q')` (the audit's E1), a `#` right after a `)` that closed a word and a
-  comment in doubt holding a quote (E3), a `#` in an arithmetic expression or a subscript, and
-  `$$'a\'` (the PID and a plain quote). Round 3's (`escalations/02-review-opus.md`,
-  `02-audit-opus.md`; bash deletes a line continuation before it reads the construct around
-  it): an unquoted delimiter's body ended at a terminator joined across one (`EO\⏎F`,
-  `E\⏎O\⏎F`, `EOF\⏎` and an empty line, `⇥EO\⏎F` under `<<-`, inside `$(…)` and inside
-  `"$(cat <<EOF …)"` — R2-1), with a chained `cd` and an own-assignment after such a body in
-  `DENY` and `ASSIGN_DENY`; a substitution opener split by one (`<\⏎(`, `$\⏎(`, `>\⏎(`, and
-  the arithmetic openers before a `<<` — R2-2); a split operator, delimiter and
-  whole-argument head or tail; inside backticks, a continuation in single quotes and the
-  `\\⏎` bash halves to one; and `a=(x)#b; X=/p; cat $X/f` (R2-3). The twins bash joins
-  nothing in — a quoted delimiter, an escaped backslash before the line break — are prompts
-  in `GIT_NOT_DENIED`. Round 4's (`escalations/03-audit-opus.md`): in `GIT_AUDIT_DENY`, a
-  run-on terminator inside `"$(cat <<…)"` with an odd `"` after it — the audit's w1, w2, o13p,
-  w11, w12, w8, w9, x3, x4, x8, o13 and its three split twins, o13u (R3-1: the built reading
-  does not tokenize, and the line is a git command that cannot be read) — its controls w4, x1
-  and x5, the same rule after a placed body, a stood-in heredoc, a dropped comment and a
-  deleted continuation, and the opened head spelled `"$( cat <<`, with tabs, a line break, no
-  blank or a continuation (R3-2: o3, o3p); `TORN_READING_DENY` holds w10 and w14 and two
-  plain-heredoc twins, which name no git and take the does-not-tokenize deny, its reason
-  asserted (x7's too); `TORN_READING_NOT_DENIED` holds what must stay a prompt — the usual
-  commit message and PR body with apostrophes, quotes, backticks and a `$(` in the body, an
-  unquoted delimiter over an odd quote, a comment in doubt read as text, a body never placed.
-  Round 5's (`escalations/04-audit-opus.md`, R4-1): in `GIT_AUDIT_DENY`, a whole-argument
-  head whose delimiter is no bare or fully quoted identifier, each with a command after its
-  `)"` — the audit's p4, p5, p2, p3, p6, p7, p8, p13 (partly and backslash-quoted), e5, e6, e8,
-  e9, e11, e14 (empty), c5, c6, c8, c10, c12, c13, c22 (the canonical message shape), four of
-  its rN run-on twins and ten more rows of its delimiter table, the head's round-4 spellings
-  and such a head beside a usual message — with the controls q5, c1, p1 and e7, denied before
-  the round, and round 4's documented over-deny pinned as the deny it is (a commit message
-  with a line that begins with its own delimiter word and an odd quote after it);
-  `TORN_READING_DENY` gains e12, an own assignment and a bare `echo "$(cat <<E-F…)"` (no git:
-  the does-not-tokenize deny, its reason asserted) and round 4's other two over-denies, pinned
-  (a quote nested in a later `"$(…)"` after a heredoc; the PR-body twin of the delimiter-word
-  line); `TORN_READING_NOT_DENIED` gains the usual message and PR body under `"EOF"`, `EOF`,
-  `-EOF`, `-'EOF'` and `'END_OF_MSG'`, a message whose body names such a head, a herestring, a
-  head with a pipe on its own line, the same delimiters on a plain heredoc, and a `grep` for
-  the head's text (still approved).
-  Round 6's (`escalations/05-audit-opus.md`, B1): `UNLEXED_GIT_DENY` — a git command on line
-  1 and a later line whose quote never closes — is the audit's six first lines (`git push -f
-  origin y`, `git push origin main`, `git reset --hard`, `git clean -fdx`, `git branch -D y`,
-  `git stash drop`) × twelve tails (its four reproductions, `echo '#`, `echo "$(cat <<EOF`, a
-  PR body whose terminator was dropped and `echo '<<`; its six other tails; two with neither a
-  `<<` nor a `#`), then its row with a quoted `<<` on an earlier line, the git word spelled
-  `gi""t` and `g\it`, the line with the push AFTER the unclosed head, the one-line twins
-  (`git rebase 'main`, `git commit -m 'unclosed`), a read on line 1, a message whose
-  terminator was dropped, and three lines with a heredoc that is never terminated and an odd
-  quote after it — each denied, and each with the GIT deny's reason (`GIT_REASON_WORDS`), as
-  is `git push -f origin y⏎echo '`. Two rows moved with it, stricter: `git rebase 'main` left
-  "the unreadable deny names the quote" (`ls 'src` stands there) and `git push -f origin
-  y⏎echo '` left "... with the reason that names the quote"; both are still asserted as
-  denies, now with the git reason. `TORN_READING_NOT_DENIED` gains the same tails on a line
-  that names no git — after a read, a write, a chained `cd` and an own assignment, each the
-  prompt it was — and what bash tokenizes on a line that names git (an apostrophe in a
-  comment, in a placed body and in a body never terminated; `git commit -m $'it\'s'`).
-  Round 7's (`escalations/06-audit-opus.md`, B1, and `06-review-opus.md`): the round-6 deny
-  asks bash itself (`bash -n`). `BASH_REFUSED_GIT_DENY` — the audit's five first lines (the
-  six above less `git stash drop`) × its five second lines (`echo $'\'' "`, `echo $'\'' '`,
-  `echo $'\'' "$(cat <<EOF`, `: $'a\'b' "x`, `echo ${x:-$'\''} "`), then the escaped quote on
-  a complete line of its own before and after the push, beside a `#`, in a substitution,
-  after a `$$`, before the push on its own line, with `g\it`, before a PR body whose
-  terminator was dropped, and in a heredoc that is never terminated; and the round's two
-  over-denies, pinned (`git push -f origin y; echo $'\'' "`, of which bash runs nothing, and
-  an extglob pattern beside the escaped quote after a `shopt -s extglob` the check does not
-  execute) — each denied with the GIT deny's reason. `BASH_PARSED_QUOTE_DENY` — the review's
-  `git commit -m "$(echo "it's")"` and `"$(printf "%s" "don't")"`, the backtick and
-  `${x:-"it's"}` spellings and a `git log --grep` — is the does-not-tokenize deny round 5
-  gave them: denied, with the reason that names the quote and none of the git deny's words.
-  `BASH_PARSED_PROMPT` — the review's `"$(echo "it's #1")"`, the same after a push, three
-  well-formed ANSI-C lines (`git push -f origin y⏎echo $'\''` among them) and the audit's
-  tail on a line that names no git — is the prompt each was. No row moved or was removed.
+  listing form is in `ENTRY_ALLOW`. The lines the audits of the earlier deny side found
+  (`../features/hook-audit-gaps/NOTES.md` has each round's account) are rows of
+  `GIT_OUTSIDE_GRAMMAR_DENY`, held by its one rule: `GIT_AUDIT_DENY` — a brace word in a
+  git command, a comment's quote after one, a command after a heredoc's body however the
+  operator is spelled, a `$(…)` heredoc bash ends at a run-on line (`EOF)`, `EOF )`,
+  `EOFS)`), a terminator, operator, delimiter or substitution opener split by a line
+  continuation, a `#` that starts no comment, an odd quote after a body bash has ended, a
+  whole-argument heredoc whose delimiter is no bare or fully quoted identifier — which is
+  also asserted denied as a table of its own; `UNLEXED_GIT_DENY`, a git command on line 1
+  and a later line whose quote never closes (`UNLEXED_GIT_FIRSTS` × `UNLEXED_GIT_TAILS`,
+  and the variants beside them); and `BASH_REFUSED_GIT_DENY`, the same line with a `$'…'`
+  that escapes a quote (`BASH_REFUSED_GIT_FIRSTS` × `BASH_REFUSED_GIT_TAILS`, and its
+  variants). The five rows of those audits that are in the grammar — a force bundled into
+  short flags (`-fu`, `-uf`, `-vfq`) and a push after the canonical heredoc word — are in
+  `GIT_GRAMMAR_DENY`. `TORN_READING_NOT_DENIED` holds what stays a prompt beside them: the
+  commit message and PR body written as a heredoc word, with apostrophes, quotes,
+  backticks and a `$(` in the body, a message whose body names a heredoc head, a
+  herestring, a plain heredoc whose body holds an odd quote or is never terminated, a
+  line with no git on it and an open quote after a `<<`, and a `grep` for the head's text
+  (approved).
   Asserts that ordinary reads and runs are approved; that each entry point is approved by
   basename when its path resolves inside the root, and prompts outside it, through an
   escaping symlink, or in a writing form (`capture_planning.py --recapture`/`--all`,
@@ -1667,26 +1709,29 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   basename matching never widens `python3`; that a BARE `check-plans.sh` or `gate.sh`
   prompts, since bash would resolve a word with no directory component along `$PATH`
   while the hook judged a file it found in the repo; that every ref-moving git shape is **denied**
-  wherever it sits on the line (after a separator, in a `(…)` subshell or a `$(…)`
-  substitution, behind `-C`, `--git-dir=` or `-c k=v`) with a reason naming LIFECYCLE
+  wherever it sits on a line in the grammar (`GIT_DENY`: after a separator, behind `-C`,
+  `--git-dir=` or `-c k=v`; in a subshell or a substitution it is the outside-grammar deny
+  above) with a reason naming LIFECYCLE
   rule 2, `feature-start.sh` as the way in **and** `feature-close.sh` as the way out —
   `git worktree move|lock|unlock|repair` and `git branch --delete|--move` among the
   denied, the four shapes `permissions.deny` used to miss — while `git branch --show-current`, `git worktree
   list`, `git branch --list 'feat*'` (after a listing flag a positional is a pattern),
   a plain `git push`, `git checkout -- <file>`, `git reset <file>`, a quoted
-  `'git rebase'`, a heredoc and a `#` are not; that a push to `main` (round 2: `origin
+  `'git rebase'` and the commit message written as the canonical heredoc word are not
+  (`GIT_NOT_DENIED`); that a push to `main` (round 2: `origin
   main` — a prompt until then — `-u`, `HEAD:main`, `+main`, `refs/heads/main`, `:main`,
   `--delete`, `--repo origin main`, `--repo=origin main`, behind `-C`, in a chain) is
   **denied** in both profiles with a reason naming LIFECYCLE rule 2 and
   `feature-close.sh`, while `main-x`, `mainline` and `main:x` still prompt; that
   both denies fire with no `CLAUDE_PROJECT_DIR` and no `cwd`; that any command chaining `cd` or
-  `pushd` with another command is **denied** (separators `&&`, `||`, `;`, `|`, `&`, a
-  line break, a `(` subshell) with a reason naming the rewrite, while `cd`
+  `pushd` with another command is **denied** (`DENY`: separators `&&`, `||`, `;`, `|`,
+  glued or spaced) with a reason naming the rewrite, while `cd`
   as an argument, in quotes, as a redirect target, in a heredoc body (including one
   behind a mid-word `#`), inside a `$(…)` substitution quoted or not (nested ones too,
   with a word after the `)` not read as a command) or on its own is not; that the four
   motivating shapes are approved once rewritten as a standalone `cd` and the command;
-  and that simple brace lists are approved when every expansion passes; that every
+  and that a simple brace list is sent back with its expansion written out (it was
+  approved until `../features/hook-allowlist-approval/`); that every
   bypass the audit found is refused (variable expansion, `--flag=value` paths, attached
   and combined short flags, sed's `w`, `git branch` mutation, exec-through flags,
   brace expansion to a path outside, a forbidden flag, `~`, or through nested, quoted
@@ -1719,9 +1764,8 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   (`python3 src/a.py -c conf.yaml`); that the `cat` exemption covers the heredoc's body
   and not the rest of its first line, so `cat <<'EOF' | python3` and
   `bash -c "$(cat <<'EOF' … EOF)"` are denies; that a line which does not tokenize at
-  all — the seventh shape — is denied with a reason naming the **quote** (`cat 'x`,
-  `git rebase 'main`, `cd 'x && ls`, `X='/p; cat $X`, each of which used to sit in a
-  NOT_DENIED list), while the same quote inside a heredoc body or behind a `#` still
+  all — the seventh shape — is denied with a reason naming the **quote** (`UNREADABLE_DENY`: `cat 'x`,
+  `cd 'x && ls`, `X='/p; cat $X`, `ls 'src`, none of which names git), while the same quote inside a heredoc body or behind a `#` still
   prompts; that single-quoted shell
   characters are literal while double-quoted ones are not — including **for the opaque
   scan**, which read a word's outer single quotes off before asking whether it held a
@@ -1749,20 +1793,19 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   rewrite), where each used to prompt (`self/DESIGN-2026-10-05-cloud-execution.md` §9); that the **ASK** class
   prints nothing at all (`git diff main...HEAD`, `x=$(cd dir && pwd)`, an all-ASK
   sequence, a pipeline, `X=1 make`, `cat README.md > f`, `cat /etc/hosts`, a CR, a NUL), with no
-  `ask` decision anywhere in it; that a heredoc or a `#` anywhere holds the new shapes off
-  the line entirely, as it does the three older denies; that a **file authored through
+  `ask` decision anywhere in it; that a **file authored through
   the shell** (`../features/shell-write-rewrite/`) is denied with a reason naming the
   member as written, the Write and Edit tools and why (`AUTHORING_REWRITE`: `echo`/`printf`
   through every redirect operator and spelling, `cat`/`tee` fed a heredoc, a herestring or
   a pipe from `echo` with output to a path — the motivating `cat >> tests/test_x.py
   <<'EOF'` among them — and every `sed -i` spelling), that a literal-fed `tee` gets that
   reason and not the scratchpad one while a heredoc into an interpreter with an output file
-  is still the opaque deny, that a chained `cd` or an own-assignment on the same line
-  still gets its own older deny reason (`AUTHORING_BEHIND_SHAPE_DENIES`), and that
+  is still the opaque deny, that a chained `cd` on the same line
+  still gets the chained-`cd` deny's reason (`AUTHORING_BEHIND_SHAPE_DENIES`), and that
   captured output, the commit-message heredoc, a quoted
-  or escaped `>`, fd duplications, the non-file targets, a process substitution, `sed`
-  without `-i`, `cp`/`mv`/`touch`/`mkdir`/`rm`/`ln`, a heredoc body full of redirects and a
-  `#` on the judged line are not (`AUTHORING_NOT_DENIED`) — nine cases moved into that
+  `>`, fd duplications, the non-file targets, a process substitution, `sed`
+  without `-i`, `cp`/`mv`/`touch`/`mkdir`/`rm`/`ln` and a heredoc body full of redirects
+  are not (`AUTHORING_NOT_DENIED`) — nine cases moved into that
   list from `PROMPT`, `OPAQUE_NOT_DENIED`, `ASK_CASES` and `MIXED_REWRITE`, whose `echo x >
   cd && ls` became `cat README.md > cd && ls` to keep its point
   (`../features/shell-write-rewrite/NOTES.md`); that `self/tests/fixtures/hook-replay-2026-09-18.json`
@@ -1792,25 +1835,162 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   escalation state and every opaque command is a plain `deny`: the counter, the `ask`
   and the scratch entry point are `hook-escalation.sh`'s. The list of bypasses is
   `hooks/README.md` → What the audit found.
-- `hook-quote-oracle.sh` — `never_judged`, the guard every deny and rewrite in
-  `hooks/allow-repo-commands.sh` keeps, checked against the shells themselves. Loads the
-  hook as a module by path and puts every string of up to five characters from
-  `' " \ $ # space a`, plus 20,000 longer ones from a fixed seed, to `bash` and — where it
-  is installed, since Claude Code runs the Bash tool in the user's own shell and on macOS
-  that is zsh by default — `zsh`, as
-  `: <string> ; echo OK` under `eval`: once as written (no `OK` and status 0 is a comment)
-  and once with every `#` spaced out (which makes any `#` the shell reads unquoted a
-  comment). Asserts per shell that the guard lets through no line the shell reads a
-  comment in, none it reads an unquoted `#` in, none it cannot parse that carries a `#`,
-  and that whatever it lets through and `shlex` refuses to split the shell refuses too
-  (the "does not tokenize" deny must not tell the model to close a closed quote); and
-  across the shells that a line is held back only for a reason — an unquoted `#`, an open
-  quote with a `#`, or a `$'…'` escaping a quote — so a guard that held everything back
-  fails. Depends on the hook's `CHAIN_PUNCTUATION`, `CHAIN_WHITESPACE` and
-  `SHLEX_NO_COMMENTERS`, which it lexes with as the denies do. The shells run `:` and
-  `echo` only; the alphabet has no separator, redirect or substitution. It exists because
-  three review rounds of `hook-hash-chained-cd` each found the guard's quote model wrong
-  by reasoning about bash, and none found that zsh reads `$$'…'` the other way.
+  **The approval through the one reader** (`../features/hook-allowlist-approval/`,
+  `../DESIGN-2026-11-19-hook-allowlist.md` §6): `GRAMMAR_REWRITE` holds every line that was
+  approved and is now sent back (the design's eleven rows among them, moved from the tables
+  that approved them and never deleted), each with the words its reason must carry
+  (`GRAMMAR_*_WORDS`: the shape's rewrite, and the word as written);
+  `GRAMMAR_NOT_REWRITTEN` the same shapes on lines the hook would not approve anyway, which
+  keep their prompt, and the comments the deny side still owns; `DEFECT_NOT_APPROVED` and
+  `DEFECT_PROMPT` the design's three planted-link lines with the link planted in the
+  fixture (`a >/dev/null b`, ``dir/`x``, `hid/.out`, each a link to `/etc/hosts`) and `ls
+  src &`, `ls src;`, `cat =python3`, with `DEFECT_CONTROLS` the same lines made harmless,
+  which are approved; `PATTERN_PROMPT` and `PATTERN_ALLOW` the pattern confinement (a
+  hidden match, an absolute pattern, a `?`); `NEWLY_APPROVABLE` the three kinds of line
+  that became approvable (a `<` or `>` in double quotes, a quoted operator word, a line
+  the fail-closed rule refused), with `NEWLY_APPROVABLE_STILL_JUDGED` the same spellings
+  around a path outside the root or a program not on the list, which still prompt; and
+  `WRITTEN_PROMPT` the refusals kept from the old reader (an empty word, a quoted `~`, a
+  brace in double quotes, a quoted glob character).
+- `hook-grammar-differential.sh` — `simple_line` in `hooks/simple_line.py`, the reader of the
+  simple-line grammar (`../DESIGN-2026-11-19-hook-allowlist.md` §1), checked against the
+  shells themselves: the design's §4 checks 1 to 4. Checks 1 and 2 load the reader by path,
+  never the hook; checks 3 and 4 load the hook too. **Check 4**
+  (`../features/hook-allowlist-deny/`): over corpus C (`corpus_c`, `CHECK4_CASES` seeded
+  lines built around a ref-moving git command, its words under every quoting, behind a
+  prefix, a wrapper, a reserved word, a group, a subshell, a substitution, a heredoc, a
+  comment, a line break or a redirect, in the grammar and outside it), per shell: when the
+  shell itself invoked `git` with arguments the hook's `git_mutates` calls ref-moving,
+  `main()` answered a deny, and the same deny each of `DENY_HOLDS_CALLS` times in one
+  session, so a rewrite that decays to an `ask` does not pass. Against a vacuous pass: floors on how many lines moved a ref at all
+  and on each side of the grammar (`MIN_REF_MOVING_LINES`, `MIN_REF_MOVING_EACH_SIDE`), and
+  the same check run with a judge that never denies, and with
+  `outside_grammar_git_reason` switched off, must each find lines. The hook's
+  `orchestrator_record` is answered in the test (`ROLE_LOOKUP`): with a session id in the
+  payload it is a git subprocess per call, and the role is not what the check reads.
+  Three inputs. **The tables** `IN_GRAMMAR` and `OUTSIDE_GRAMMAR`: one line per condition of
+  §1, each inside row with the reading the reader owes (words, pattern indexes, redirects,
+  environment prefix, heredoc body) and each outside row with the name of the reader's
+  condition that refuses it; read, never run, and every condition the reader defines must
+  have a row. **Corpus A**: every string of up to three tokens after a fixed `p0 `, and
+  40,000 longer ones from a fixed seed, over an alphabet of the stub programs, the git
+  words and every character class the grammar admits or refuses (167,550 lines, about
+  13,000 in the grammar). **Corpus B**: 3,000 lines built from the grammar's productions —
+  quoted pieces with hostile contents, assignments, every redirect operator, heredoc words
+  with hostile bodies — each with the reading the production implies. Every line of A the
+  reader places in the grammar and every line of B is `eval`ed by each `bash` and `zsh`
+  found under `/bin`, `/usr/bin` and `PATH` (zsh skipped with a line when not installed), in
+  a subshell whose `PATH` names nothing and whose directory, also its `HOME`, is an empty
+  one of its own, with `p0`, `a`, `b`, `git` and `cd` defined as functions that log their
+  arguments and the value of `V`. No alphabet holds a `/`, so no line can name a path
+  outside its directory; the one real program is `/bin/cat`, behind a `cat` function, which
+  copies the heredoc word's body. Asserts **check 1**, per shell: each invocation the shell
+  made is a command the reader returned (the same program and words, a pattern standing for
+  itself or the names it matched, the same `V` prefix), each file created is a redirect
+  target the reader returned, the shell's own `-n` reports no syntax error, and every command the line **owes** was
+  invoked — the stubs always succeed, so each command runs unless a `||` skips its pipeline;
+  a line is excused when a program is no stub, a word holds a pattern (zsh aborts on one
+  that matches nothing), or a redirect reads a file or names a target no shell can open, and
+  where the separators cannot be read off the text apart from the reader (a corpus A line
+  holding a quote) only the first command is owed. Without it a shell-side expansion error
+  that stops the command passed, which is how zsh's `V==ls` first went unseen; and
+  **check 2**: the reader places every line of B in the grammar with exactly the reading
+  its production implies. Against a vacuous pass: `KNOWN_DISAGREEMENTS` hands the comparison
+  eight wrong readings it must flag, each shell must have invoked something on a floor of
+  lines, a floor of lines must owe an invocation, and corpus A must place a floor of lines in the grammar. Prints each shell's
+  elapsed time against a 60-second budget it does not assert (about 20 seconds a shell
+  here, the drivers run in parallel). The driver is written for bash 3.2 as well (no
+  `mapfile`), which this container cannot run. **Check 3**
+  (`../features/hook-allowlist-approval/`): the hook is loaded in-process under the local
+  profile with the three stub programs added to its `READ_ONLY_PROGRAMS`, and every line of
+  corpus A, corpus B and the tables (about 170,000) is put to its `main()` as a Bash
+  payload, in a pool of forked workers; every line `main()` answers `allow` for must pass
+  the test's own statement of the design's "Approvable" tier (`approvable`, written from
+  the reader's output and sharing no code with the hook: in the grammar, no environment
+  prefix, no heredoc word, no `..`, line break or NUL in a word, no redirect but `2>&1` and
+  an output to `/dev/null`). Against a vacuous pass: `main()` must approve a floor of
+  lines (`MIN_APPROVED_LINES`, 1,000), each row of `APPROVED_BY_MAIN`, no row of
+  `NEVER_APPROVED` (the shapes the old reader approved, and lines in the grammar the tier
+  refuses) and no row of `REFUSED_BY_THE_RULES` (lines the tier passes and the per-command
+  rules refuse). Depends on the reader's `CONDITIONS`,
+  `MAX_LINE_CHARS` and the `Command`/`Word`/`Redirect`/`Assignment` fields, and for check 3
+  on the hook's `main`, `READ_ONLY_PROGRAMS` and the decision JSON it prints.
+- `hook-readme-contract.sh` — "The contract" in `../../hooks/README.md`, the one place the
+  hook's guarantees are stated (`../DESIGN-2026-11-19-hook-allowlist.md` §5): every
+  guarantee has a gate test that exists. Reads the section's table (`| # | Guarantee | Held
+  by |`) and asserts that it has the rows G1 to G7, each once, and that no "Held by" cell
+  names a test file that does not exist under this directory, a file `../gate.sh` does not
+  record, a table none of the cell's files assigns (a family is written `ENTRY_*`), or a
+  numbered check ("check 3", "H20", "10d") its file's text lacks; and that every cell names
+  a test file. So that it can fail: the same reading with one cell planted (no test, a
+  missing file, a table nobody assigns, a check the file lacks) reports that cell and no
+  other. Reads files only; no hook is run. Depends on the README's heading `## The
+  contract`, the table's three columns, and the convention that a name in backticks in a
+  "Held by" cell is a test file or a table.
+- `hook-editable-inputs.sh` — the inputs the hook decides on that an agent can change
+  (`../features/hook-editable-inputs/`), every row the real hook fed a real payload in a
+  throwaway root: a consuming repo with the hook vendored (a feature in each layout, each
+  with a `rulings.md`, `analysis/` beside the hook, and an orchestration record at the old
+  vendored place) and agentTooling's own shape. The hook's git reads a `HOME` the test owns
+  and no system config, so each row decides every key. Three tables, each named by a row of
+  `../../hooks/README.md` → "The contract". `PROTECTED_WRITES` (G8): a Bash line naming a
+  feature's `rulings.md`, anything under the hook's own `hooks/`, the vendored
+  `analysis/roots.py`, or a git directory's `config`, `config.worktree` or `hooks/`, that
+  is not an approved read, is `ask` in an attended session and `deny` under
+  `AGENTTOOLING_HEADLESS`, in both layouts and under both profiles: `cp`, `mv`, `tee`, a
+  redirect, `ln`, `install`, `rsync`, `dd of=`, `sed -i`, `rm`, `git restore`, `git
+  checkout --`, a relative, `./`, doubled-slash, absolute, quoted, other-case or
+  pattern spelling, the directory as a `-t` target or a copy's destination, a bare name
+  from a cwd inside the directory, the path inside a `bash -c` string, and the path
+  written out on a line outside the grammar; five repeats in one session are each still
+  answered (no decay); and a pattern matching 300 paths is asked about in the grammar and
+  left alone outside it. `LOCATED_WRITES`: a relative path behind `git -C <dir>` (chained,
+  behind another global option, absolute, from a subdirectory) is read from where git runs,
+  so `git -C <feature dir> restore rulings.md` is the rule's answer and `git -C plans
+  restore agentTooling/hooks/policy.py` is not; a `-C` pattern is the git table's deny.
+  `REWRITE_SHAPES` (security audit round 1, B1): fourteen shapes the hook sends back for a
+  rewrite, each checked to be a deny without a protected path, are still a `deny` on the
+  first attempt with each of four protected paths on the line, attended and headless;
+  three of them repeated five times in one session are the deny for the two attempts it
+  holds and then the rule's `ask` (headless: `deny`), never silence; and a named line with
+  no rewrite shape clears the session's rewrite count as the silence it replaces did. `PROTECTED_READS`: `cat`, `head`, `grep`, `wc`, `bash -n` and a
+  read-only git of the same files are still approved; `PROTECTED_UNTOUCHED`: a sibling
+  file, `git add` and `git commit` of a protected file, a test that shares the hook's
+  basename, and a hook module run as a program never get the rule's answer. `CLASSIFIER`
+  (G9): with the vendored `analysis/roots.py` edited to answer stranded always, stubbed to
+  print the go-ahead, symlinked, missing, or beside a planted `routing.py`, sibling module
+  or `__pycache__`, the orchestrator's move of agentTooling's shipped record, an ambiguous
+  one, one with no feature and one whose earlier fence lists an agentTooling feature is the
+  allowlist denial, and the move of a stranded own record is approved with the classifier
+  untouched or edited; `CLASSIFIER_AGREES` runs `roots.py stranded` and the hook over the
+  same eighteen records and holds the two equal on every row (since
+  `../features/orchestration-classifier-gaps/` both read every fence and normalized repo
+  names through `orchestrator_role.record_repo_keys` and `shared_rules.record_repo_key`: an
+  earlier fence listing an agentTooling feature, or one that is no record, is refused by both;
+  a consumer feature in an earlier fence only, ` consumer`, `consumer.git` are stranded to
+  both; `agentTooling.git` or its origin url beside the consumer, a `repo` that is no string,
+  are refused by both); and a classifier file
+  that is a symlink or missing still refuses the move of a stranded record, restored
+  approving it again. Two restated values are held: the rows name the rulings file as
+  `plan-runner-roots.sh`'s `OWNER_RULINGS_NAME` does, and the shipped record's repo name
+  is asked of `analysis/` (`roots.SELF_CORPUS_IDENTITY`), so the hook's
+  `ORCHESTRATOR_TOOLING_REPO` parting from it fails the ambiguous rows. `CONFIG` (G10): `git log` and `git status` are approved under an
+  empty config, a developer's common keys (each alone too) and the cloud container's own,
+  and not approved when the repository config, the global config, an included file, an
+  `includeIf` file, `config.worktree`, `GIT_CONFIG_COUNT`, a `GIT_CONFIG_GLOBAL` file or a
+  `GIT_CONFIG_SYSTEM` file holds a `!` alias, `core.pager`, `diff.external`,
+  `core.fsmonitor`, `core.hooksPath` or an unknown key (and six more for the first three),
+  with no program any key named having run; behind `-C`, from a subdirectory and for every
+  read-only git subcommand; when the config listing fails or does not parse; and with
+  `--show-signature`, a `%G` format or the `signature` atom in a `git branch` `--format=`
+  or `--sort=` value (other formats and sort keys still approved); the orchestrator's record move is held to the push's
+  keys too (approved under an empty config, not under a key off the list). In a cloud container the container's live config is
+  one more approving row. The own-branch push's rows are `hook-cloud-profile.sh` Q11.
+  Because an approved git read now depends on the config, `allow-repo-commands.sh`,
+  `hook-escalation.sh`, `hook-grammar-differential.sh` and `hook-orchestrator-role.sh` hand
+  the hook `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`, as
+  `hook-cloud-profile.sh`'s `hook_env` already did: a developer's own `~/.gitconfig` (a
+  pager, a `!` alias) must not turn an approve row red.
 - `hook-escalation.sh` — the other half of the same policy, with `$TMPDIR` redirected to
   its own `mktemp -d` for the whole run, since that is where the hook keeps its state.
   One throwaway root, a scratch directory holding `x.sh`, `x.py` and a symlink out, and
@@ -1818,7 +1998,7 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   opaque commands in a row are denied and the third is `ask`, with a reason saying the
   command is still unreadable after the two rewrites and is the human's call; that a
   readable command between them resets the counter whether it is approved (`ls src`),
-  merely refused (`rm -rf src`) or itself denied for one of the three older shapes
+  merely refused (`rm -rf src`) or itself denied for one of the older shapes
   (`git worktree add x`) — "readable", not "approved", is the rule; that two session ids
   count independently and a payload carrying an `agent_id` counts independently of its
   parent session, which is how a delegate is told from the session it shares a
@@ -1857,13 +2037,14 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   again, and a headless runner prints nothing at that escalation while the counter still
   advances. §9h–9i: a file authored through the shell counts the same way — two
   (`echo x > f`, a `cat` heredoc into a file) are denied and a third (`sed -i`) is the
-  `ask` with the escalation's own reason. §10 (hook-audit-gaps, round 6): five lines in a
-  row that name git and do not tokenize (`git push -f origin y⏎echo '#`, `git rebase
-  'main`) are each the git deny, never the `ask`, while the same shape with no git on it
-  (`cat 'x`) still decays on the third. §10c–10d (round 7): three lines that name git, that
-  the hook's lexer refuses and that bash parses (`git commit -m "$(echo "it's")"`) are the
-  rewrite deny again — deny, deny, `ask` — and five that bash refuses behind an ANSI-C
-  quote (`git push -f origin y⏎echo $'\'' "`) are each the git deny. Depends on
+  `ask` with the escalation's own reason. §10: outside the grammar, a line that names git
+  never decays — five lines in a row that name git and do not tokenize (10a: `git push -f
+  origin y⏎echo '#`, `git rebase 'main`), five that bash parses (10c: `git commit -m
+  "$(echo "it's")"`, `git status # it's`) and five that bash refuses behind an ANSI-C quote
+  (10d: `git push -f origin y⏎echo $'\'' "`) are each a `deny`, never the `ask`, while the
+  same shape with no git on it (`cat 'x`) still decays on the third (10b); 10e: that deny
+  neither counts an attempt nor clears the count, so two rewrite denies with git lines
+  between them still make the third an `ask`. Depends on
   `OPAQUE_REWRITE_ATTEMPTS` being 2 and on
   the state directory being an explicit name under `$TMPDIR`. No model, no network.
 - `hook-cloud-profile.sh` — the hook's **profile** half
@@ -1905,35 +2086,24 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   is, and an uncommitted edit away from a committed one does not withdraw it; the T table also holds B2
   (`git push origin <b> "2">/dev/null` and `\2>/dev/null`, a quoted or escaped digit, refused in the cloud; green
   since #139) and `-fu`/`-uf` (a force bundled into short flags, refused in both), and a command after a heredoc's
-  body (`cat <<EOF⏎x⏎EOF⏎git push origin main`, glued `;<<`, `&&<<`, an `EOF)` line) is denied, F1; H6/H7/H8 run
-  the build-script judge and `heredoc_body_span`/`judged_text`/`heredoc_argument_at` directly — a comment's quote,
-  a line continuation, a reader piped into a launcher, the launchers the denylist lacks (hook-audit-gaps, A, B, C,
-  with the coarse rule's cost pinned: a bare glob to a non-exempt command is a run) and where a body ends;
-  **H9–H14, R7 and R8 are phase 3's** — H9: a build script FED by input redirection is a run (`bash <
-  run-plans.sh`, `<>`, `N<`, `{fd}<`, glued, quoted, before the program; `cat < run-plans.sh` and `sort <
-  run-plans.sh` are not); H10: beside a reader that names one, any command that is no plain filter launches it
-  (`| unshare sh`, `| ash`, `| ./sort`, `| sort --compress-program=sh`), a filter does not; H11: bracket
-  expressions, a pattern glued to an operator on an unlexable line, a pattern in an assignment's value, and git's
-  exec flags abbreviated or clustered; H12: `judged_text`/`judged_texts`/`comment_and_heredoc_free` read a `#`, a
-  shift, an odd delimiter, a run-on line (both readings) and a whole-argument heredoc as bash does; H13:
-  `brace_words` expands nested groups and sequences and refuses past the cap; H14: a sixth fixture, a checkout
-  whose `.git` names no directory (the ledger unreadable), where a redirect-fed script gets the SAME deny as the
-  piped one on a third attempt and a read is not refused; the T table's phase-3 block holds the git rows of the
-  same self-audit (a `#` inside a word, a fake comment, CRLF and backtick delimiters, shifts, `EOF)` inside and
-  outside a substitution, nested and sequence braces, past the cap); R7: the `"$(git branch --show-current)"` push
-  is refused in the cloud with a reason naming the branch to push as a literal, and that literal push is approved;
-  R8: lines a decaying rewrite deny used to answer get the git deny's reason on a third attempt;
-  **round 2's are H15, H16, Q6 and the T table's round-2 block** (both escalation files; the deny side judges
-  every reading bash may make of a comment, a heredoc body and a continuation) — H8 is narrowed: `EOF ` and
-  `EOFS` are body lines to the main parser only, and inside a substitution any body line that begins with the
-  delimiter and goes on leaves the body unplaced, as a backtick does in a backtick substitution; H15: the
-  build-script judge reads a line with its continuations deleted AND as written (`ls # x \⏎./run-plans.sh` is a
-  run) and a `)#` hides nothing; H16: `judged_texts` returns both readings of each comment in doubt (past `(`,
-  `[`, `{` or a backtick), every combination up to `MAX_COMMENT_DOUBTS`, a certain comment once; a continuation
-  is deleted in the walk and never inside a comment; a body may end at any of its run-on lines up to
-  `MAX_RUN_ON_LINES`; past either cap a line naming git is judged as a git command that cannot be read; only a
-  `${` nests; `$$'…'` is a plain quote; Q6: a `refs/replace/` entry over the committed manifest's blob does not
-  approve the push (the fixture proves the ref is live first); **Q7 is own-push-real-gitdir's**: the audit's
+  body (`cat <<EOF⏎x⏎EOF⏎git push origin main`, glued `;<<`, `&&<<`, an `EOF)` line) is denied,
+  as is every line outside the grammar that names git, under both profiles: behind `!`,
+  `time`, a group, a bracket pattern or a comment, and each line the audits of the earlier
+  deny side found (a comment or a continuation that hides a command, a heredoc body bash
+  ends early, an open quote after a git command, an ANSI-C quote;
+  `../features/hook-audit-gaps/NOTES.md` has their history), while the same shapes on a
+  line that names no git take the verdict layer's answer
+  (`../features/hook-allowlist-deny/NOTES.md` lists the 144 cells that feature moved); in
+  the grammar the table judges the words bash runs (behind an environment prefix or a
+  wrapper, a pattern for a location, an abbreviated long option, a short cluster); R7: the
+  `"$(git branch --show-current)"` push is outside the grammar and refused in both
+  profiles, with a reason that names the substitution and the rewrite (run it first, write
+  its output in as a literal) and nothing of the lifecycle's, and that literal push is
+  approved in the cloud; R8: eight such lines (nested and past-the-cap braces, a shift, a
+  run-on heredoc, `a=(x)#b`) get the outside-grammar git deny, with its reason, on a third
+  attempt too, so it does not decay; Q6: a `refs/replace/` entry over the committed
+  manifest's blob does not approve the push (the fixture proves the ref is live first);
+  **Q7 is own-push-real-gitdir's**: the audit's
   evil2 and evil3 plants (plain files under `plans/`, no `.git` in any path) are prompts behind `-C` (relative and
   absolute, with `-u` and `--set-upstream`), from a cwd inside the plant, with `GIT_DIR` in the hook's environment
   and behind `--git-dir` or a `GIT_DIR=` prefix, and nothing planted runs; the approved shape has nothing before
@@ -1958,68 +2128,17 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `sslBackend`, `extraHeader`, `emptyAuth`, `followRedirects`, `pinnedPubkey`, an unknown
   `http.*` variable, and a url-scoped `sslVerify` in the global config only) is a prompt,
   while `http.proxyAuthMethod` (the cloud sets it) and the other kept tuning variables
-  approve; the T rows hold the same shapes end to end under
-  both profiles, with the cost rows (a comment past an opener read as commands) and the rows that stay prompts
-  (the same run-on line outside a substitution, a certain comment); H14 gains E2 and E3 lines;
-  **round 3's are H17 and the T table's round-3 block** (`escalations/02-review-opus.md`, `02-audit-opus.md`
-  R2-1 to R2-3): `heredoc_body_span` with `joins` ends an unquoted delimiter's body at a terminator joined
-  across a line continuation (and not at a line joined to the one before it, nor across an escaped
-  backslash), a quoted delimiter's nowhere; `heredoc_delimiter` reads a delimiter with its continuations
-  deleted and returns `(delimiter, strip_tabs, end, quoted)`; `judged_texts` returns bash's reading first,
-  then the reading that joins nothing, and inside backticks a quoted delimiter's body both ways; a split
-  operator, herestring, substitution opener, arithmetic opener, `${` and whole-argument head or tail are the
-  ones bash reads; a whole-argument head that is not stood in is also read opened; inside backticks a
-  continuation is deleted inside single quotes and `\\⏎` is one; the own-assignment deny reads every
-  reading; past a cap a git word split by a continuation is still found; H5 gains the split-operator lines
-  on the unreadable-ledger path; the T rows hold the same shapes end to end, with the quoted-delimiter
-  twins as prompts and the audit's `x\⏎EOF` row (denied before the round, no push run) still a deny;
-  **round 4's are H18 and the T table's round-4 block** (`escalations/03-audit-opus.md`, R3-1 and R3-2): the
-  walk returns a `TornReading` when it built a reading whose quotes never close, and the plain line when it
-  built nothing; a dropped `$$` alone is no built reading; `judged_texts` notes a torn reading and returns
-  the unreadable git command for a line that names git, `tears_a_reading` and `does_not_tokenize` are true
-  for any other; a comment in doubt kept as text and bodies read as commands are not built readings; the
-  usual message is one reading that tokenizes; `HEREDOC_OPENED_HEAD_RE` matches each spelling bash reads as
-  the head and no text before the `$(`; the T rows hold the audit's reproductions and controls under both
-  profiles (the three rewrite-deny rows each behind a deny that clears the attempt count) and the usual
-  message and PR body as prompts;
-  **round 5's are H19 and the T table's round-5 block** (`escalations/04-audit-opus.md`, R4-1): `unread_head`
-  is true for a whole-argument head whose delimiter is partly quoted, backslash-quoted, empty or no
-  identifier, in every spelling of the head, and false for a bare or fully quoted identifier (with `-` and
-  blanks before it, whatever follows the word), a herestring and text before the `$(`; `judged_texts` notes
-  a reading that holds such a head as torn — the unreadable git command for a line that names git,
-  `tears_a_reading` and `does_not_tokenize` for any other — also after a body no reading places and after a
-  comment in doubt; a head a reading dropped (in a comment, a placed or stood-in body) is not noted; a
-  split head's plain delimiter is read and its odd one refused; the usual message is untouched under
-  `'EOF'`, `"EOF"`, `EOF`, `-EOF` and `-'EOF'`; the T rows hold the audit's R4-1 reproductions (e12, which
-  names no git, behind a deny that clears the attempt count), four rN twins, the controls q5, c1, p1 and
-  e7, round 4's two documented over-denies pinned as denies, and the usual message, a message that names
-  such a head and a herestring as prompts;
-  **round 6's is the T table's round-6 block** (`escalations/05-audit-opus.md`, B1): a line that names git
-  and that no reading tokenizes is denied under both profiles — the audit's six first lines × its four
-  reproductions, its other tails, a quoted `<<` on an earlier line, `g\it`, a tail with neither `<<` nor
-  `#`, `git rebase 'main`, a read on line 1, a message whose terminator was dropped, two lines with a
-  heredoc never terminated — and the same tails with no git on the line, an apostrophe in a comment or a
-  placed body and an ANSI-C quote are the prompts they were;
-  **round 7's are H20 and the T table's round-7 block** (`escalations/06-review-opus.md` and
-  `06-audit-opus.md`, B1): `bash_refuses` asks `bash -n` whether the line parses, and round 6's deny is
-  owed only when it does not — H20 pins the argv (`bash --norc --noprofile -n`, no `-c`, no file) and an
-  environment of `PATH` alone; that seventeen texts that would create a canary file (a command, a
-  substitution in a word, a body or an expansion, a redirect, a trap, an alias, a function, `eval`,
-  `exec`, `set +n`) create nothing, with `BASH_ENV`, `ENV` and `SHELLOPTS` set in the test's own
-  environment; that bash parses the review's three lines and a well-formed ANSI-C quote and refuses the
-  audit's B1 lines, a heredoc never terminated (exit 0 and a warning) and a NUL; that `judged_texts`
-  answers a refused line that names git as the unreadable git command, ANSI-C quote or not, and leaves a
-  parsed one its texts; that bash is not asked about a line a reading judges, one that names no git or a
-  torn reading, and is asked once per line; and that the check **fails closed** — with no bash on the
-  `PATH`, a program that cannot be run, a timeout, a non-zero exit and output on a zero exit (the
-  constants patched in the loaded module), the review's line and `git commit -m $'it\'s'` are the
-  unreadable git command, while `git status` and a line with no git keep their texts. The T rows hold the
-  audit's five first lines × five second lines and eight variants as denies under both profiles, the
-  review's two decaying lines each behind a deny that clears the attempt count, and its `#` line, a
-  well-formed ANSI-C quote after a push and the audit's tail with no git as prompts; and the
-  same redirect after `origin x` is still refused in the cloud and after `origin main` in
+  approve; **Q11 is hook-editable-inputs'**: a key the hook's config allowlist does not
+  name (an unknown key, a `!` alias, `core.pager`, `diff.external`, `core.gitProxy`,
+  `trace2.eventTarget`, `remote.origin.uploadpack`, `protocol.ext.allow`, a
+  `filter.lfs.clean` that is not git-lfs's own, `ssh.variant`), in the repo config, the
+  global config or `GIT_CONFIG_COUNT`, is a prompt, and the cloud container's own keys
+  approve. In the T table a redirect after `git push origin x` is still refused in the
+  cloud and after `origin main` in
   both (`self/features/ablation-harness-fixes/`) — a switch to the current branch and every file checkout (`-- f`, `f`,
-  `HEAD -- f`, `main -- f`, `-p f`) prompt in both; an env prefix stays an ask; and the
+  `HEAD -- f`, `main -- f`, `-p f`) prompt in both; a git command behind an environment prefix is judged as the command it
+  is (`X=1 git switch main` prompts locally and is refused in the cloud;
+  `AGENTTOOLING_PROFILE=local git push origin main` is denied in both); and the
   rest of the cloud-only shapes (`-`, `--detach`, `--orphan`, a sha, a remote-only
   branch, `HEAD:x`, `x`, `--all`, `--mirror`, `--tags`, `--prune`, `--delete`, `-d`, `:x`,
   `+main`, `refs/heads/main`, two refspecs, and `git -C <root> …`). R: the local reason is
@@ -2036,17 +2155,62 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   push-to-main reason); F4: malformed pushes (`--repo` with no value, `-o`, `:`, `+`,
   `''`) never crash the hook in either profile. P: `CLAUDE_CODE_REMOTE=true` alone is
   cloud, neither variable is local, and `AGENTTOOLING_PROFILE=local` wins. H (the hook
-  loaded as a module, `../features/orchestration-record-fixes/`): H1/H2, every operator
-  character reads through `punctuation_pieces`; H3, a build script after a heredoc's body is
-  still a run for `invokes_build_script`; H4, a quoted `<<` or a `<<<` hides no globbed build
-  script, while a glob after a real heredoc's body prompts as on `origin/main`; H5, with the
-  role ledger unreadable, `build_script_denial` refuses any raw command holding a
-  substitution, heredoc, herestring, `$'…'`, `$"…"` or `${…}` with `UNREADABLE_LEDGER_REASON`
-  (rounds 12–13's bypasses among the rows) and leaves a plain read alone. Table T also holds the fail-closed rule's rows: a
+  loaded as a module): the unreadable-ledger path and the bash check. `ledger_verdict` puts
+  a line to the hook's `read_line`, `unreadable_ledger_refuses` and
+  `invokes_build_script`, and `ledger_is` holds each row to a run, a read, or — when the
+  reader itself places it outside the grammar, which is exactly the rows of
+  `LEDGER_REFUSED_OUTRIGHT` — refused outright, never passed as a read. The rows, by
+  check — H3: a build script after a heredoc's body;
+  H4: a globbed build script beside a quoted `<<` or a `<<<`; H6: one behind a comment's
+  quote, a line continuation, a reader piped into a launcher and `bash -c`, and a comment
+  that holds no command; H15: one behind a comment's backslash or a `)#`, a continuation
+  outside a comment that joins the name, and a comment that ends in a backslash; H7: a
+  launcher the denylist lacks cannot hide a build script's glob,
+  with the coarse rule's cost pinned (a bare glob to a non-exempt command is a run); H9: a
+  build script FED by input redirection (`bash < run-plans.sh` is a run; `<>`, `N<`,
+  `{fd}<`, glued, quoted, before the program), while `cat < run-plans.sh` and `sort <
+  run-plans.sh` are reads; H10: beside a reader that names one, any command that is no plain
+  filter launches it (`| unshare sh`, `| ash`, `| ./sort`, `| sort
+  --compress-program=sh`), a filter does not; H11: bracket expressions, a pattern glued to
+  an operator, a pattern in an assignment's value, and git's exec flags abbreviated or
+  clustered. `RETIRED_READER_LINES`: 165 lines (comments in doubt, heredoc bodies and
+  delimiters, line continuations, quotes left open), each put to `main()` in C under the
+  local profile at the verdict pinned for it; outside the grammar none is approved, and
+  each that names git is denied with the reason that says so. H20, which holds G3 (a line
+  is approved only when the system bash parses it): `bash_refuses` runs `BASH_SYNTAX_ARGV`
+  (`bash --norc --noprofile -n`, no `-c`, no file, the text on stdin) under
+  `BASH_SYNTAX_ENV` (`PATH` alone) and `BASH_SYNTAX_TIMEOUT_SECONDS`; seventeen texts that
+  would create a canary file (a command, a substitution in a word, a body or an expansion,
+  a redirect, a trap, an alias, a function, `eval`, `exec`, `set +n`) create nothing, with
+  `BASH_ENV`, `ENV` and `SHELLOPTS` set in the test's own environment; bash parses a quoted
+  substitution whose inner quotes hold an odd quote and a well-formed ANSI-C quote, and
+  refuses a quote or a head it never closes, a heredoc never terminated (exit 0 and a
+  warning), a NUL and a character that does not encode; no deny asks it — a line that
+  names git outside the grammar is denied whole whether bash parses it or not, and
+  `BASH_REFUSALS` stays empty over lines the hook denies, sends back or leaves to the
+  human; the check **fails closed** — with no bash on the `PATH`, a program that cannot be
+  run, a timeout, a non-zero exit and output on a zero exit (the constants patched in the
+  loaded module) a line counts as refused and the denies stand as they were;
+  `command_allowed` asks it once about a line it is about to approve and never about one it
+  refuses first, each fail-closed case withdraws the approval (`command_verdict` answers
+  `VERDICT_ASK`), and `main()` prints nothing for an approvable line when bash refuses
+  it. A `hooks/` copied without `simple_line.py` approves nothing, denies a line that
+  names git, and its raw-text rewrites still answer; a git command with a brace word is
+  denied whole. H14: a sixth fixture, a checkout whose `.git` names no directory (the
+  ledger unreadable), where a build script piped into a shell is the role deny, a
+  redirect-fed script, a launcher and a pattern get the SAME deny on a third attempt, a
+  row outside the grammar (`H14_REFUSED_OUTRIGHT`) gets `UNREADABLE_LEDGER_REASON`, and a
+  read is not refused; H5: with the role ledger unreadable, `build_script_denial` refuses
+  any line outside the grammar and any raw command holding a substitution, a heredoc (the
+  canonical heredoc word among them) or a herestring with `UNREADABLE_LEDGER_REASON`,
+  which names the repair and the rewrite, and leaves a plain read alone. Table T also holds: a
   line with a git word and a substitution, backtick, `<(`/`>(`, `<<` or `case` is never
   `allow`, and a quoted `<<` or a `<<<` never switches the git deny off. X: under a
-  logging `git` stub first on `PATH`, no case runs git locally (nor on **M**), a local push
-  to `main` is refused and runs none (X4), a cloud read or non-git command runs none, and
+  logging `git` stub first on `PATH`, no case runs git locally (nor on **M**) but the two
+  `git config --list -z` probes an approved git read is held to (hook-editable-inputs,
+  G10; X1c: a local command that is no approved git read runs none at all), a local push
+  to `main` is refused and runs none (X4), a cloud read or non-git command runs none but
+  those probes, two per git read (X2), and
   a cloud `git switch main` does (the stub is live). O: the off-branch remedy
   (`../features/cloud-off-branch-remedy/`) — clones of the origin on `main`, **OB** with
   the manifest only on the feature's branch and **OM** with it tracked on `main` too:
@@ -2072,6 +2236,9 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   never costs another command a git call. Depends on the
   manifest fence's `branches[0]` and on the hook finding its repo shape from its own path.
   No model, no network.
+  The T table also carries the rows `../features/hook-allowlist-approval/` moved, each
+  under a comment naming it (four literals the fail-closed rule refused, now approved;
+  `a#b` and `{a,b}` on a git read, now sent back).
 - `hook-wiring.sh` — (extended by `../features/orchestrator-role-guard/`: the hook is wired
   twice, a `Bash` and an `Agent` matcher running the same script; every complete fixture
   carries both entries, a file with the Bash entry and no Agent one — case `no-agent` —
@@ -2107,8 +2274,10 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   Asserts `hooks/wire-settings.py --check` and `--write` report the
   documented status and exit code and agree; that after a write every deny rule and the
   ask rules are
-  present (in a consumer, the whole vendored tree `agentTooling/**` and the
-  orchestration-record rule `plans/orchestrations/**`, `ASK`; under `--self`, `hooks/`) —
+  present (in a consumer, the whole vendored tree `agentTooling/**`, the
+  orchestration-record rule `plans/orchestrations/**` and the owner-rulings rule
+  `plans/features/*/rulings.md`, `ASK`; under `--self`, `hooks/` and
+  `self/features/*/rulings.md`, `SELF_ASK`; `../features/owner-brief-scope/`, round 2) —
   the ask rule in `permissions.ask` and not in `permissions.deny` — and exactly
   one hook entry names the script; that nothing the repo had is
   removed or changed, including a hand-customized hook path and whatever it had under
@@ -2385,10 +2554,11 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `$TMP/consumer` holding copies of the three under `agentTooling/`; it asserts the
   `sync-plans.sh --check` contract: a fresh seed reports the six generated stubs and
   the three repo-owned scripts (`gate.sh`, `pr.sh`, `worktree-setup.sh`) in-sync with
-  their `# template-version: <N>` line (3, 7, 2 in that order — `pr.sh` is at 7, the
-  body refresh through `forge.sh pr-edit`, past the 4 whose `--merge-request` entry
-  point `feature-close.sh` needs; `gate.sh` 3 and `worktree-setup.sh` 2 source
-  `plans/environment.sh`, and the gate resumes), `environment.sh` in-sync at 1 and
+  their `# template-version: <N>` line (4, 9, 2 in that order — `pr.sh` is at 9, the
+  helper run isolated and the push's refspec written out, past the 4 whose `--merge-request` entry
+  point `feature-close.sh` needs; `gate.sh` and `worktree-setup.sh` 2 source
+  `plans/environment.sh`, and the gate resumes; `gate.sh` is at 4 since
+  `gate-readable-failures`), `environment.sh` in-sync at 1 and
   `cloud-setup.sh` at 3 (1l–1m), the first seeded without the executable bit and the second with
   it (1n), and one SessionStart entry naming `cloud-setup.sh` that a second sync does not
   double (1o–1p) — and only
@@ -2404,10 +2574,10 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   repo-owned script stripped of its `template-version` line is reported `DRIFT` by both
   `--check` and the plain sync (which still keeps the file), and so is a `pr.sh` still
   at 4 — `fixtures/pr-v4.sh`, every consuming repo's copy until it hand-merges the forge
-  adapter — as `template-version 4 < 7` pointing at the hand-merge (4f–4g), and so is one
+  adapter — as `template-version 4 < 9` pointing at the hand-merge (4f–4g), and so is one
   at 5 — `fixtures/pr-v5.sh`, the template as it stood before its merge request went
-  through `forge.sh` — as `5 < 7` (4h), and one at 6 — `fixtures/pr-v6.sh`, whose
-  already-open path left a re-closed PR's body at round 1's — as `6 < 7` (4i); a body-only
+  through `forge.sh` — as `5 < 9` (4h), and one at 6 — `fixtures/pr-v6.sh`, whose
+  already-open path left a re-closed PR's body at round 1's — as `6 < 9` (4i); a body-only
   edit below a script's `REPO-SPECIFIC` marker is not drift; a deleted repo-owned script is reported
   `missing` and the plain sync recreates it; a `BACKLOG.md` carrying the repo's own
   entry survives a plain sync byte-identical as `kept` and is not drift, while a deleted
@@ -2502,6 +2672,34 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   feature's branch and printed the split. Depends on `git subtree`, on a consumer's
   features living at `plans/features/`, and on `policy.BASH_RULE_TEMPLATE` being
   `Bash(%s:*)`-shaped. No model, no network.
+- `audit-bar.sh` — the bar a security-audit finding has to clear to block
+  (`../features/audit-bar/`; `../../LIFECYCLE.md` → "The security audit", "The bar a finding
+  has to clear"). It reads the checked-in tree rather than a sandbox, because the audit is a
+  model following `../../templates/SECURITY_AUDIT.md` and what can be held is its brief and
+  the close's reader, not its judgment. W1–W2: the template has every finding name its
+  writer, the least privileged party who can make the input exist; a writer who already gets
+  the same outcome on the base makes it non-blocking (`pre-existing capability`); it fails
+  closed, and never clears a command the policed session writes. P1: the superset rule
+  (`stricter overall`), with the stub-`roots.py` case named. D1: one discovery round
+  (`late discovery`) — a later round re-runs earlier blocking findings, attacks the fix's own
+  diff and blocks a new finding only when the head is more permissive than the prior round's
+  head. D2 (review round 1): a later round is told apart by the committed `audit-report.md`,
+  which a clean earlier audit leaves too, never by an escalations file alone. S1–S4:
+  `../../audit_superset.py` on family tables written into the temp directory — the
+  stub-`roots.py` family (the stub `allow` on the head and refused by the base by accident;
+  a crash, an error exit and a missing file refused by both for a reason) reports the stub
+  row `non-blocking`; one reasoned refusal dropped by the head, or no reasoned refusal at
+  all, makes it `blocking`; a table it cannot read exits 2 with nothing on stdout; and the
+  template tells the audit to run it and take its word. R1: the four placeholders and the
+  report shape survive. L1: `LIFECYCLE.md`,
+  `ORCHESTRATION.md`, `templates/README.md` and `hooks/README.md` name the flags. F1–F2:
+  `plan-runner-roots.sh`'s `audit_report_unclassed` prints nothing for a clean report whose
+  rows are the stub-`roots.py` finding, a writer-rule finding and a late discovery, all
+  `non-blocking`; the stub row classed `blocking` is a problem, and a flag standing in the
+  class cell is `unclassified`. B1: `self/BACKLOG.md` dropped the entry this closes and
+  carries the periodic full-surface audit. Depends on the exact phrases in those files — a
+  reworded rule fails here first — and on `audit_superset.py`'s row format and exit code.
+  No model, no network, no git.
 - `audit-fixes.sh` — the two items from the 2026-09-16 audit with no home in another file
   (`../DESIGN-2026-09-16-lifecycle-restructure.md` §3.8), each a gap that read as correct
   output. Two sandboxes under one `mktemp -d`, no model and no network. **A.** A throwaway
@@ -2589,7 +2787,15 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   notification before touching the tree, and that the start refuses a tree that changes
   while it runs (B3b), to fill the review brief before building (B3c), carries the
   never-move-bytes-through-a-model rule (git `show`/`archive`, no base64 in a prompt) and
-  that `ORCHESTRATION.md` has it too (B3d–B3e), never says "assigned branch" (B4), stays
+  that `ORCHESTRATION.md` has it too (B3d–B3e), carries the owner brief's `## Scope` section
+  with its three lists and the only-owned-passages rule (B3f), tells the session to record
+  an owner ruling in `rulings.md` itself and commit it alone as `<slug>: rulings` (B3g), with
+  `ORCHESTRATION.md` carrying both (B3h; `../features/owner-brief-scope/`), tells the
+  implementer to report its session URL (`https://claude.ai/code/<session id>`) beside its PR
+  URL (B3i), that `ORCHESTRATION.md` carries the owner hand-off rule — the child's session URL,
+  the exact text to type, one block per hand-off, never a relayed merge (B3j) — and that
+  `ORCHESTRATOR_SESSION_BRIEF.md` mirrors it in "Watching" and "Report, terse" (B3k;
+  `../features/owner-handoff-links/`), never says "assigned branch" (B4), stays
   within 80 lines (B5), that `LIFECYCLE.md` names its path in a consumer
   (`plans/ORCHESTRATOR_BRIEF.md`, B6) and in agentTooling (B7), and that `sync-plans.sh`'s
   `GENERATED` list and both READMEs name it (B8–B9). B10 holds every agentTooling-root
@@ -3051,8 +3257,11 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   synthesized transcript filed under two project directories. Asserts: the start's fence
   and its three refusals; `manifest.py --orchestration` add, replace-in-place, set (and
   null), get, window stamping and its refusals; `init --orchestration` writing the
-  optional key; the capture pricing the later transcript's in-window responses and the
-  subagent's, and refusing a session with no transcript; the group report's four feature
+  optional key; the capture pricing every transcript file of the session merged, in-window
+  responses only, the subagent's included — two overlapping copies once, a session split
+  across two files (its subagent beside the old one) as their sum, a single file as before
+  — with the warning naming each file priced (`../features/capture-split-transcripts/`),
+  and refusing a session with no transcript; the group report's four feature
   rows (priced; no total; no path; path missing), overhead, total, percentage and
   unpriced count in `report.json` and `report.md`, and an uncaptured overhead. The
   consuming-repo layout is `orchestration-records-in-repo.sh` R2's.
@@ -3099,14 +3308,14 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `--checkout`, which still wins, and an
   `agentTooling` entry in the consumer's record is priced from the vendored `agentTooling/`
   with no `--checkout` (`../features/orchestration-record-fixes/`, item 2). R3: a STRANDED
-  slug (legacy `agentTooling/self/orchestrations/<slug>` whose last fence lists a feature of
-  the consuming repo, any case) is refused by the report, the manifest tool, the capture and
+  slug (legacy `agentTooling/self/orchestrations/<slug>` some fence of which lists a feature of
+  the consuming repo and none an agentTooling one, names normalized) is refused by the report, the manifest tool, the capture and
   the start, each printing `git mv agentTooling/self/orchestrations/<slug>
   plans/orchestrations/<slug>` (the text `roots.py` holds) and writing nothing;
   `--self` reads it as before; after the move it reads. R4: `orchestrator_role.py` finds an
   orchestrator record under `plans/orchestrations/` and none for a coordinator's. R5:
   `coordinator_check.py` counts a record in either root. R6: vendored shipped records (a
-  feature in agentTooling; none; a consumer feature in an earlier fence only) draw
+  feature in agentTooling; none) draw
   `roots.OWN_RECORD_NOTE` and no `git mv` from the report, manifest and capture tools, read
   under `--self`, and a start of the same slug writes `plans/orchestrations/` (a stranded one
   still blocks it). R7: a second throwaway tree, agentTooling as a standalone checkout (own
@@ -3137,6 +3346,14 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `roots.py start-refusal` goes ahead by exiting 0 printing exactly
   `shared_rules.ROOTS_CLI_GO_AHEAD`; with `roots.py` emptied, or a stub that exits 0 printing
   nothing or another line, the start past a vendored record refuses (1) and writes nothing.
+  R15 (`../features/orchestration-classifier-gaps/`): every fence counts and repo names are
+  normalized — ` consumer`, `consumer.git`, an origin url of it, and a consumer feature in an
+  earlier fence only are stranded; the consumer beside `agentTooling.git`, `agentTooling ` or
+  agentTooling's origin url, or a first fence listing agentTooling over a last listing only the
+  consumer, are ambiguous; no fence, a fence that does not parse (last or earlier), `features`
+  an object, or a `repo` that is no string or missing cannot be classified, and the start
+  refuses (1) with `roots.UNCLASSIFIABLE_RECORD_REFUSAL`, naming the README, writing nothing;
+  for each, `roots.py stranded`, the start and the hook's own G9 decision agree.
   No model, no network.
 - `consumer-record-guard.sh` — no record tool writes under a vendored copy's own
   `self/orchestrations/`, `--self` included (`../features/consumer-record-guard/`). Two
@@ -3164,14 +3381,18 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   exits 0 printing nothing or another line, the `--self` start refuses (1) and writes nothing.
   No model, no network.
 - `security-audit.sh` — the security audit of a hook change (`../features/hook-role-hardening/`,
-  item 4; `../../LIFECYCLE.md` → "The security audit"). Throwaway agentTooling checkouts
+  item 4; `../../LIFECYCLE.md` → "The security audit"). Recorded by the gate, beside
+  `brief-conformance.sh`, since `../features/review-runner-resume/` (before it, only
+  syntax-checked). Throwaway agentTooling checkouts
   with a bare origin (the real runners, `feature-close.sh`, `analysis/`, `hooks/`,
   `templates/SECURITY_AUDIT.md`), each on `claude/feat` with a commit changing one path, and
   a stub `claude` that writes the review's report or — for the audit's prompt — the audit's,
   logging the order. R1: a `hooks/` change queues `01-audit-opus.md` from the template into
   plans[], runs it before the review in the one pass, stamps `audit_end` (clean, at the
   review's head), leaves `latest_review_plan`/`completed_review_count` on the review, and
-  commits the audit report; R2: `.claude/settings.json` counts as a hook change; R3: any
+  commits the audit report; R2: `.claude/settings.json` counts as a hook change, and a
+  second queueing of the same audit stem (the review moved back to `incomplete/`) leaves it
+  in `plans[]` once (`../features/conformance-carry-forward/`); R3: any
   other path queues nothing; R4: an escalated audit is stamped so, leaves its rework brief
   and the pass names the rework; R5: an audit with no review after it is refused. C1–C5,
   `feature-close.sh` (a stray file stops it at the check after the audit's): a clean audit
@@ -3184,10 +3405,18 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   a `<slug>: PR` commit outside the features directory: refused), F4 (a forged plan and stamp
   with no committed report: refused), F7 (a base moved after the review, a base that empties
   the diff: refused); and from round 2's: N8 (a review resumed from inprogress/ with no
-  audit: refused), N9 (a neutered audit in inprogress/: refused), N10 (a mode change after
+  audit: the audit queued beside it there and run first, a forged report overwritten —
+  refused before `../features/review-runner-resume/`), N9 (a neutered audit in inprogress/: refused), N10 (a mode change after
   the audit: stale; a symlink at an audit path: refused, F2a/b), N11 (enforcement scripts
   edited by the review: stale; a feature touching only them: audited; a base at the
   feature's own commit: audited through the default branch); and from
+  `../features/review-runner-resume/` (items 6 and 2), with the stub review stopped by the
+  usage limit under `REVIEW_LIMIT`: M1 (killed after the audit, re-run plain: the audit reused,
+  only the review run, `audit_end` clean at the round's head, a coordinator's `set-plans` that
+  dropped the audit's stem repaired — every `review/complete/` stem in `plans[]` once and
+  `report.py` excluding none — and the close accepting the audit), M2 (a commit before the
+  re-run: the audit runs again before the review, its sidecar kept), M3 (an uncommitted hook
+  edit before the re-run: the same); and from
   `../features/audit-blocking-classes/`: B1 (a clean report whose `## Findings` holds only
   `non-blocking` rows — one with a `|` in a later cell — or `None.` passes the close's audit
   check), B2 (a `blocking` row under a clean verdict: refused, named), B3 (an unclassified
@@ -3196,7 +3425,34 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   unclassifiable finding is blocking, and the old "even when the base allows it too" is absent), B5 (`audit_report_unclassed` alone: a table with no `class` header
   row has its first row read, a second `## Findings` section is read, header plus
   non-blocking rows prints nothing). The stub audit writes the new report shape; `AUDIT_FINDINGS` and
-  `AUDIT_NO_FINDINGS_SECTION` steer it. No model, no network.
+  `AUDIT_NO_FINDINGS_SECTION` steer it. From `../features/audit-stopping-rule/` (the round
+  cap as an exit; its fixtures add a stub `self/pr.sh` at a chosen template-version that logs
+  `AUDIT_OPEN_FINDINGS` and the file's text, and `conformance.py`; the stub `claude` logs each
+  prompt under `PROMPT_OUT_DIR`; a second round is queued by hand as the runner's next-round
+  line says): S1 (one escalated audit round, clean review: the close refuses, naming the count
+  and the cap of 2), S2 (the second: the open-findings audit line, then the stray stop; with
+  nothing stray `pr.sh` is handed `AUDIT_OPEN_FINDINGS` naming a file holding the blocking row
+  and never a caller's own value — under a `TMPDIR` whose name holds a space, where the
+  close leaves no file behind (`../features/conformance-carry-forward/`) — and a clean audit
+  hands it nothing), S3 (a second round
+  stamped `stale` with an escalated report, and a clean-then-escalated pair: refused), S4 (the
+  cap reached but the committed report at the judged head clean against an escalated stamp; a
+  template-version 7 `pr.sh`; no `conformance.py`: each refused, the latter two naming what is
+  missing), S5 (`audit_escalated_rounds` alone: another subject, a round commit that leaves the
+  report alone, a clean report, a non-numeric round and an unreadable head do not count; from
+  `../features/round-integrity/`, neither does a round commit no `plan_end` names — a forged
+  round 0, a reused round number, a forged round on a merged side branch — which
+  `round_commit_problems` names with the doubled round, while `round_commit` takes a round
+  from the commit its pass recorded), S6
+  (`run-review.sh`'s last lines: round 1 names the rework and the count, round 2 the close and
+  the open, marked PR; after both, every stem in `plans[]` once), S9 (a forged `review round 0`
+  commit with an escalated audit report, then one real escalated round: the runner counts 1
+  and the close refuses naming the forged commit, before the audit check), S7 (the review prompt carries the audit-paths paragraph when an audit
+  is queued in the pass and not otherwise, and the audit prompt never does), S8
+  (`templates/SECURITY_AUDIT.md`, `LIFECYCLE.md` and `ORCHESTRATION.md` name the
+  pre-existing capability class, the re-run of earlier findings and the cap as an exit, and no
+  longer say the coordinator stops and the owner rules which findings move to the BACKLOG).
+  No model, no network.
 - `close-backlog.sh` — filing a clean round's non-blocking findings after the review
   (`../features/close-after-filing/`; `../../LIFECYCLE.md` → "6. Close"). The same fixture
   shape as `security-audit.sh`, plus a `self/BACKLOG.md` in the base, each checkout reviewed
@@ -3305,7 +3561,17 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `orchestration-start.sh --self` copies `analysis/roots.py` too: the start asks `roots.py
   self-write <slug>` before writing and refuses when it cannot ask
   (`../features/consumer-record-guard/`; `orchestrator-role.sh`'s G10 ledger fixture does).
-- `hook-orchestrator-role.sh` — the hook half of the same guard. Two fixtures (a consuming
+- `hook-orchestrator-role.sh` — the hook half of the same guard. The allowlist reads
+  through `simple_line` (`../features/hook-allowlist-deny/NOTES.md` lists the rows that
+  left it: they are in `DROPPED_FROM_SANCTIONED` and the comment over `ROUND3_ADMITTED`,
+  and `BASELINE_MOVED` names the three lines H20's baseline comparison expects to differ).
+  H30: the record move with a quoted redirect in it is denied (`MOVE_QUOTED_REDIRECTS`)
+  and with a real one approved (`MOVE_REAL_REDIRECTS`), and a push that names its branch
+  by `"$(git branch --show-current)"` is the allowlist denial. H31: a harmless redirect
+  with a separator glued to it (`ls 2>&1;ls`, `ls >/dev/null|ls`, `GLUED_REDIRECT_DENIED`)
+  and anything after the heredoc word's `)"` (`HEREDOC_TAIL_DENIED`) are the allowlist
+  denial, and the same joins with a blank after the redirect and the heredoc word ending
+  the line are admitted (`SPACED_REDIRECT_ADMITTED`, `HEREDOC_LAST_ADMITTED`). Two fixtures (a consuming
   repo with the hook under `agentTooling/hooks/` and the record under
   `agentTooling/self/orchestrations/`; agentTooling's own shape), each fed the PreToolUse
   payload under both profiles. H1: a build script from S — `feature-start.sh`, `run-batch.sh`,
@@ -3349,7 +3615,9 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   dropped items (`git grep`, `bash -n`, `find -exec`, `$HOME`, globs, a loop) and heredoc /
   branch-substitution abuse are the allowlist denial; every round-2 probe it does not admit is
   denied from S; and for a non-orchestrator round 2's 133-command regression set answers
-  byte-identically to `origin/main`'s hook; H21–H22 (round 3): every row of the auditor's
+  byte-identically to `origin/main`'s hook (but the rows of `BASELINE_MOVED`, which a feature
+  moved on purpose and which are held to "not approved" until that feature is the baseline:
+  `ls {a,b}`, `../features/hook-allowlist-approval/`); H21–H22 (round 3): every row of the auditor's
   a1–a4/a6 probes from S — the admitted ones not the allowlist denial, all others denied —
   and the entry-point, refspec, `git add`, report/capture/uniq/tail/diff/gh/signature edges;
   H23 (round 4): `printf -v` in any spelling is the allowlist denial, and a symlink to the real
@@ -3475,11 +3743,12 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   the flag and the conventional `--branch claude/<slug>`, nothing created), B2 (the same on
   a detached HEAD, which the refusal calls that rather than "the base"), A1–A5 (on the assigned branch: no `.worktrees/`, the hook in
   the primary, `S: start` directly on `origin/main`, `branches` that branch, `profile`
-  `cloud`, no pin, no routing record and the word "coordinator"; `from` the coordinator's
+  `cloud`, the session pinned in `sessions` by the start itself
+  (`self/features/start-light-path`, item 1), no routing record and the word "coordinator"; `from` the coordinator's
   transcript's first instant **exactly** — the fixture's first line carries `.500`, which
   `from` keeps (A2 expected the floor to the second until issue #82;
   `self/features/session-start-precision`) — and `capture_planning.py` then selecting it
-  `by branch`; `report.py` printing `Profile: cloud`; with no readable transcript, the
+  by that pin; `report.py` printing `Profile: cloud`; with no readable transcript, the
   clock and exactly one `warn` naming `set-window-from`), A6 (that warning's remedy: the
   clock-stamped coordinator's transcript written afterwards, its `.500` first line two
   hours before `from`, `set-window-from "$(manifest.py session-start <id>)" --session <id>`
@@ -3487,7 +3756,10 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `by branch` — on `main`'s floored output the refusal turned it away), G1–G5 (the fence's `gate` key — `green` after the stub gate ran, shown
   by `report.py` as `Gate: green` and in `report.json`; `skipped` under `--no-gate` and in a
   checkout with no gate script; and the start ran its gate with `GATE_RESUME=1`, which
-  the stub records to `$GATE_RESUME_OUT`), S1 (a second feature in that container refused naming the first),
+  the stub records to `$GATE_RESUME_OUT`), G6 (`self/features/start-light-path`, item 7: the
+  start prints the stub gate's `run` and `ok` lines as they come, each behind `  gate` and
+  `+MM:SS`, and the gate's total on its `all checks passed` line — the stub gate prints one
+  check's lines the way `self/gate.sh` does), S1 (a second feature in that container refused naming the first),
   S2 (a manifest on `origin/main` naming the branch still makes a start refuse, naming the
   feature and writing nothing, and `started_features_on` names it: one session, one
   branch, one feature),
@@ -3498,12 +3770,16 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   coordinator, byte for byte, and says "kept from the earlier start"),
   N1–N4 (`--branch` from the base cuts the branch off `origin/main` and the session,
   launched on `main`, is still the coordinator — `features/cloud-branch-window-from`: a
-  container holds one feature — with no routing record, no pin and no advice to pin, its
-  `from` at its first instant though that transcript line carries `gitBranch` `main`, and
-  a capture selects it `by branch` and bills it whole with nothing unclaimed; a refused
+  container holds one feature — with no routing record, pinned by the start and no advice
+  to pin, its `from` at its first instant though that transcript line carries `gitBranch`
+  `main`, and a capture selects it by that pin and bills it whole with nothing unclaimed; a refused
   `--branch` start re-run from its new branch is still the coordinator, from that instant;
   an existing branch not checked out is refused; and N4 the same start from a detached
-  HEAD, its first line on `HEAD`), U1 (a branch behind `origin/main`, the origin moved
+  HEAD, its first line on `HEAD`), H1 (`self/features/start-light-path`, item 1: the same
+  from a detached HEAD whose transcript carries `HEAD` on every line — the start pins the
+  session, the capture selects it `pinned`, and `report.json`'s `cost.implementer` is above
+  zero with no hand pin; unpinned with `manifest.py unpin-session` and captured `--force`,
+  the same transcript is claimed by nothing, the control), U1 (a branch behind `origin/main`, the origin moved
   by a second clone, is fast-forwarded with exit 3 and no start; the rerun starts, and
   fast-forwards the clone's stale local `main` to `origin/main` too, so a `main...HEAD`
   diff carries no already-merged commits — the review itself diffs `origin/main`,
@@ -3520,7 +3796,33 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   coordinator advisory, and a start whose session's transcript was launched in a
   directory that is no checkout — a delegate starting a feature for a wave coordinator —
   exits 0 with two `warn` lines, naming `--coordinator --session <id>` and saying that
-  directory is in no git checkout. Depends on
+  directory is in no git checkout — and (W1d) is not pinned, one owner per session. BL
+  (`self/features/start-light-path`, item 5; the container adds the real
+  `feature-close.sh` and `self/pr.sh`, a stub `forge.sh` logging its calls and printing a
+  PR url, a stub `gh` on `PATH`, and a `self/BACKLOG.md` on `origin/main`): `--backlog` from
+  a detached HEAD cuts `claude/cs-blog` off `origin/main` and writes no feature directory,
+  commit, lock or gate report, and names `feature-close.sh --self cs-blog --backlog`; a
+  record-writing flag (`--method`, `--owner-brief`) is refused naming it, and on the base
+  with no `--branch` the refusal is a start's; `feature-close.sh --backlog` refuses a diff
+  that also touches `other.txt`, naming it and `feature-start.sh --self <slug>`, and a dirty
+  tree, each pushing nothing and calling no forge; on a BACKLOG-only diff it pushes the
+  branch and calls `forge.sh pr-open <branch> main`, printing the url, with no `pr-edit`,
+  no `auto-merge`, no feature directory and no capture. From that accepted state each of
+  these is refused with no forge call (BL2e–BL2k, round 2 of the feature): a file named
+  `self/BACKLOG.md` plus a newline, a name joining two backlog paths with a newline, an
+  executable BACKLOG, a deleted one, a slug with a feature record, the close run on `main`,
+  and `origin/main` moved by hand onto an unreviewed commit with `remote.origin.fetch`
+  removed. H1e: `coordinator_check.py --pinnable` exits 0 for the real session id and 1 for
+  a glob or a `../` path that would find the same transcript. H2
+  (`self/features/cloud-claim-moved-cwd`): one session id with a copy under the checkout's
+  project directory (`HEAD`, then the feature branch) and a later copy under the checkout's
+  parent's — listed first by a glob — with no branch, as a restarted container leaves it:
+  the start pins it (H2a); with both copies present `--pinnable` still exits 0 (H2b) and
+  `manifest.py session-start` prints copy 1's first instant (H2c); `report.json`'s
+  `cost.implementer` for the split equals that of one file holding every line (H2d); a
+  start run after the move pins it with `from` at its first instant (H2f); and a session
+  that began OUTSIDE the checkout, whose in-checkout copy sorts first but is later, is not
+  pinned and draws the advisory (H2g). Depends on
   `feature-start.sh`'s lock living at `.git/feature-start.lock` with a `refused=` line,
   and on `planning.json`'s `sessions[].selected_by`.
 - `cloud-checkpoint-push.sh` — the review round's checkpoint push
@@ -3578,7 +3880,9 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   branch and not `main`; the stub run once, rc 0; a failing stub's code is the hook's,
   after the orientation; on `main`, `--branch <name>`, then the restart line — continuing
   a feature started on another branch, a fresh session on it, never push `main` — also on
-  a detached HEAD and never on an assigned branch (C4b–C4d); a tracked manifest whose
+  a detached HEAD and never on an assigned branch (C4b–C4d), and the backlog line naming
+  `feature-start.sh <slug> --backlog --branch claude/<slug>` and `feature-close.sh <slug>
+  --backlog` for `plans/BACKLOG.md` (C4e, `self/features/start-light-path`); a tracked manifest whose
   `branches[0]` is this branch names that feature and its close and offers no start,
   while one that only mentions the branch in prose is not it; no stub, one line naming
   `sync-plans.sh` and rc 0), C7 (detached exactly at a started feature's
@@ -3658,6 +3962,26 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `html_url` (`GH_NO_URL`) exits 1; E6 too few arguments exit 2; E7 no `gh pr`, `gh auth
   status` or GraphQL. The whole-close view of the same path is `feature-lifecycle.sh`
   X3d–X3f. No model, no network.
+- `pr-sh-v9.sh` — `pr.sh` template-version 9 (`self/features/pr-sh-v9/`). Both copies run
+  from a throwaway repo with a bare origin, a stub forge (`FORGE_SCRIPT`; it logs `open
+  <title>` to `$FORGE_LOG` and keeps the body in `$FORGE_BODY_OUT`), a stub `gh` on `PATH`,
+  and `CONFORMANCE_SCRIPT` naming a copy of `conformance.py` with a `re.py` that exits 0
+  planted beside it; the branch checked out is `+x`, and origin holds an `x` the local `x`
+  has diverged from. **C1** the controls: without `-I` the planted module empties the
+  helper's answer, and a bare `git push -u origin +x` force-updates `x`. **I1** with the
+  module planted the body sent begins `## Acceptance` and a report with no decision leaves
+  the title the bare slug; **I2** a `[decide]` deviation marks it `[deviations] <slug>`
+  and the `mark` line names the `Needs your decision` section. **R1** origin's `+x` is
+  the local tip, its `x` is not force-updated, `+x` tracks `origin/+x`, and the `push`
+  line names `+x`. **H1** `harness_push` (`harness/lib.sh`, sourced) the same three.
+  **W1** both copies name the section where they say what marks the title and no longer
+  say "deviations from the brief are listed"; the template's header says comments count.
+  **V1** both read template-version 9, define `CONFORMANCE_PYTHON=(python3 -I -B)` and
+  call the helper through it twice and never as `python3 -B "$CONFORMANCE_SCRIPT"`, and
+  push `"$PUSH_HEADS_PREFIX$current_branch:$PUSH_HEADS_PREFIX$current_branch"`. **B1**
+  `self/BACKLOG.md` no longer carries the bare-push and mark-wording entries and keeps the
+  `-I` entry for `analysis/` and `hooks/`. Depends on `conformance.py`'s `pr-body` layout
+  (`## Acceptance` first) and its `deviations` answer `none`. No model, no network.
 - `brief-conformance.sh` — the brief-conformance checks (`self/features/brief-conformance-checks/`;
   `LIFECYCLE.md` → "The owner's brief and the conformance check"). A throwaway agentTooling
   checkout with a bare origin (a GitHub identity for `forge.sh` through `insteadOf`), a stub
@@ -3667,7 +3991,10 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   PR per branch and records the title and body of each POST and PATCH. The real
   `feature-start.sh`, `run-review.sh`, `feature-close.sh`, `self/pr.sh` and `forge.sh` run.
   **S1** `--owner-brief`: a missing path, a directory and a whitespace-only file are refused
-  with no branch or worktree, and the file lands byte for byte in the `<slug>: start` commit.
+  with no branch or worktree, and the file lands byte for byte in the `<slug>: start` commit;
+  S1f (`../features/orchestration-classifier-gaps/`): `--orchestration` without `--owner-brief`
+  is refused naming the flag, nothing written, and `templates/plans/ORCHESTRATOR_BRIEF.md`'s
+  start line carries `--owner-brief`.
   **C1** round 1 with an owner brief: `01-conformance-opus` queued (in `plans[]`), run before
   the review, launched with `--tools ""` and none of its prompt in argv; its stdin prompt holds
   the owner brief verbatim, the item ids and the diff and none of NOTES.md, the review brief
@@ -3677,9 +4004,10 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   owner brief and asks for both fixed sections. **K1** the close refuses, writing nothing: a
   `partial` row (named), a conformance `not done` against a review `done` (the disagreement
   named), a missing acceptance table, and a conformance report a later non-round commit
-  rewrote. **K2/D1** all agreeing: the PR body begins `## Acceptance`, then the deviations
-  section holding the review's deviation and the out-of-scope file, title `[deviations]
-  <slug>`; the next round with `None` in both edits the open PR to the bare slug. **N1** no
+  rewrote. **K2/D1** all agreeing: the PR body begins `## Acceptance`, then `## Needs your
+  decision` (`../features/owner-decisions-section/`), then the deviations section holding the
+  review's deviation — untagged, so it reads as `[decide]` — and the out-of-scope file, title
+  `[deviations] <slug>`; the next round with `None` in both edits the open PR to the bare slug. **N1** no
   owner brief: the one `note`, no conformance plan, no owner section and no acceptance table
   asked for (only the deviations section), the close proceeds with its note and a bare-slug
   title. **N2** (R17) no owner brief: a report with no deviations section keeps the bare-slug
@@ -3692,7 +4020,301 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   bold titles, and a second queueing of the same conformance stem leaves `plans[]` with it
   once. **U1** `conformance.py` alone: `items` (headings, a top-level numbered list, headings
   winning), the table parser (an unknown result fails closed), `deviations` None and missing
-  (with and without `--owner-brief-present`), `check-close`, `pr-body`, `summary`. Depends on `conformance.py` beside the scripts. No model, no network.
+  (with and without `--owner-brief-present`), `check-close`, `pr-body` (out-of-scope files
+  alone leave the body unmarked; a report with no acceptance section opens with the decisions
+  section and follows whole under `## Review verdict`), `summary`. **P1**
+  (`../features/audit-stopping-rule/`) `pr-body` with `AUDIT_OPEN_FINDINGS` naming a file: with
+  an acceptance section and a `None` or a non-empty deviations section, and with none and a
+  deviations section (`None` or not) or no such section, the `## Needs your decision` section
+  holds the finding as one `audit finding` line (each cell behind its header's name) and
+  `deviations` reads the body non-empty, the deviations notes keeping only the review's own
+  text; with the variable unset, empty, or naming an empty or missing file the output is
+  the same bytes, and where nothing else is to be decided its decisions section reads `None`
+  with every line of the report kept.
+  Its two owner briefs end with a `## Scope` section owning every item, which the start now
+  requires (`owner-brief-scope.sh`). **V1** (`../features/conformance-carry-forward/`)
+  `check-close --tracked <f> --round <report> <changed> …`: an item done in an earlier round
+  on evidence naming a tracked file that did not change is carried (a `carried` line on
+  stderr, no problem); a changed evidence file, a downgrade citing a changed file, earlier
+  evidence naming no tracked file, an earlier verdict that was not done and an item the
+  review does not call done all stand; `--round` without `--tracked` is a usage error (2); no
+  earlier round is the old behaviour. V1i: a changed file named by absolute or `~` path, as a
+  folder, extensionless, with a digit extension, as a dotfile, with a space, non-ASCII, by a
+  renamed file's old name, as `<folder>/.` or in NFD against git's NFC stands, and so does
+  any glob or brace character in the evidence (before punctuation, a brace glob, one matching
+  nothing); V1j: a dotted identifier (`shared_rules.ROOTS_CLI_GO_AHEAD`) is no anchor and its
+  module changing stands; V1k: the anchor is the newest earlier round that said `done`, so a
+  repeated flip is still carried, unless a round between cited a changed file; V1m (audit
+  01): a changed file named with a Markdown backslash escape, an HTML character reference, a
+  zero-width space or a soft hyphen stands, in the current evidence and the anchor's; V1n: an
+  anchor naming only `docs/other.md.bak`, `docs/other.md/notes.txt` or `README.md.orig`
+  anchors nothing, while a name before a full stop or a `:line` suffix still carries; V1o
+  (audit 02): an HTML element, pair or comment inside the name, a code span closed mid-name,
+  a combining grapheme joiner, a variation selector, a Hangul filler or a control character
+  stands; V1p: an anchor followed by `~`, `,v`, `.~1~`, `+old`, `%20x`, `=`, `@`, `#`, a
+  combining mark, an HTML element or text after its code span, or preceded by `old.`, a
+  longer path word or an absolute prefix, anchors nothing, while anchors in brackets, quotes
+  or a code span with a line range, and prose with an accented letter, a dash, curly quotes
+  and an arrow, still carry; V1q (`../features/conformance-parser-hardening/`, item 4): with
+  `--bookkeeping` listing the feature directory's bookkeeping, evidence naming it — the
+  path, `NOTES.md` alone, `<slug>/NOTES.md`, a bare `README.md`, a file under
+  `escalations/`, a `gate-report*.txt` — carries nothing, while `hooks/README.md` and
+  `docs/NOTES.md` are other files and still carry, and without the list the same evidence
+  carries as before; V1l: a
+  non-UTF-8 name in the tracked list is read, not exit 2. **V2** the same through the real
+  `feature-close.sh`, rounds 7–11 and 14: an item the earlier round's check marked `done` on
+  `frob.txt`, flipped to `partial` with nothing outside the feature directory changed, is
+  carried while a real disagreement on the other item still refuses; flipped again a round
+  later it is still carried; once `frob.txt` changes, the same downgrade refuses the close —
+  in a tree where the build planted a `re.py` that exits 0 beside the helper, which the
+  close's `python3 -I` never imports; and with every other answer done the close goes on,
+  the PR unmarked, its `conform` line counting the carry and the deviations notes listing
+  it. **G1** the round budget through the real `run-review.sh`, in a feature whose brief
+  declares `Round budget: cap 1, extra 3`: round 1 says nothing of it; a `README.md`-only
+  rework and a clean merge of the moved base each run past the cap with one `round budget`
+  line and no approval; a code rework, a merge carrying a change of its own, a `README.md`
+  made executable and an uncommitted code change are each refused before anything runs
+  (exit 1, the order log empty), naming the path or the merge and `ROUND_OWNER_APPROVAL`;
+  with that variable set the round runs, the words printed and stamped as `round_past_cap`
+  in `timing.jsonl`; round 5, past the extra rounds, is refused though docs-only; and the
+  budget-less feature's sixteenth round is never asked. From `../features/round-integrity/`:
+  a rework changing only `<feature>/prototype/x.py` is refused like code (G1l) while
+  `NOTES.md` and `review-report.md` there still run (G1c), and a forged empty previous-round
+  commit after a code rework is refused naming it (G1m). **E1** a pass with nothing queued and
+  an old report on disk records no verdict, commits no round and stamps no `plan_end` verdict
+  (E1b). **F1** a forged later
+  `review round 14` commit holding a done conformance report, then a real round 15: the close
+  refuses naming it, with no PR call. **Z1** the conformance diff cap
+  (`../features/conformance-diff-cap/`), read from the real `run-review.sh`'s
+  `CONFORMANCE_DIFF_MAX_BYTES`, never restated: it exceeds 1.2 MB; a feature whose diff is
+  at least that and under the cap gets a conformance prompt holding the diff's last line and
+  no `THE DIFF BELOW WAS CUT AT` line; grown past the cap, its next round's prompt carries
+  that line with the cap and the whole size, not the diff's last line, at most the cap's
+  bytes after it, and a `--stat` that still names the file. **Z2** (`../features/review-runner-resume/`,
+  item 4) a consuming repo with the runner vendored at `agentTooling/`: a feature whose
+  vendored change is past the cap has its own file first and inside the cut, the prompt says
+  the vendored tree comes last, the truncation line and cap hold and the `--stat` lists both;
+  a `pull-agenttooling-pr<N>` feature's diff is the path-order one, byte for byte, with no
+  order note; Z2e (`../features/conformance-feature-deliverables/`) a `FINDINGS.md` in the
+  consumer feature's own directory comes after its own file and before the vendored tree,
+  inside the cut, listed by the `--stat`, its manifest, owner brief and review brief kept out.
+  **Z3** (the same feature) a measurement-only feature whose one change is `FINDINGS.md` in its
+  own directory, beside planted `NOTES.md`, `CHECKPOINT.md`, `escalations/`, `interactive/`
+  and gate-report files and a review brief all carrying a marker: its conformance prompt's
+  diff carries the file and the `--stat` counts it as the one file changed, with no
+  bookkeeping file or marker; round 2, after round 1's reports, stamps and streams are
+  committed, still names that file alone; the close does not carry item 1 past a change to
+  the `FINDINGS.md` its round-1 `done` cited (refused naming it); Z3g
+  (`../features/conformance-parser-hardening/`, item 4) nor past a rewrite of its own
+  `NOTES.md` that round 3's `done` cited, though no change list carries that bookkeeping
+  (refused naming the item, no `carried` line, no PR call); and accepts the round, PR
+  opened, once both items are `done` on it; and an ordinary code feature's `--stat` and diff
+  are byte for byte what the old whole-directory exclude gave. **Y1** (items 6 and 2) the stub review stopped by the usage limit
+  (`REVIEW_LIMIT`) after the conformance check, then the pass re-run plain: nothing refused,
+  the finished check reused and only the review run, its report the check's answer committed
+  by round 1, the tree clean, every stem under `review/complete/` in `plans[]` once with
+  `report.py` excluding none, and the close accepting it; **Y2** the same death then a commit:
+  the check re-queued in `inprogress/` and run again before the review. Depends on
+  `conformance.py` beside the scripts and on a git with `merge-tree --write-tree` (2.38). No
+  model, no network.
+- `owner-brief-scope.sh` — the owner brief's Scope section and the owner's rulings
+  (`self/features/owner-brief-scope/`; `LIFECYCLE.md` → "The owner's brief and the conformance
+  check", rules 5 and 6). `brief-conformance.sh`'s fixture — the real `feature-start.sh`,
+  `run-review.sh`, `feature-close.sh`, `feature-capture.sh`, `self/pr.sh` and `forge.sh`
+  against a stub `claude` and a stub `gh` — plus one session transcript under a fake `HOME`
+  so the close's capture has a build to price. **U1** `conformance.py items`: a lazily
+  numbered list (`1.` / `1.`) is numbered by position, from its first number, across a blank
+  line and a continuation line; two lists or two headings sharing an id are refused, exit 4,
+  naming it; U1f–U1h (`../features/conformance-parser-hardening/`, item 1) a fence is one
+  CommonMark reads: a four-backtick fence that three backticks and `~~~` do not close hides
+  the item headings in it, a backtick run four spaces in opens none, and a Scope section
+  under such a pseudo-fence is read while one inside a `~~~` fence is not. **U2** `scope`: one `<id> <class> <title>` row per item, the Scope heading no
+  item at any level, a number inside prose no id, `items` printing the owned ones only; no
+  Scope section exits 5 with every item owned; a brief with no numbered item is one owned
+  item whose lists are prose (`Process items`, a dated heading) but still needs all three;
+  a ruling takes no item out of the judging, so `items` and `scope` take no `--rulings`
+  (usage, exit 2). **U3** `scope`
+  and `items` refuse, exit 4, naming it: an item in no list, in two, an undefined id, a
+  missing list, no owned item, a list written twice — a second time by a bullet indented two
+  or three spaces included (security audit 01, X1) — two Scope sections; and
+  (`../features/conformance-carry-forward/`) a label the parser did not read as a list — a
+  numbered `1. **Owned:**`, a plain paragraph `Owned:`, a bullet nested four spaces, one
+  behind a `>` — and (`../features/conformance-parser-hardening/`, item 3) the eight
+  spellings that rule once missed, each beside a well-formed Scope: a fullwidth colon,
+  `<b>Owned:</b>`, a zero-width space inside the label, `- *Owned:*`, a table row, the
+  heading that ends the section (`### Owned: 2`), a task item and an escaped list marker
+  (D6–D12, D14) — while a wrapped bullet line that merely uses the words is no decoy. U3r–U3v,
+  the optional `Round budget` bullet: `round-budget` prints `<cap><TAB><extra>`, the scope
+  reading as before; nothing for a brief that declares none or has no Scope section; a
+  bullet with no number, one or three, a cap of 0 or past 20, more than 3 extra rounds, the bullet
+  written twice or as a numbered decoy refuses the brief (exit 4, `round-budget` too).
+  **U4** `check-close`:
+  a not-owed or process item needs no row and its **own** not-done row (its id alone, or its
+  id and title) is no problem; an owned
+  item conformance marks `partial` is the one problem, and none once `--rulings` names it
+  with a reason — whatever either table says, `not done`, an unknown result and no row
+  included; a row that merely opens with the number of a not-owed, process or ruled item
+  (`3. plan line: gate green`, `4 — plan line`, `2. plan line …`) is refused like any row not
+  done, the refusal quoting the cell and saying how the two kinds of row are spelled (audit
+  finding C); `ruled` is no result and reads as unknown; a ruling with no reason, naming
+  nobody, on an
+  undefined id, or a file with no table is a problem. **U5** `rulings` rows; `pr-body` with
+  `OWNER_RULINGS` lists each ruled item as a `ruling` line of the `## Needs your decision`
+  section (`../features/owner-decisions-section/`): what the conformance
+  check answered for it (`done`, `partial`, `not done`, `no row`, or that no report was
+  given) and the provenance `OWNER_RULINGS_PROVENANCE` carries (or that none was given)
+  before its ruling, reason and who ruled; the deviations notes below still read `None`; it
+  reads non-empty,
+  and is byte for byte unchanged with the variable unset, empty or naming an empty or
+  missing file; `summary` counts the owned items by what the check said, a ruling on record
+  or not, and says how many are not judged. **W1** the ask rule: `hooks/wire-settings.py`
+  writes `Edit(**/plans/features/*/rulings.md)` for a consumer and
+  `Edit(**/self/features/*/rulings.md)` under `--self`, the file name read from
+  `plan-runner-roots.sh`'s `OWNER_RULINGS_NAME`, as an ask and never a deny or an allow; the
+  tracked `.claude/settings.json` carries it and passes `--self --check`; `hooks/README.md`
+  and `LIFECYCLE.md` state the rule and its `bypassPermissions` limit. **S1** `feature-start.sh --owner-brief` refuses a brief with no Scope, and one
+  whose Scope leaves an item out, with no branch or worktree; a valid one starts. **R1** the
+  round: both prompts list the two owned items and name the other two as not judged, no
+  rulings block. **K1** the close refuses on the owned item conformance marks partial, says
+  nothing of the not-owed and process items, and names `rulings.md`. **T1** after the judged
+  head, `rulings.md` under another subject, or under `<slug>: rulings` with a second file, is
+  refused as an unreviewed change, and a ruling with no reason is refused naming the row.
+  **K2** with `<slug>: rulings` naming the item the **same round** closes: one PR titled
+  `[deviations] <slug>`, its deviations section naming the ruled item, reason and who ruled,
+  the check's own answer (`partial`) and the rulings commit (short sha, subject, author,
+  `Claude-Session` trailer),
+  `report.json` committed under `<slug>: cost records` and on origin's branch at the
+  worktree's head. **R2** the next round hands `rulings.md` to both prompts as a record (one
+  `note`) and still lists the ruled item as an item to judge in both — no prompt line ties a
+  ruling to not judging; the stub check answers `not done` for it, the summary counts that,
+  and the close still goes on, marked, the PR saying `not done` beside the ruling. **A1**
+  the audit's finding A: a build commit writes `rulings.md` for an owned item among its
+  other files, and a second row exists only in the working tree behind
+  `--assume-unchanged` (B1). The round runs and judges the item; the prompts carry git's
+  copy at `HEAD` and not the hidden row, with one `note` that the two differ; the close goes
+  on and the PR lists the forged ruling with the check's real verdict (`partial`) and the
+  build commit as its provenance (short sha, subject, author, no `Claude-Session` trailer),
+  which the close also prints. **L1** a Scope-less brief committed after the start: one
+  `note` from the runner and one from the close, every item judged, the PR unmarked; an
+  invalid Scope is refused by the runner before anything runs. Mirrors by hand
+  `conformance.py`'s exit codes 2, 4 and 5 (`USAGE_RC`, `BRIEF_REFUSED_RC`, `NO_SCOPE_RC`),
+  its `OWNER_RULINGS_PROVENANCE` variable name and `feature-close.sh`'s "no `Claude-Session`
+  trailer" wording. Depends on
+  `conformance.py` beside the scripts, and W1 on `hooks/wire-settings.py`, `hooks/README.md`,
+  `LIFECYCLE.md` and the tracked `.claude/settings.json` of the checkout it runs in. No
+  model, no network.
+- `held-pr-no-merge-request.sh` — the hold on a PR that waits for the owner
+  (`self/features/held-pr-no-merge-request/`; `LIFECYCLE.md` → "6. Close", item 4).
+  `owner-brief-scope.sh`'s fixture with two differences: its `self/pr.sh` is
+  `templates/plans/pr.sh`, the copy that asks for the merge under `PR_AUTO_MERGE`
+  (`self/pr.sh` never does), and its stub `gh` logs every call that is not `gh api`, so a
+  merge request — `gh pr merge <url> --auto …` under the forced local profile — is a line
+  it can count. The stub `claude` answers the conformance check (`--tools ""`), the security
+  audit (a prompt naming a SECURITY AUDIT plan; verdict and findings from the environment)
+  and the review. Every close runs under `PR_AUTO_MERGE=1`. **U1** `conformance.py hold`:
+  `none` for a body `pr.sh` would not mark, else one line per reason — `the review's
+  deviations` (a line of the reviewer's section not classed `[note]`; the fixture's carries
+  no tag, which reads as `[decide]`; or a section
+  missing beside an acceptance table or under an owner brief), `ruled items`
+  (`OWNER_RULINGS`), `open audit findings` (`AUDIT_OPEN_FINDINGS`) — all that apply; the
+  conformance check's out-of-scope files are notes and hold nothing (U1c, changed by
+  `../features/owner-decisions-section/`); an
+  unreadable report or no report exits non-zero and prints nothing. **U2** one decision:
+  over ten cases `hold` prints `none` exactly when `deviations` of the composed `pr-body`
+  does, called as `pr.sh` calls them. **M1** an unmarked clean close: the PR titled the
+  slug, exactly one merge request, no line about waiting. **M2** a non-empty reviewer
+  deviations section: the PR marked, no merge request, exactly one `skip` line saying the
+  PR waits for the owner's decision and naming the review's deviations — and a re-close of
+  the same round the same. **M3** an owner ruling (`<slug>: rulings`): marked, no merge
+  request, the line naming ruled items. **M4** the audit round cap, two escalated audit
+  rounds on a feature that changes `hooks/policy.py`: marked, no merge request, the line
+  naming open audit findings. **M5** a `pr.sh` that does not mark (a template-version 7
+  stub that asks for the merge on `--merge-request` and, as copies before version 4 did, on
+  its open path): the PR titled the slug alone and no merge request from either path — the
+  close opens a held PR without `PR_AUTO_MERGE`. **M6** fail closed: with a `python3` on `PATH` that fails only the `hold` call, the
+  PR opens, the capture commits, no merge request is sent and one `skip` line says the
+  close could not decide; with the real one the same unmarked close, no owner brief, sends
+  exactly one. **D1** `LIFECYCLE.md`, `ORCHESTRATION.md` and `README.md` each say the close
+  never asks the forge to merge a PR that waits for the owner and that a marked PR can
+  still be merged by hand; `LIFECYCLE.md` says `PR_AUTO_MERGE=1` merges only unmarked PRs.
+  Mirrors by hand `conformance.py`'s three reason strings and `none` (`HOLD_RULED`,
+  `HOLD_AUDIT`, `HOLD_DEVIATIONS`, `HOLD_NONE`), the subcommand name `hold`, and the words
+  "waits for the owner's decision" and "could not decide" of `feature-close.sh`'s two
+  `skip` lines. Depends on `conformance.py` beside the scripts, on `templates/plans/pr.sh`
+  marking through it, on `templates/SECURITY_AUDIT.md`, and on `run-review.sh` reading an
+  audit report its pass left unchanged as no verdict (the fixture's findings carry the
+  round). No model, no network.
+- `owner-decisions-section.sh` — the PR's `## Needs your decision` section
+  (`self/features/owner-decisions-section/`; `LIFECYCLE.md` → "The owner's brief and the
+  conformance check", rule 4, and "6. Close", item 4). `held-pr-no-merge-request.sh`'s
+  fixture (the template `pr.sh`, every close under `PR_AUTO_MERGE=1`, a merge request a line
+  the stub `gh` logs), whose stub `gh` also keeps the body it was sent and whose stub
+  `claude` keeps the review prompt and the conformance check's stdin. **U1** `pr-body`
+  always writes the section, once: after the acceptance table and before the deviations
+  notes, or first in a report with no table; `None` with nothing to decide, and with only
+  `[note]` lines and out-of-scope files, which stay in the notes — unmarked, unheld.
+  **U2** a `[decide]` line, an untagged line, an unknown tag, a `None …` sentence and a
+  `[decide]` nested under a `[note]` are each a `reviewer: decide` line, marked and held, as
+  is a section with nothing under its heading and a `[decide]` line straight after a
+  `[note]` line with no bullets (U2h); a
+  `[note]` beside them stays out of the section. **U3** a missing deviations section holds
+  beside an acceptance table and under an owner brief, and not otherwise. **U4** a ruling
+  alone: one `ruling` line — the conformance check's actual answer, the review's own, the
+  provenance labelled self-reported, all before the ruling, reason and who ruled — marked
+  and held. **U5** the audit's open findings alone: one `audit finding` line per finding,
+  marked and held, with or without an acceptance table; all three kinds in one section and
+  every reason from `hold`. **U6** a ruling whose Reason is `docs are enough <!--` — and the
+  same in the other cells, the provenance, the conformance result, a finding, a `[decide]`
+  line and the acceptance table above — leaves no raw `<!--` in or above the section and
+  every later section in the body. **U7** a report's own `## Needs your decision` reading
+  `None` suppresses nothing and is re-headed. **U12** (`../features/conformance-parser-hardening/`,
+  item 2) the acceptance section reaches the body as its table rows alone: holding
+  ` ## Needs your decision` and `None`, a setext heading, an `<h2>` block or a heading
+  indented three spaces, no line above the harness's section names it but a table row and
+  none holds a raw `<`; an `<h2>` in a cell is escaped while `` `a<b` `` is left as written;
+  rows with no delimiter row have every `<` escaped; a deviations section ending `<!--`, and
+  one in the verdict line or a later section, leaves no raw comment opener and every later
+  section rendered; an ordinary report's acceptance section is byte for byte the report's.
+  **U8** `CONFORMANCE_BACKLOG_PATH` drops the
+  BACKLOG file from the out-of-scope notes and from `summary`'s count. **U9** one decision
+  over twenty-five cases: `hold` prints `none` exactly when `deviations` of the composed body
+  does. **U10** every line of every deviations section is classed on its own — the security
+  audit's inputs (`escalations/01-audit-opus.md`), by its ids: a `[decide]` line under a
+  `[note]` holds and stands in the section when it is indented (C8, C9, C42, C44), in a
+  fenced block (C11), behind a `>` (C20), after a rule (C48), in a second deviations
+  section (C50) or behind a first one reading `None`, and so does an untagged line under a
+  `[note]`, the wrapped second line of a note included (C12), and a fence line carrying
+  text; a section whose every line opens `[note]` — bullets, bare, nested, quoted, fenced,
+  around a rule, across two sections — still reads `None`, unmarked and unheld; C4, C14–C16,
+  C19 and C47 stay unheld, `None` and `**None.**` read as none, `- None` and a section of
+  nothing but a rule hold. **U11** (`../features/conformance-parser-hardening/`, item 1) a
+  fence is one CommonMark reads: a backtick run four spaces in around a `[decide]`
+  deviations section, a `None` section after it, opens none, so the line holds; a
+  well-formed fence around one is still code, as is the text after a run of the other
+  character, a shorter run or a run with text after it; a backtick run on a line holding
+  another backtick is inline code and opens none. **M1** a close whose only non-empty input is a `[note]` line (and out-of-scope
+  files, the BACKLOG among them): unmarked, exactly one merge request, the section `None`,
+  the note below it, the BACKLOG file nowhere, the pass's summary counting one file.
+  **M2** a `[decide]` line and **M3** an untagged line: marked, no merge request, one `skip`
+  line, the line in the section. **M4** a ruling alone with that Reason: marked and held,
+  the line carrying `partial`, the review's `done` and the rulings commit, no raw `<!--` in
+  the body the forge received and every later section there, the Rounds table included.
+  **M5** the audit round cap alone: marked and held, the finding in the section. **P1** the
+  review prompt asks each deviation line to open `[decide]` or `[note]`, says what
+  `[decide]` means, that a line with neither is read as `[decide]`, and what the section is
+  not for; the conformance prompt says not to list the BACKLOG file; neither says a ruling
+  means an item is not judged. **D1** `LIFECYCLE.md`, `ORCHESTRATION.md` (the orchestrator
+  rule: the section put to the owner verbatim, never merged without the owner's typed word
+  while it is not `None`; notes-only PRs merged under the standing rule, their notes quoted
+  in the orchestration record) and `README.md` name the section and that only it marks and
+  holds; `self/BACKLOG.md` no longer carries the entry this closed; both `pr.sh` copies are
+  at template-version 8 or past it (it needed no edit). Mirrors by hand `conformance.py`'s section heading
+  (`DECISIONS_HEADING`), its three kind tags (`KIND_AUDIT`, `KIND_RULING`,
+  `KIND_REVIEWER`), its three reason strings and `none`, the escaped comment opener, and
+  `CONFORMANCE_BACKLOG_PATH` (`BACKLOG_PATH_ENV`; `plan-runner-roots.sh`'s
+  `CONFORMANCE_BACKLOG_ENV`). Depends on `conformance.py` beside the scripts, on
+  `templates/plans/pr.sh` marking through it, on `templates/SECURITY_AUDIT.md`, and on the
+  close appending its `## Rounds` table to the body. No model, no network.
 - `review-report-untrack.sh` — the live review report that is never tracked
   (`self/features/review-report-never-tracked/`). A consuming repo under mktemp with
   `run-review.sh`, its libs, `sync-plans.sh` and `templates/plans/` under `agentTooling/`,
@@ -3711,6 +4333,88 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   `features/<slug>/review-report.md` and a file only the root `.gitignore` ignores
   tracked. Depends on those printed words and on `run-review.sh` resolving `plans/` from
   the directory above its own. No model, no network.
+- `gate-readable-failures.sh` — a gate that fails says why, and a gate stopped partway
+  changes nothing about the next run (`../features/gate-readable-failures/`). Like
+  `gate-resume.sh` it runs against **both** gates, each copied into a throwaway git repo
+  with its checks block replaced by three stub `record` lines (`c1`, `c2`, `c3`; an
+  ENVIRONMENT UNUSABLE exit between the first two under `GATE_TEST_UNUSABLE`) calling one
+  stub outside the repo, which logs its name and then sources the bash fragment the
+  scenario wrote to `$GATE_TEST_BEHAVIOR_DIR/<name>`. Every gate run gets a private
+  `TMPDIR`, emptied first, so "no temporary file survives" is "that directory is empty".
+  F1: one `FAIL` line, 60 `ok` lines, exit 1 — the line is in the report, the tail is
+  still the last 40 lines, the gate exits 0 with the FAILED verdict. F2: the same output
+  exiting 0 is the pre-feature section, and the whole green report byte-for-byte the
+  pre-feature one. F3: failure lines first, mid-output, repeated, holding the marker
+  mid-word and last — those above the tail kept in order ahead of it, the one inside it
+  printed once. F4: a failing output shorter than the tail is the pre-feature section.
+  F5: `FAILURE_LINES_MAX` (read from the gate) plus 7 failure lines keeps the first
+  `FAILURE_LINES_MAX` and says 7 were left out. F6–F7: CRLF output, output with no
+  trailing newline, and a one-line output. F8: with `FAILURE_MARKERS` rewritten in the
+  copy, the new marker's lines are kept and `FAIL`'s are not. F9: a section reused under
+  `GATE_RESUME` is byte-identical. I1–I6, once for SIGINT and once for SIGTERM sent to the
+  gate's pid alone while `c2` waits on a child: the gate exits as killed by that signal;
+  the check and its child are dead; the report has one `# VERDICT`, its line opening
+  `INTERRUPTED` and naming the signal, `c1`'s section kept, and none of the three verdict
+  readers — `level_gate_green` and `gate_green`, lifted from `plan-runner-lib.sh` and
+  `run-batch.sh` with `awk` and run here, and `feature-start.sh`'s `awk` — reads it, or
+  the level copy, as green; the `TMPDIR` is empty and no `*.tmp` record is left; `c1` is
+  recorded `rc=0` and `c2` not at all; and a resumed run, a plain run and a fresh run
+  (state and reports removed) write the same report. I7: a check and child ignoring
+  SIGTERM are killed anyway. I8: the whole process group signalled while a stub `git`
+  hangs in `write-tree` leaves no `gate-index.*` directory. I9: a planted `*.tmp` record
+  is gone after the next run. I10: a failing check, an ENVIRONMENT UNUSABLE exit and a
+  green run keep their exit codes and verdict lines and never say `INTERRUPTED`. I11: a
+  check still gets SIGINT with its default action, and the gate's stdin. I13: SIGKILL to
+  the gate alone, which no trap sees, still leaves neither the check nor its child
+  running (the gate's orphan guard), a report with no verdict that no reader takes for
+  green, and a re-run that reports what a fresh run does. I12 (template
+  only): a line added after the reset block runs before `c1` on every run, a resumed one
+  that runs nothing else included, and the block's comment names a database. Depends on
+  what `gate-resume.sh` depends on, plus: the constants' names `FAILURE_MARKERS` and
+  `FAILURE_LINES_MAX` at the start of a line, the template's `# ── REPO-SPECIFIC: reset `
+  header, the words `left out` in a capped section and `INTERRUPTED` opening an
+  interrupted verdict, and the three readers keeping the shapes named above. `self/gate.sh`
+  runs its checks `GATE_JOBS` at a time (`../features/parallel-gate/`), so the self
+  scenarios run twice, as `self` at `GATE_JOBS=1` (every assertion as written) and as
+  `self-jobs3` at `GATE_JOBS=3`, every stub at once: there the I1–I6 signal also waits for
+  `c1` and `c3` to be recorded, so it lands with `c2` alone running, and I5b/I5c add that
+  `c3` — ended while `c2` ran — is recorded and its section follows `c2`'s INTERRUPTED one,
+  while I6a's resumed run runs `c2` alone. The template, sequential, runs once. Takes about
+  a minute (the SIGTERM-ignoring case waits out `GATE_STOP_GRACE_TENTHS` three times). No
+  model, no network.
+- `gate-parallel.sh` — the parallel gate (`../features/parallel-gate/`): `self/gate.sh`
+  runs its checks `GATE_JOBS` at a time and still prints, reports, resumes and stops as the
+  sequential gate does. Each scenario copies `self/gate.sh` into a throwaway git repo with
+  its checks block replaced by a block file of stub checks (one stub outside the repo, which
+  logs its name and sources `$GATE_TEST_BEHAVIOR_DIR/<name>`); every gate run gets a private
+  `TMPDIR`. P1: banners, a slow first check that ends after every other has started, a
+  failing one with a `FAIL` line above its tail, an informational failure, a skip and a
+  fresh check print the same stdout (durations aside) and write the same report (its
+  `generated:` line aside) at `GATE_JOBS=1` and `4`, in label order, and again resumed. P2:
+  at 4, four checks that each wait for all four to start pass — they ran at once. P3: at 2,
+  never more than two run at once, and two do. P4: two checks running at once each write
+  and read back `$TMPDIR/same-name.txt` and read their own; each had a `TMPDIR` of its own
+  inside the gate's, and the gate's is empty afterwards. P5: a label added to
+  `GATE_SOLO_LABELS` in the copy runs with nothing else running, and the others still run
+  together. P6: `GATE_JOBS=0` and `x` are said on stderr and the default is used. P7:
+  SIGTERM with `i1` and `i3` running and `i2` ended stops both checks and their children,
+  exits 143, writes `i1` INTERRUPTED, `i2`'s result, `i3` INTERRUPTED and one interrupted
+  verdict, names both on stdout, leaves the `TMPDIR` empty and no `*.tmp`, records `i2`
+  only, and a resumed run runs `i1 i3`. P8: SIGKILL with two running leaves neither check
+  nor child alive. P9: every label on `GATE_FIRST_LABELS` and `GATE_SOLO_LABELS` is a
+  `record` label in `self/gate.sh`; a first label starts in the first two slots at 2, and
+  at 1 the launch order is the label order. P10: no `wait -n`, associative array,
+  `mapfile`/`readarray`, case-modifying expansion or `$BASHPID` outside a comment. P11:
+  three rounds of SIGTERM sent the moment `p2` starts, at `GATE_JOBS=1`, while the gate
+  writes the section of `p1` (100,000 failing lines) — the signal is held until the section
+  is written, so the interrupt's line is on stdout and never in the report, and `p1`'s
+  section is there once (a trap run mid-append wrote both wrongly every round). Depends
+  on `self/gate.sh` keeping its `# ── The checks` header and closing `# ────` rule,
+  `GATE_JOBS_DEFAULT=<n>`, `GATE_FIRST_LABELS=(` and `GATE_SOLO_LABELS=(` each opening a
+  line with `)` alone closing it, `record`/`record_info`/`record_fresh`/`record_skip`/
+  `gate_say`, the `INTERRUPTED` section and verdict words, and `during <labels> — the
+  running checks and their process groups were stopped`. About 30 seconds. No model, no
+  network.
 - `gate-resume.sh` — the resumable gate (`self/DESIGN-2026-10-05-cloud-execution.md` §8):
   a gate killed with its container re-runs only what had not finished. Run against **both**
   gates that carry it — `templates/plans/gate.sh` and `self/gate.sh` — each copied into a
@@ -3746,7 +4450,13 @@ and `propagation-pull.sh` (P5) pin `local`. Every sandbox that copies the hook's
   function, the report's `## <label>` sections and `# VERDICT` line, and
   `run-plans.sh` resolving `plans/gate.sh` and `plans/features/` from the directory above
   its own. The killed run's process group comes from bash job control (`set -m`), not
-  `setsid`, which macOS does not ship. No model, no network.
+  `setsid`, which macOS does not ship. `self/gate.sh` runs its checks `GATE_JOBS` at a time
+  (`../features/parallel-gate/`), so its scenarios run twice: as `self` at `GATE_JOBS=1`,
+  every assertion as written, and as `self-jobs4` at `GATE_JOBS=4`, all four stubs at once.
+  There a run log's order is the scheduler's, so each assertion compares the sorted set of
+  checks that ran, and the kill waits for `c1`, `unit_tests_fast` and `c4` to be recorded:
+  K1a then sees all four started, K1e `c4` recorded (in the sequential pass, not), and K2a's
+  resumed run runs `c3` alone. K2c's report is in label order in both. No model, no network.
 - `readme-index.sh` — the README-index checker's contract, black-box. Copies
   `../../check-readme-index.py` into one `mktemp -d` and runs that copy with `python3 -B`
   over `git init` fixture repos beside it, files staged and never committed. I1: a clean

@@ -507,7 +507,7 @@ check "R11b. ... while both unpinned routers keep theirs" \
 check "R11c. the routing overhead counts only the unpinned routers ($before_overhead before)" \
   '[[ -n "$before_overhead" && "$(overhead_of "$all_out")" == "$before_overhead" ]]'
 check "R11d. --all names the skipped record in one line, with the feature that pins it" \
-  '[[ "$(grep -c "$ROUTER3" <<<"$all_out")" == "1" ]] && grep "$ROUTER3" <<<"$all_out" | grep -q "pinner"'
+  '[[ "$(grep -c "$ROUTER3" <<<"$all_out")" == "1" ]] && grep "$ROUTER3" <<<"$all_out" | grep >/dev/null "pinner"'
 check "R11e. the pinned-out feature's report prints no routed-by line" \
   '! grep -q "routed by" <<<"$(report pinned-feat)"'
 check "R11f. an unpinned router's routed-by line is untouched" \

@@ -53,7 +53,7 @@ orchestration `entity-linking-2026-11-20`.
   "profile": "cloud",
   "gate": "green",
   "orchestration": "entity-linking-2026-11-20",
-  "session_window": {"from": "2026-11-20T18:02:36.467Z", "to": null},
+  "session_window": {"from": "2026-11-20T18:02:36.467Z", "to": "2026-11-21T02:24:20Z"},
   "exclude_sessions": [],
   "exclude_subagents": [],
   "sessions": [],

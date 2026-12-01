@@ -1,0 +1,74 @@
+{
+  "slug": "gate-readable-failures",
+  "captured_at": "2026-11-27T06:19:11.542697+00:00",
+  "manifest_branches": [
+    "claude/gate-readable-failures"
+  ],
+  "manifest_subagents": [
+    "aa877813018edbeaa"
+  ],
+  "sessions": [],
+  "subagents": [
+    {
+      "agent_id": "aa877813018edbeaa",
+      "parent_session_id": "86814ba8-9f36-5984-bfcd-61647bfdab83",
+      "date": "2026-11-27",
+      "started_at": "2026-11-27T05:11:30.100000+00:00",
+      "ended_at": "2026-11-27T05:33:38.004000+00:00",
+      "duration_s": 1327,
+      "selected_by": "pinned",
+      "cross_repo": true
+    }
+  ],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "5dd37df6-7a9c-48c1-bbfa-f7d06865085a",
+    "711b1cf4-a744-41b6-b2e3-72fc4590c8b3",
+    "ddd1e29e-aa90-4d59-9e4b-dba13d3576db"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [
+    {
+      "session_id": "86814ba8-9f36-5984-bfcd-61647bfdab83",
+      "agent_id": "aa877813018edbeaa",
+      "model": "claude-fable-5-2",
+      "is_sidechain": true,
+      "date": "2026-11-27",
+      "duration_s": 1327,
+      "tokens": {
+        "input": 78,
+        "output": 100900,
+        "cache_read": 6328344,
+        "cache_creation_5m": 235142,
+        "cache_creation_1h": 0
+      },
+      "cost_usd": 7.6537128,
+      "rates_applied": {
+        "model": "claude-fable-5-2",
+        "input": 8,
+        "output": 40,
+        "cache_read": 0.2,
+        "cache_creation_5m": 10,
+        "cache_creation_1h": 16,
+        "tier": "standard",
+        "from": "0000-01-01",
+        "source": "litellm"
+      }
+    }
+  ],
+  "cost_usd": {
+    "main": 0.0,
+    "sidechain": 7.6537128,
+    "subagents": 7.6537128,
+    "total": 7.6537128,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 0,
+    "subagents": 1327,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": []
+}

@@ -1,0 +1,247 @@
+{
+  "slug": "hook-allowlist-approval",
+  "generated_at": "2026-11-24T11:40:22.374881+00:00",
+  "cost": {
+    "method": "direct",
+    "planning": 0.0,
+    "implementer": 24.9350342,
+    "build": 24.9350342,
+    "verify": 0.0,
+    "review": 5.864758,
+    "total": 30.7997922,
+    "planning_pct": 0.0,
+    "build_pct": 80.95844945343495,
+    "verify_pct": 0.0,
+    "review_pct": 19.041550546565052,
+    "cost_per_plan": 5.1332987,
+    "cost_per_file": 1.8117524823529412,
+    "total_is_partial": false,
+    "missing_usage_plans": [],
+    "unpriced_plans": [],
+    "multi_sidecar_stems": [],
+    "skipped_plans": [],
+    "orphan_usage_plans": [],
+    "recovered": 0.0,
+    "unrecoverable_attempts": [],
+    "partially_recovered_attempts": [],
+    "shared_sessions": []
+  },
+  "time": {
+    "method": "direct",
+    "planning_sessions_s": 0,
+    "planning_subagents_s": 6355,
+    "planning_s": 0.0,
+    "implementer_s": 6355,
+    "build_s": 6355.0,
+    "verify_s": 0.0,
+    "review_s": 889.998,
+    "executor_s": 7244.998,
+    "total_s": 7244.998,
+    "total_is_partial": false,
+    "missing_duration_plans": [],
+    "recovered_duration_plans": [],
+    "wall_clock": {
+      "first_at": "2026-11-24T03:58:42+00:00",
+      "last_at": "2026-11-24T11:40:21+00:00",
+      "batch_span_s": 27699.0,
+      "batch_runs": 0,
+      "batch_runs_s": 0.0,
+      "passes_s": {
+        "review": 912.0
+      },
+      "gates_s": 0.0,
+      "gate_runs": 0,
+      "plans_s": 1167.0,
+      "plan_runs": 6,
+      "pr_opened_at": "2026-11-24T11:40:21+00:00",
+      "pr_url": "https://github.com/ssdesai/agentTooling/pull/185"
+    },
+    "tests_s": 716.0,
+    "direct_build_s": 3557.0,
+    "gate_s": 1728.0
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "build_usd": 24.9350342,
+      "build_min": 105.91666666666667,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 4.7607792,
+      "review_min": 12.861166666666668,
+      "review_plan": "01-review-opus",
+      "verdict": "escalated",
+      "escalations_file": "escalations/01-review-opus.md"
+    },
+    {
+      "round": 2,
+      "build_usd": 0.0,
+      "build_min": 0.0,
+      "verify_usd": 0.0,
+      "verify_min": 0.0,
+      "review_usd": 1.1039788,
+      "review_min": 1.9721333333333333,
+      "review_plan": "02-review-sonnet",
+      "verdict": "clean",
+      "escalations_file": null
+    }
+  ],
+  "planning_cost_split": {
+    "subagents": 24.9350342,
+    "sessions": 0.0
+  },
+  "cold_start_tax_tokens": 443719,
+  "model_fit": [
+    {
+      "model": "opus",
+      "plan_count": 4,
+      "total_turns": 89,
+      "total_cost_usd": 5.3494962,
+      "total_duration_s": 850.2890000000001,
+      "flags": []
+    },
+    {
+      "model": "sonnet",
+      "plan_count": 2,
+      "total_turns": 9,
+      "total_cost_usd": 0.5152618,
+      "total_duration_s": 39.709,
+      "flags": [
+        "plan 02-conformance-sonnet finished in 1 turns on sonnet (< 3, haiku may have sufficed)"
+      ]
+    }
+  ],
+  "churn": [
+    {
+      "plan": "01-review-opus",
+      "edit_count": 4,
+      "files_edited": 3,
+      "churn_ratio": 1.3333333333333333
+    },
+    {
+      "plan": "01-audit-opus",
+      "edit_count": 14,
+      "files_edited": 12,
+      "churn_ratio": 1.1666666666666667
+    },
+    {
+      "plan": "02-review-sonnet",
+      "edit_count": 1,
+      "files_edited": 1,
+      "churn_ratio": 1.0
+    },
+    {
+      "plan": "02-audit-opus",
+      "edit_count": 3,
+      "files_edited": 3,
+      "churn_ratio": 1.0
+    }
+  ],
+  "plan_length_vs_loc": [
+    {
+      "plan": "01-review-opus",
+      "plan_md_lines": 93,
+      "loc_changed": 98
+    },
+    {
+      "plan": "01-audit-opus",
+      "plan_md_lines": 165,
+      "loc_changed": 646
+    },
+    {
+      "plan": "01-conformance-opus",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    },
+    {
+      "plan": "02-review-sonnet",
+      "plan_md_lines": 54,
+      "loc_changed": 46
+    },
+    {
+      "plan": "02-audit-opus",
+      "plan_md_lines": 165,
+      "loc_changed": 193
+    },
+    {
+      "plan": "02-conformance-sonnet",
+      "plan_md_lines": 3,
+      "loc_changed": 0
+    }
+  ],
+  "re_hunting": [
+    {
+      "target": "/home/user/agenttooling/hooks/allow-repo-commands.sh",
+      "tool": "Read",
+      "plans": [
+        "01-audit-opus",
+        "01-review-opus"
+      ]
+    }
+  ],
+  "plan_drift": [
+    {
+      "plan": "01-review-opus",
+      "edited_not_listed": [
+        "hooks/README.md",
+        "hooks/allow-repo-commands.sh",
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "01-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.3yJIs3/scratch/cases1.json",
+        "/tmp/plan-capture.3yJIs3/scratch/cases2.json",
+        "/tmp/plan-capture.3yJIs3/scratch/cases3.json",
+        "/tmp/plan-capture.3yJIs3/scratch/cases4.json",
+        "/tmp/plan-capture.3yJIs3/scratch/dots.sh",
+        "/tmp/plan-capture.3yJIs3/scratch/run.py",
+        "/tmp/plan-capture.3yJIs3/scratch/seq.py",
+        "/tmp/plan-capture.3yJIs3/scratch/setup.sh",
+        "/tmp/plan-capture.3yJIs3/scratch/setup2.sh",
+        "/tmp/plan-capture.3yJIs3/scratch/stub.sh",
+        "/tmp/plan-capture.3yJIs3/scratch/zshcheck.py",
+        "self/features/hook-allowlist-approval/audit-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-review-sonnet",
+      "edited_not_listed": [
+        "self/review-report.md"
+      ],
+      "listed_not_edited": []
+    },
+    {
+      "plan": "02-audit-opus",
+      "edited_not_listed": [
+        "/tmp/plan-capture.CjCCq7/scratch/run.py",
+        "/tmp/plan-capture.CjCCq7/scratch/setup.sh",
+        "self/features/hook-allowlist-approval/audit-report.md"
+      ],
+      "listed_not_edited": []
+    }
+  ],
+  "edit_overlap": [
+    {
+      "file": "/tmp/plan-capture.3yJIs3/scratch/run.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 45
+    },
+    {
+      "file": "/tmp/plan-capture.3yJIs3/scratch/run.py",
+      "earlier_plan": "01-audit-opus",
+      "later_plan": "01-audit-opus",
+      "overlap_chars": 77
+    }
+  ],
+  "warnings": [
+    "plan 01-conformance-opus has 0 files_edited; excluded from churn ratio",
+    "plan 02-conformance-sonnet has 0 files_edited; excluded from churn ratio"
+  ],
+  "profile": "cloud",
+  "gate": "green"
+}

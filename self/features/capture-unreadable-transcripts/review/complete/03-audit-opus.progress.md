@@ -1,0 +1,14 @@
+write: /tmp/plan-capture.4uwTht/scratch/setup.sh
+write: /tmp/plan-capture.4uwTht/scratch/attack-block.sh
+write: /tmp/plan-capture.4uwTht/scratch/deep.py
+write: /tmp/plan-capture.4uwTht/scratch/build-attack.sh
+edit: /tmp/plan-capture.4uwTht/scratch/attack-block.sh
+edit: /tmp/plan-capture.4uwTht/scratch/attack-block.sh
+edit: /tmp/plan-capture.4uwTht/scratch/attack-block.sh
+edit: /tmp/plan-capture.4uwTht/scratch/attack-block.sh
+write: /tmp/plan-capture.4uwTht/scratch/head/family.tsv
+write: /tmp/plan-capture.4uwTht/scratch/hookprobe.sh
+write: /tmp/plan-capture.4uwTht/scratch/mkpayload.py
+write: /tmp/plan-capture.4uwTht/scratch/hookraw.sh
+edit: /tmp/plan-capture.4uwTht/scratch/hookprobe.sh
+write: /home/user/agentTooling/self/features/capture-unreadable-transcripts/audit-report.md

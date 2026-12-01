@@ -1,0 +1,79 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "7a0ad5f5-c084-446f-83c8-600db8d3e459",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 35,
+  "duration_ms": 468744,
+  "total_cost_usd": 2.4997679999999995,
+  "usage": {
+    "input_tokens": 48,
+    "cache_creation_input_tokens": 135051,
+    "cache_read_input_tokens": 2476034,
+    "output_tokens": 46176
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 4307,
+      "outputTokens": 21,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0004412,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 48,
+      "outputTokens": 46176,
+      "cacheReadInputTokens": 2476034,
+      "cacheCreationInputTokens": 135051,
+      "webSearchRequests": 0,
+      "costUSD": 2.4993267999999995,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 24671,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 135051,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 21,
+    "Read": 4,
+    "Write": 9
+  },
+  "files_edited": [
+    "/tmp/plan-capture.lHAS4R/scratch/attack.sh",
+    "/tmp/plan-capture.lHAS4R/scratch/brief-disown2.md",
+    "/tmp/plan-capture.lHAS4R/scratch/brief-drop2.md",
+    "/tmp/plan-capture.lHAS4R/scratch/decoy.sh",
+    "/tmp/plan-capture.lHAS4R/scratch/mk.sh",
+    "/tmp/plan-capture.lHAS4R/scratch/stub-claude",
+    "/tmp/plan-capture.lHAS4R/scratch/stub-gh",
+    "/tmp/plan-capture.lHAS4R/scratch/unit.sh",
+    "self/features/owner-brief-scope/audit-report.md"
+  ],
+  "edit_count": 9,
+  "attempts": [
+    {
+      "session_id": "7a0ad5f5-c084-446f-83c8-600db8d3e459",
+      "outcome": "complete",
+      "total_cost_usd": 2.4997679999999995,
+      "num_turns": 35,
+      "duration_ms": 468744
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "slug": "audit-bar",
+  "captured_at": "2026-11-23T23:21:20.695508+00:00",
+  "manifest_branches": [
+    "claude/audit-bar"
+  ],
+  "manifest_subagents": [],
+  "sessions": [],
+  "subagents": [],
+  "open_claimants": [],
+  "excluded_session_ids": [
+    "23185f2b-7dd3-4742-82b0-f0cad84ece1d",
+    "6fa90acc-dbb3-4e1e-8a7c-be3111d9fe07",
+    "db8c64c4-53dc-437b-9995-1eadea9cfa22",
+    "df14bdc7-245e-49e3-928e-429df82f731e",
+    "eddc9ed5-6665-4f3e-9db8-976db093158e",
+    "efd600b0-5592-4f15-adc0-ce314678da30"
+  ],
+  "excluded_agent_ids": [],
+  "yielded_agent_ids": [],
+  "priced": [],
+  "cost_usd": {
+    "main": 0.0,
+    "sidechain": 0.0,
+    "subagents": 0.0,
+    "total": 0.0,
+    "total_is_partial": false
+  },
+  "duration_s": {
+    "sessions": 0,
+    "subagents": 0,
+    "entries_without_duration": []
+  },
+  "rates_source": "agentTooling/analysis/rates_history.json checked=2026-11-18",
+  "warnings": [
+    "no planning session matched, but 6 excluded session(s) on ['claude/audit-bar'] were met \u2014 the branch name is right and the zero is evidenced; their cost is in usage.json or belongs to the feature that excluded them"
+  ]
+}

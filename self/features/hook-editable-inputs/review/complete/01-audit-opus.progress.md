@@ -1,0 +1,10 @@
+write: /tmp/plan-capture.aIMNMk/scratch/setup.sh
+write: /tmp/plan-capture.aIMNMk/scratch/run.py
+edit: /tmp/plan-capture.aIMNMk/scratch/run.py
+write: /tmp/plan-capture.aIMNMk/scratch/batch.py
+write: /tmp/plan-capture.aIMNMk/scratch/c1.txt
+write: /tmp/plan-capture.aIMNMk/scratch/grammar.py
+write: /tmp/plan-capture.aIMNMk/scratch/c2.txt
+write: /tmp/plan-capture.aIMNMk/scratch/move.py
+write: /tmp/plan-capture.aIMNMk/scratch/c3.txt
+write: /home/user/agenttooling/self/features/hook-editable-inputs/audit-report.md

@@ -172,7 +172,7 @@ check "A4. the total is round 1's figure plus round 2's" \
 check "A5. the top-level carried_from is the capture the carried row came from" \
   "[ \"\$(field \"d['carried_from']\")\" = '$at1' ]"
 check "A6. one WARN names the carried row" \
-  "[ \"\$(grep -c 'carried' '$TMP/outA.txt')\" = 1 ] && grep 'carried' '$TMP/outA.txt' | grep -q 'WARN' && grep 'carried' '$TMP/outA.txt' | grep -q '$SESSION_A'"
+  "[ \"\$(grep -c 'carried' '$TMP/outA.txt')\" = 1 ] && grep 'carried' '$TMP/outA.txt' | grep >/dev/null 'WARN' && grep 'carried' '$TMP/outA.txt' | grep >/dev/null '$SESSION_A'"
 check "A6b. and the WARN is in planning.json's warnings[] too" \
   "[ \"\$(field \"any('carried' in w and '$SESSION_A' in w for w in d['warnings'])\")\" = True ]"
 # A carried row is as claimed as a re-priced one: the ledger names this feature for it.
@@ -213,7 +213,7 @@ check "B6. the top-level carried_from is the earliest stamp" \
 check "B7. the total chains all three" \
   "near '$(total_of)' \"\$(python3 -c 'print($cost_a + $cost_b + $cost_c)')\""
 check "B8. the WARN names both carried rows and both capture dates" \
-  "grep 'carried' '$TMP/outB4.txt' | grep -q '$SESSION_A' && grep 'carried' '$TMP/outB4.txt' | grep -q '$SESSION_B' && grep 'carried' '$TMP/outB4.txt' | grep -qF '$at1' && grep 'carried' '$TMP/outB4.txt' | grep -qF '$at2'"
+  "grep 'carried' '$TMP/outB4.txt' | grep >/dev/null '$SESSION_A' && grep 'carried' '$TMP/outB4.txt' | grep >/dev/null '$SESSION_B' && grep 'carried' '$TMP/outB4.txt' | grep >/dev/null -F '$at1' && grep 'carried' '$TMP/outB4.txt' | grep >/dev/null -F '$at2'"
 cp "$PLANNING" "$TMP/planning.three.json"
 
 # ── C. merge keeps only what cannot be seen ───────────────────────────────────
@@ -260,9 +260,9 @@ report > "$TMP/outE.txt"
 rcE=$?
 check "E1. report.py renders a record with carried rows" "[ $rcE -eq 0 ] && [ -f '$REPORT_MD' ]"
 check "E2. stdout has one line with the count of carried rows and both capture dates" \
-  "[ \"\$(grep -c 'carried' '$TMP/outE.txt')\" = 1 ] && grep 'carried' '$TMP/outE.txt' | grep -q '2 ' && grep 'carried' '$TMP/outE.txt' | grep -qF '${at1:0:10}' && grep 'carried' '$TMP/outE.txt' | grep -qF '${at2:0:10}'"
+  "[ \"\$(grep -c 'carried' '$TMP/outE.txt')\" = 1 ] && grep 'carried' '$TMP/outE.txt' | grep >/dev/null '2 ' && grep 'carried' '$TMP/outE.txt' | grep >/dev/null -F '${at1:0:10}' && grep 'carried' '$TMP/outE.txt' | grep >/dev/null -F '${at2:0:10}'"
 check "E3. report.md carries the same line" \
-  "grep -q 'carried' '$REPORT_MD' && grep 'carried' '$REPORT_MD' | grep -qF '${at1:0:10}' && grep 'carried' '$REPORT_MD' | grep -qF '${at2:0:10}'"
+  "grep -q 'carried' '$REPORT_MD' && grep 'carried' '$REPORT_MD' | grep >/dev/null -F '${at1:0:10}' && grep 'carried' '$REPORT_MD' | grep >/dev/null -F '${at2:0:10}'"
 check "E4. report.json records the rows and the dates under carried" \
   "[ \"\$(python3 -c \"import json; d=json.load(open('$REPORT_JSON'))['carried']; print(d['rows'], sorted(d['captured_at']))\")\" = \"2 ['$at1', '$at2']\" ]"
 # A record with no carried row: no line, no key.
@@ -281,7 +281,7 @@ check "F1. --carry-lost is still accepted and merges like the default" \
   "[ $rcF -eq 0 ] && [ \"\$(sessions_of)\" = \"['$SESSION_A', '$SESSION_B', '$SESSION_C']\" ] && [ \"\$(carried_from_of '$SESSION_A')\" = '$at1' ]"
 HOME="$FAKE_HOME" python3 "$AT/analysis/capture_planning.py" --help > "$TMP/outF2.txt" 2>&1
 check "F2. its help text says it is deprecated and the default" \
-  "grep -A3 -- '--carry-lost' '$TMP/outF2.txt' | grep -qi 'deprecated'"
+  "grep -A3 -- '--carry-lost' '$TMP/outF2.txt' | grep >/dev/null -i 'deprecated'"
 
 # ── G. a carried PINNED session stays pinned, in the record and in the ledger ─
 # A session pinned in the manifest's `sessions` — launched on `main`, so only the pin

@@ -1,0 +1,74 @@
+{
+  "plan": "03-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "60ff4ffe-ae7e-449b-aaf9-d7632522e7de",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 30,
+  "duration_ms": 108193,
+  "total_cost_usd": 0.9055618999999998,
+  "usage": {
+    "input_tokens": 38,
+    "cache_creation_input_tokens": 56119,
+    "cache_read_input_tokens": 1257147,
+    "output_tokens": 10220
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6190,
+      "outputTokens": 19,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006285,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 38,
+      "outputTokens": 10220,
+      "cacheReadInputTokens": 1257147,
+      "cacheCreationInputTokens": 56119,
+      "webSearchRequests": 0,
+      "costUSD": 0.9049333999999999,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 1980,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 56119,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 21,
+    "Edit": 1,
+    "Read": 4,
+    "Write": 3
+  },
+  "files_edited": [
+    "/tmp/plan-capture.YdD0WW/scratch/cases.sh",
+    "/tmp/plan-capture.YdD0WW/scratch/setup.sh",
+    "self/features/start-light-path/audit-report.md"
+  ],
+  "edit_count": 4,
+  "attempts": [
+    {
+      "session_id": "60ff4ffe-ae7e-449b-aaf9-d7632522e7de",
+      "outcome": "complete",
+      "total_cost_usd": 0.9055618999999998,
+      "num_turns": 30,
+      "duration_ms": 108193
+    }
+  ]
+}
