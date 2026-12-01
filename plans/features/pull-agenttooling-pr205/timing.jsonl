@@ -3,3 +3,6 @@
 {"at":"2026-12-01T15:12:18Z","event":"check_end","plan":"01-audit-opus","head":"f2902366932b65c1d2a78ac27c75bba6d2a2f8fe","base":"be8fbcc7afecb82fbd998dec1433103e54d5e434","tree":"2077354380 3281","report":"3152551339 37050","round":"1"}
 {"at":"2026-12-01T15:12:18Z","event":"plan_start","plan":"01-review-opus","queue":"review","round":"1"}
 {"at":"2026-12-01T15:13:04Z","event":"plan_end","plan":"01-audit-opus","queue":"review","rc":"0","round":"1"}
+{"at":"2026-12-01T15:13:04Z","event":"plan_end","plan":"01-review-opus","queue":"review","rc":"0","verdict":"clean","head":"9f6e36bf81a81df06874c806c8d9d0d617e64fa0","round":"1"}
+{"at":"2026-12-01T15:13:04Z","event":"audit_end","plan":"01-audit-opus","verdict":"clean","head":"9f6e36bf81a81df06874c806c8d9d0d617e64fa0","round":"1"}
+{"at":"2026-12-01T15:13:04Z","event":"pass_end","queue":"review","reason":"all review plans complete","round":"1"}
