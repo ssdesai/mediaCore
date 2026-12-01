@@ -1,0 +1,92 @@
+{
+  "plan": "01-audit-opus",
+  "model": "opus",
+  "outcome": "complete",
+  "session_id": "4e08ee58-c784-48cd-b97c-d59d1226066f",
+  "result_event": "seen",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 3,
+  "duration_ms": 133168,
+  "total_cost_usd": 5.1547173,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 37116,
+    "cache_read_input_tokens": 704100,
+    "output_tokens": 17167
+  },
+  "model_usage": {
+    "claude-haiku-5-5": {
+      "inputTokens": 6595,
+      "outputTokens": 26,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.0006725,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 0,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 0,
+      "canonicalModel": "claude-haiku-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    },
+    "claude-opus-5-5": {
+      "inputTokens": 128,
+      "outputTokens": 75847,
+      "cacheReadInputTokens": 8715924,
+      "cacheCreationInputTokens": 236676,
+      "webSearchRequests": 0,
+      "costUSD": 5.1540448,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 22965,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 236676,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "permission_denials": 0,
+  "tool_counts": {
+    "Bash": 58,
+    "Edit": 3,
+    "Read": 7,
+    "ReadNotifications": 1,
+    "Write": 20
+  },
+  "files_edited": [
+    "/tmp/plan-capture.Lzj7q9/scratch/cases1.txt",
+    "/tmp/plan-capture.Lzj7q9/scratch/cases2.txt",
+    "/tmp/plan-capture.Lzj7q9/scratch/cases_orch.txt",
+    "/tmp/plan-capture.Lzj7q9/scratch/cfg.sh",
+    "/tmp/plan-capture.Lzj7q9/scratch/conf.sh",
+    "/tmp/plan-capture.Lzj7q9/scratch/consts.py",
+    "/tmp/plan-capture.Lzj7q9/scratch/diff_hook.py",
+    "/tmp/plan-capture.Lzj7q9/scratch/fixurl.sh",
+    "/tmp/plan-capture.Lzj7q9/scratch/move.py",
+    "/tmp/plan-capture.Lzj7q9/scratch/move1.py",
+    "/tmp/plan-capture.Lzj7q9/scratch/move2.py",
+    "/tmp/plan-capture.Lzj7q9/scratch/odd.py",
+    "/tmp/plan-capture.Lzj7q9/scratch/odd_cases.py",
+    "/tmp/plan-capture.Lzj7q9/scratch/orch.py",
+    "/tmp/plan-capture.Lzj7q9/scratch/reports.sh",
+    "/tmp/plan-capture.Lzj7q9/scratch/ro.sh",
+    "/tmp/plan-capture.Lzj7q9/scratch/setup.sh",
+    "/tmp/plan-capture.Lzj7q9/scratch/setup2.sh",
+    "/tmp/plan-capture.Lzj7q9/scratch/tables.py",
+    "plans/features/pull-agenttooling-pr205/audit-report.md"
+  ],
+  "edit_count": 23,
+  "attempts": [
+    {
+      "session_id": "4e08ee58-c784-48cd-b97c-d59d1226066f",
+      "outcome": "complete",
+      "total_cost_usd": 5.1547173,
+      "num_turns": 3,
+      "duration_ms": 133168
+    }
+  ]
+}

@@ -64,7 +64,7 @@ or verify plans.
 {
   "slug": "pull-agenttooling-pr205",
   "method": "hand",
-  "plans": ["01-review-opus"],
+  "plans": ["01-review-opus", "01-audit-opus"],
   "branches": ["claude/pull-agenttooling-pr205"],
   "base": "main",
   "profile": "cloud",
