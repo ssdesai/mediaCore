@@ -69,7 +69,7 @@ or verify plans.
   "base": "main",
   "profile": "cloud",
   "gate": "green",
-  "session_window": {"from": "2026-12-01T14:36:39.907Z", "to": null},
+  "session_window": {"from": "2026-12-01T14:36:39.907Z", "to": "2026-12-01T15:13:16Z"},
   "exclude_sessions": [],
   "exclude_subagents": [],
   "sessions": [],
